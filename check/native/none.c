@@ -21,3 +21,9 @@ void check_mouse(uint64_t h, float x, float y, uint32_t kind) {}
 void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase) {}
 uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; }
 void check_clipboard(uint32_t back) {}
+void check_plain(const uint8_t *html, size_t len, uint32_t file) {}
+uint32_t check_said(uint8_t *out, size_t len) { return 0; }
+void check_proxy(uint32_t on) {}
+void check_watch(uint64_t window) {}
+uint32_t check_living(void) { return 0; }
+uint32_t check_megabytes(void) { return 0; }

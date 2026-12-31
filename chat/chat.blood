@@ -27,6 +27,12 @@ pub fn Chat.new(mut web: webferatu.Widgets) -> Chat {
     ] }
 }
 
+pub fn Chat.widgets(c: Chat) -> Vec<webferatu.Id> {
+    let all: Vec<webferatu.Id> = []
+    for p in c.parts { if p is .Widget { id } { all.push(id) } }
+    all
+}
+
 pub fn draw(c: Chat, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     let t = colors(c.dark)
     let ground = v.style(ui.Style { bg: .Some(t.bg), color: .Some(t.text) })

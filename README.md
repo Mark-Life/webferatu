@@ -76,14 +76,14 @@ blood build webferatu.demo.main -o demo-app && ./demo-app
 | `web.close(id)`, `web.reload(id)` | Ends it, starts it again |
 | `web.resize`, `web.restyle`, `web.restyle_all` | Another height, other colors, without a new load |
 | `web.tell(id, json)` | Calls the function the page has set as `webferatu.onmessage` |
-| `web.run(id, script)` | Runs a script. The answer is an event with the same ticket |
+| `web.run(id, script)` | Runs a script. One answer comes for each ticket, as an error when the page ended before. Only a widget you closed tells nothing more |
 
 Nothing waits for a page. Each call returns at once.
 
 | Option | Default | |
 |---|---|---|
 | `network` | on | Scripts, styles, pictures, frames and requests from the web |
-| `localhost` | on | Servers on this computer |
+| `localhost` | on | Servers on this computer, under the names in [Limits](#limits) |
 | `height` | `.Fit { most: 4000.0 }` | As high as its content, or `.Fixed` |
 | `first` | 120 | The height until the page tells its own |
 | `radius` | 0 | Round corners |
@@ -93,16 +93,18 @@ Nothing waits for a page. Each call returns at once.
 |---|---|
 | `Height` | The page is higher or lower now |
 | `Link` | A person clicked a link. The widget stays: you open the address |
-| `Message` | The page called `webferatu.send(value)` |
-| `Console` | A line of the console, or an error |
+| `Message` | The page called `webferatu.send(value)`. A page can also send text that is not JSON: check it |
+| `Console` | A line of the console, an error, or that texts were dropped because the page sent too many |
 | `Answer` | What a script gave |
-| `Stopped`, `Awake` | It crashed, hangs, could not be guarded, or this system has no engine. It answers again |
+| `Stopped`, `Awake` | It crashed, hangs, could not be guarded, or this system has no engine. It answers again. A page that hangs is found within about 10 seconds |
+
+Height: `100vh` in a page is 480 points, or the height you fixed. It does not follow the content, so a page with `min-height: 100vh` is 480 points high, or higher if its content is. What still follows the window, such as `dvh`, gets a few changes and then stays.
 
 Keys: a shortcut of your app such as Command and K works while a widget has the keys. Copy, cut, paste, select all and undo stay in the widget. Escape gives the keys back, Tab goes out at the end.
 
 ## Always
 
-- No files are read. A widget never goes to another page. A script cannot open a link without a click or key of a person just before.
+- No files are read. The page of a widget loads once: no script, form or server puts another one in its place. A script cannot open a link without a click or key of a person just before.
 - Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again.
 - No camera, microphone, downloads or new windows.
 - Each widget has a process of its own. When that crashes or hangs, the app goes on.
@@ -115,17 +117,18 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 - What stands only `position: absolute` in a page does not count for its height.
 - Give each widget at most one place in a frame. Widgets live in one window.
 - Tab goes out of a widget, but not from `ui` into one: click it.
-- `localhost: false` knows the names and numbers of this computer. A name of the public web that leads to it is not seen, nor are other computers at home.
+- `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.
 - Many widgets at once: not measured. All stay loaded, also far from the screen.
 - VoiceOver and screens with 120 pictures a second: not tried.
-- It uses two names of WebKit that Apple does not document: `drawsBackground` and `_webProcessIdentifier`. The App Store may refuse them.
+- A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
+- It uses three names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier` and `_setViewportSizeForCSSViewportUnits:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), and `vh` follows the window for a few changes.
 
 ## Tests
 
 ```sh
 sh tools/gate.sh                             # all that needs no person, no visible window
-.deps/build/webferatu-check --window .       # mouse, wheel, dialog above: a window on the screen for 10 seconds
+.deps/build/webferatu-check --window .       # mouse, wheel, dialog above: a window on the screen for 15 seconds
 .deps/build/webferatu-check --demo .         # the demo, and pictures of it
 ```
 

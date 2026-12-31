@@ -3,11 +3,15 @@
 #import <QuartzCore/QuartzCore.h>
 
 // In a world of its own: the page can neither fake nor stop it.
+// Its height changes our frame, and the frame may change its height again. Such changes come in the same turn as `resize`.
+// Three in a row are followed at once, then two after a rest, one more if the page would be cut. Then only a change of its own counts.
 static NSString *const SIZE_JS =
-    @"(()=>{const root=document.documentElement,tell=webkit.messageHandlers.size;let last='';"
-     "const measure=()=>{const box=root.getBoundingClientRect().height,full=root.scrollHeight;"
-     "const high=Math.max(box,full>innerHeight?full:0),wide=root.scrollWidth,now=high+' '+wide;"
-     "if(now!==last){last=now;tell.postMessage([high,wide,innerHeight])}};"
+    @"(()=>{const root=document.documentElement,tell=webkit.messageHandlers.size;let seen='',told='',times=0,ours=false,later=0,width=innerWidth;"
+     "const size=()=>{const box=root.getBoundingClientRect().height,full=root.scrollHeight;return [Math.max(box,full>innerHeight?full:0),root.scrollWidth]};"
+     "const say=()=>{const now=size();if(''+now!==told){told=''+now;tell.postMessage(now)}};"
+     "const measure=()=>{const now=size();if(''+now===seen)return;seen=''+now;times=ours?times+1:0;clearTimeout(later);"
+     "if(times<4)say();else if(times<(now[0]>innerHeight?7:6))later=setTimeout(say,400)};"
+     "addEventListener('resize',()=>{if(innerWidth===width){ours=true;setTimeout(()=>ours=false)}width=innerWidth});"
      "const see=new ResizeObserver(measure);see.observe(root);"
      "const ready=()=>{if(document.body)see.observe(document.body);measure();tell.postMessage('ready')};"
      "document.readyState==='loading'?addEventListener('DOMContentLoaded',ready,{once:true}):ready()})()";
@@ -20,7 +24,7 @@ static NSString *const PAGE_JS =
      "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}"
      "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);"
      "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
-     "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){post('message:'+(text(value)??'null'))},onmessage:null})})})()";
+     "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},onmessage:null})})})()";
 
 WKContentWorld *wf_world(void) { return [WKContentWorld worldWithName:@"webferatu"]; }
 
@@ -42,9 +46,9 @@ WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
 // Command with a letter, digit or sign belongs to the app. Undo, redo, cut, copy, paste, select all and the keys that move in a text stay here.
 bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
     if (!(e.modifierFlags & NSEventModifierFlagCommand)) return false;
-    NSString *s = [e charactersByApplyingModifiers:0];
-    // A keyboard of another script gives Latin letters with Command.
-    if (!s.length || [s characterAtIndex:0] > 126) s = [e charactersByApplyingModifiers:NSEventModifierFlagCommand];
+    // Some keyboards have other letters with Command: Latin ones, or those of QWERTY.
+    NSString *s = [e charactersByApplyingModifiers:NSEventModifierFlagCommand];
+    if (!s.length || [s characterAtIndex:0] <= ' ') s = [e charactersByApplyingModifiers:0];
     if (!s.length) s = e.charactersIgnoringModifiers;
     if (!s.length) return false;
     unichar c = [s characterAtIndex:0];

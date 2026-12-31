@@ -1,0 +1,93 @@
+/// Heights, and what goes to and comes from a page.
+namespace webferatu.check
+
+fn heights(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let id = b.show(mut r, BOX, webferatu.Options {})
+    b.high(mut r, "height of a page", 200, id)
+    let _ = b.ask(mut r, id, "b.click()")
+    b.high(mut r, "a script opens a section", 500, id)
+    let _ = b.ask(mut r, id, "b.click()")
+    b.high(mut r, "and closes it", 200, id)
+    let _ = b.ask(mut r, id, "for(let n=0;n<25;n++){b.click();await new Promise(r=>setTimeout(r,60))}")
+    b.high(mut r, "opened and closed 25 times", 500, id)
+    let _ = b.ask(mut r, id, "b.click()")
+    b.high(mut r, "and closed again", 200, id)
+    let _ = b.ask(mut r, id, "document.body.style.cssText='transition:height .6s;height:200px';b.offsetTop;document.body.style.height='700px'")
+    b.high(mut r, "a height that moves for 0.6 s is followed to its end", 700, id)
+    b.web.resize(id, .Fit { most: 150.0 })
+    b.is("a maximum", "150", "${b.web.height(id).to_u64()}")
+    b.web.resize(id, .Fixed { points: 90.0 })
+    b.is("a fixed height", "90", "${b.web.height(id).to_u64()}")
+    b.end(mut r, id)
+
+    let text = b.show(mut r, TEXT, webferatu.Options {})
+    b.high(mut r, "one or two lines of text", 42, text)
+    b.page.width = 250.0
+    r.invalidate(ui.app.MAIN)
+    b.high(mut r, "a narrow place makes it higher", 105, text)
+    b.page.width = 700.0
+    r.invalidate(ui.app.MAIN)
+    b.high(mut r, "and a wide one lower", 42, text)
+    b.is("doctype", "\"CSS1Compat\"", b.ask(mut r, text, "return document.compatMode"))
+    b.end(mut r, text)
+}
+
+struct Vh { html: str, height: u64 }
+
+/// Pages that measure themselves by their window. All must come to rest.
+fn vh(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let pages: [Vh; 9] = [
+        Vh { html: "<style>body{min-height:100vh;display:grid;place-items:center}</style><p>middle", height: 480 }
+        Vh { html: "<style>body{min-height:100vh;margin:20px}</style><p>x", height: 520 }
+        Vh { html: "<style>body{min-height:100vh;padding:20px}</style><p>x", height: 520 }
+        Vh { html: "<div style='height:90vh'>x</div>", height: 432 }
+        Vh { html: "<div style='height:calc(100vh - 40px)'>x</div>", height: 440 }
+        Vh { html: "<div style='height:120vh'>x</div>", height: 576 }
+        Vh { html: "<style>body{min-height:100vh}</style><div style='height:900px'>x</div>", height: 900 }
+        Vh { html: "<style>div{height:200px}@media(max-height:299px){div{height:400px}}</style><div>x</div>", height: 0 }
+        Vh { html: "<div style='height:120dvh'>x</div>", height: 0 }
+    ]
+    for p in pages {
+        let id = b.show(mut r, p.html, webferatu.Options {})
+        let _ = b.ask(mut r, id, "return 1")
+        let (last, quiet) = (b.web.height(id), ui.WindowHost.now_ns())
+        let end = quiet + 10000000000
+        while ui.WindowHost.now_ns() < std.num.min(end, quiet + 1500000000) {
+            b.turn(mut r)
+            if b.web.height(id) != last { last = b.web.height(id); quiet = ui.WindowHost.now_ns() }
+        }
+        let changes = b.count(id, { w => w is .Height { .. } })
+        b.yes("comes to rest after $changes changes, at $last: ${p.html}", changes > 0 && changes <= 8 && ui.WindowHost.now_ns() < end)
+        if p.height > 0 { b.is("  its height", "${p.height}", "${last.to_u64()}") } else {
+            b.yes("  nothing of it is cut", b.ask(mut r, id, "return document.documentElement.getBoundingClientRect().height") != "0" && last >= 200.0)
+        }
+        b.end(mut r, id)
+    }
+    let fixed = b.show(mut r, "<style>body{height:100vh}</style>x", webferatu.Options { height: .Fixed { points: 300.0 } })
+    b.becomes(mut r, "100vh in a fixed height is that height", "300", fixed, "return document.body.offsetHeight")
+    b.end(mut r, fixed)
+}
+
+fn messages(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let id = b.show(mut r, TALK, webferatu.Options {})
+    b.web.tell(id, "{\"n\":7}")
+    b.yes("the page speaks", b.until(mut r, id, LONG) { w => w == .Message { json: "\"hello\"" } } is .Some(_))
+    b.yes("the app speaks, also before the page is ready", b.until(mut r, id, LONG) { w => w == .Message { json: "{\"got\":{\"n\":7}}" } } is .Some(_))
+    b.yes("console line", b.until(mut r, id, LONG) { w => w == .Console { level: "log", text: "a {\"b\":1}" } } is .Some(_))
+    b.yes("console error", b.until(mut r, id, LONG) { w => w == .Console { level: "error", text: "bad" } } is .Some(_))
+    b.yes("a script that does not load", b.until(mut r, id, LONG) { w => if w is .Console { text, .. } { text.starts_with("not loaded: http://127.0.0.1:9") } else { false } } is .Some(_))
+    b.is("a script answers", "[1,\"two\"]", b.ask(mut r, id, "return [1, await Promise.resolve('two')]"))
+    b.is("nothing is null", "null", b.ask(mut r, id, "i.value"))
+    b.yes("an error answers too", b.ask(mut r, id, "return nowhere.at").starts_with("error: ReferenceError"))
+    b.is("a secure context, as scripts expect", "[true,\"function\",\"object\"]", b.ask(mut r, id, "return [isSecureContext,typeof crypto.randomUUID,typeof crypto.subtle]"))
+    let look = "const c=getComputedStyle(document.body);return [c.color,c.fontSize,matchMedia('(prefers-color-scheme: dark)').matches,getComputedStyle(document.documentElement).getPropertyValue('--card')]"
+    b.is("light theme", "[\"rgb(24, 24, 27)\",\"14px\",false,\"#f4f4f5\"]", b.ask(mut r, id, look))
+    let dark = webferatu.Theme.dark()
+    dark.size = 16.0
+    b.web.restyle(id, dark)
+    b.becomes(mut r, "a new theme, without a load", "[\"rgb(244, 244, 245)\",\"16px\",true,\"#18181b\"]", id, look)
+    let _ = b.ask(mut r, id, "document.open();document.write('<p>new');document.close()")
+    b.web.restyle(id, webferatu.Theme.light())
+    b.becomes(mut r, "a theme for a page that wrote itself anew", "[\"rgb(24, 24, 27)\",\"14px\",false,\"#f4f4f5\"]", id, look)
+    b.end(mut r, id)
+}

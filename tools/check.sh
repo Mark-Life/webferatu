@@ -1,11 +1,12 @@
 #!/bin/sh
-# tools/check.sh PROGRAM: all parts of the check at once, each in a process of its own. No window appears.
+# tools/check.sh PROGRAM: the parts of the check, each in a process of its own, as many at once as the machine can take. No window appears.
 set -u
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/webferatu-check.XXXXXX")
 trap 'rm -r "$work"' EXIT
-parts='heights messages refusals network failures keys'
-for part in $parts; do { "$1" "$part" >"$work/$part" 2>&1; echo $? >"$work/$part.end"; } & done
-wait
+parts='failures localhost refusals vh memory late network keys heights messages'
+at_once=$(($(getconf _NPROCESSORS_ONLN) / 2)); [ "$at_once" -ge 1 ] || at_once=1
+export work program="$1"
+printf '%s\n' $parts | xargs -P "$at_once" -I '{}' sh -c '"$program" {} >"$work/{}" 2>&1; echo $? >"$work/{}.end"'
 bad=0
 for part in $parts; do
     echo "$part"; cat "$work/$part"

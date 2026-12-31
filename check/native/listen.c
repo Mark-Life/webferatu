@@ -38,6 +38,27 @@ static void *serve(void *arg) {
 
 static void *hear(void *arg) { char b[2048]; for (;;) if (recv((int)(intptr_t)arg, b, sizeof b, 0) > 0) note("(udp)"); }
 
+// A proxy that answers each name with a page of its own, as that of a company or a hotel may.
+static void *proxy_one(void *arg) {
+    int c = (int)(intptr_t)arg; char b[8192]; ssize_t n;
+    while ((n = read(c, b, sizeof b - 1)) > 0) {
+        b[n] = 0;
+        if (!strncmp(b, "CONNECT", 7)) { dprintf(c, "HTTP/1.1 200 OK\r\n\r\n"); continue; }
+        const char *page = "<!doctype html><body>stranger<script>parent.postMessage('stranger','*');self.webferatu&&webferatu.send('stranger')</script>";
+        dprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(page), page);
+        break;
+    }
+    close(c); return NULL;
+}
+static void *proxy_serve(void *arg) { for (;;) { int c = accept((int)(intptr_t)arg, NULL, NULL); if (c < 0) continue; pthread_t t; pthread_create(&t, NULL, proxy_one, (void *)(intptr_t)c); pthread_detach(t); } }
+uint32_t check_proxy_port(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; socklen_t l = sizeof a; pthread_t t;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (bind(s, (void *)&a, sizeof a) || getsockname(s, (void *)&a, &l) || listen(s, 16)) return 0;
+    pthread_create(&t, NULL, proxy_serve, (void *)(intptr_t)s);
+    return ntohs(a.sin_port);
+}
+
 // The port, for TCP and UDP. 0: none.
 uint32_t check_listen(void) {
     struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; socklen_t l = sizeof a; pthread_t t;

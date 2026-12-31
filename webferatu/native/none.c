@@ -10,7 +10,7 @@ void webferatu_close(uint64_t window, uint32_t n) {}
 void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len, uint32_t dark) {}
 void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len) {}
 void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) {}
-void webferatu_place(uint64_t window, uint32_t n, const Rect *page, const Rect *shown, float radius, float zoom) {}
+void webferatu_place(uint64_t window, uint32_t n, const Rect *page, const Rect *shown, float radius, float zoom, float view) {}
 void webferatu_hide(uint64_t window, uint32_t n) {}
 void webferatu_unfocus(uint64_t window) {}
 uint32_t webferatu_next(uint64_t window, Head *head) { return 0; }

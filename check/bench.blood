@@ -12,6 +12,12 @@ pub extern service Probe {
     fn focus(window: u64) -> u32 = "check_focus"
     fn focused(window: u64) -> u32 = "check_focused"
     fn visible(window: u64) -> u32 = "check_visible"
+    fn plain(html: [u8], file: u32) = "check_plain"
+    fn said(mut out: [u8]) -> u32 = "check_said"
+    fn proxy(on: u32) = "check_proxy"
+    fn watch(window: u64) = "check_watch"
+    fn living() -> u32 = "check_living"
+    fn megabytes() -> u32 = "check_megabytes"
     fn kill(window: u64) -> u32 = "check_kill"
     fn process(window: u64) -> u32 = "check_process"
     fn alive(pid: u32) -> u32 = "check_alive"
@@ -23,6 +29,9 @@ pub extern service Probe {
     fn clipboard(back: u32) = "check_clipboard"
 }
 
+/// A right answer comes long before. Only a wrong one takes this many seconds.
+const LONG: f64 = 10.0
+
 @derive(Copy, Eq)
 pub enum Msg { Search, Edit { letter: u32 }, Press, Close }
 
@@ -31,6 +40,7 @@ pub struct Page {
     width: f32 = 700.0
     lines: u64 = 0
     dialog: bool = false
+    gone: bool = false
     searched: u64 = 0
     edited: u64 = 0
     pressed: u64 = 0
@@ -43,6 +53,7 @@ pub struct Bench {
     right: u64 = 0
     wrong: u64 = 0
     turns: u64 = 0
+    came: str = ""
     shown: bool = false
 }
 
@@ -70,8 +81,8 @@ fn update(mut p: Page, m: Msg) {
 
 fn Bench.turn(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.WindowHost, webferatu.Engine } {
     let shown = b.shown
-    let _ = b.web.next(mut r, ui.app.MAIN, mut b.page, { _, mut sh =>
-        sh.window_with(ui.app.MAIN, "Webferatu check", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 760.0, h: 640.0 }, visible: shown }, theme: .Light })
+    let _ = b.web.next(mut r, ui.app.MAIN, mut b.page, { p, mut sh =>
+        if p.gone { sh.on_quit(.Close) } else { sh.window_with(ui.app.MAIN, "Webferatu check", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 760.0, h: 640.0 }, visible: shown }, theme: .Light }) }
     }, { _, p, web, mut v => draw(p, web, mut v) }, { mut p, mut _w, move m, mut _c => update(mut p, m) })
     b.turns += 1
     for e in move b.web.events() { b.seen.push(move e) }
@@ -96,6 +107,27 @@ fn Bench.until(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfera
     }
 }
 
+/// Turns until it is so. False when it takes too long.
+fn Bench.till(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, right: |Bench| -> bool) -> bool needs { ui.WindowHost, webferatu.Engine } {
+    let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+    while !right(b) {
+        if ui.WindowHost.now_ns() > end { return false }
+        b.turn(mut r)
+    }
+    true
+}
+
+fn Bench.until_true(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, right: || -> bool) -> bool needs { ui.WindowHost, webferatu.Engine } { b.till(mut r) { _ => right() } }
+
+/// The first page of a program can take many seconds on a small machine. It is not what the parts check, so it is waited for here.
+fn Bench.warm(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let from = ui.WindowHost.now_ns()
+    let id = b.show(mut r, "<p>warm<script>webferatu.send(1)</script>", webferatu.Options {})
+    b.yes("a first page loads", b.until(mut r, id, 60.0) { w => w is .Message { .. } } is .Some(_))
+    std.sys.Stdio.eprintln("       it took ${(ui.WindowHost.now_ns() - from) / 1000000} ms")
+    b.end(mut r, id)
+}
+
 fn Bench.show(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, html: str, move options: webferatu.Options) -> webferatu.Id {
     let id = b.web.open(html, move options)
     b.seen.clear()
@@ -113,11 +145,31 @@ fn Bench.end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu
 /// The answer of a script as JSON, or the error in words.
 fn Bench.ask(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, script: str) -> str needs { ui.WindowHost, webferatu.Engine } {
     let mine = b.web.run(id, script)
-    let got = b.until(mut r, id, 5.0) { what => if what is .Answer { ticket, .. } { ticket == mine } else { false } }
+    let got = b.until(mut r, id, LONG) { what => if what is .Answer { ticket, .. } { ticket == mine } else { false } }
     match got {
         .Some(what) => match what { .Answer { result, .. } => match result { .Ok(s) => s.clone(), .Err(s) => "error: $s" }, _ => "" }
         .None => "no answer"
     }
+}
+
+/// Asks again until the answer is right.
+fn Bench.becomes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, id: webferatu.Id, script: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+    let found = b.ask(mut r, id, script)
+    while found != want && ui.WindowHost.now_ns() < end { b.wait(mut r, 0.05); found = b.ask(mut r, id, script) }
+    b.is(what, want, found)
+}
+
+fn Bench.high(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: u64, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let _ = b.till(mut r) { b => b.web.height(id).to_u64() == want }
+    b.is(what, "$want", "${b.web.height(id).to_u64()}")
+}
+
+/// How many events of `id` are of a kind.
+fn Bench.count(b: Bench, id: webferatu.Id, right: |webferatu.What| -> bool) -> u64 {
+    let n: u64 = 0
+    for e in b.seen { if e.id == id && right(e.what) { n += 1 } }
+    n
 }
 
 fn Bench.is(mut b: Bench, what: str, want: str, found: str) needs { std.sys.Stdio } {
@@ -126,6 +178,18 @@ fn Bench.is(mut b: Bench, what: str, want: str, found: str) needs { std.sys.Stdi
 }
 
 fn Bench.yes(mut b: Bench, what: str, found: bool) needs { std.sys.Stdio } { b.is(what, "true", "$found") }
+
+/// Turns until all these paths have reached the listener. Gives those that have not.
+fn Bench.arrive(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, paths: [str]) -> str needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+    loop {
+        b.came.push(hits())
+        let missing = ""
+        for p in paths { if !b.came.contains("$p ") { missing.push("$p ") } }
+        if missing.is_empty() || ui.WindowHost.now_ns() > end { return missing }
+        b.turn(mut r)
+    }
+}
 
 /// The paths that reached the listener since the last call.
 fn hits() -> str needs { Probe } {

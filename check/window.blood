@@ -21,7 +21,8 @@ fn in_window(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str) 
     Probe.front(window)
     b.page.lines = 60
     let id = b.show(mut r, LIST, webferatu.Options { radius: 16.0 })
-    b.wait(mut r, 1.5)
+    let _ = b.ask(mut r, id, "return 1")
+    b.wait(mut r, 0.5)
     b.yes("the window is in front", Probe.visible(window) == 1)
     let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
 
@@ -69,7 +70,8 @@ fn in_window(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str) 
     b.end(mut r, wide)
 
     let film = b.show(mut r, EMBED, webferatu.Options {})
-    b.wait(mut r, 4.0)
-    b.yes("a video of another site in a frame", Probe.picture(window, "$folder/check-embed.png") == 1)
+    b.yes("a video of another site is ready to play", b.until(mut r, film, 20.0) { w => w == .Message { json: "\"playable\"" } } is .Some(_))
+    b.wait(mut r, 1.0)
+    b.yes("a picture of it is written", Probe.picture(window, "$folder/check-embed.png") == 1)
     b.end(mut r, film)
 }

@@ -47,7 +47,7 @@ test "notes of the engine" {
     assert note(Head { kind: 5, a: 7.0 }, "no") is .Told { what: .Answer { ticket: 7, result: .Err("no") } }
     assert note(Head { kind: 6, a: 1.0 }, "") is .Told { what: .Stopped { why: .Hung } }
     assert note(Head { kind: 2, a: 107.0, b: 40.0, c: 1.0 }, "") is .Key { letter: 107, code: 40, mods: 1 }
-    assert note(Head { kind: 1, a: 90.5, b: 80.0 }, "") is .Size { content, frame } && content == 90.5 && frame == 80.0
+    assert note(Head { kind: 1, a: 90.5 }, "") is .Size { content } && content == 90.5
 }
 
 test "console lines" {

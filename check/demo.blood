@@ -22,8 +22,15 @@ fn in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost, webf
     s.wait(0.1)
     let window = s.r.window_handle(ui.app.MAIN)
     Probe.front(window)
-    s.wait(4.0)
-    b.yes("a picture of the demo", Probe.picture(window, "$folder/demo-light.png") == 1)
+    let chart = s.chat.widgets()[2]
+    let _ = s.web.run(chart, "while(!(self.Chart&&Chart.getChart(c)&&getComputedStyle(document.querySelector('h2')).fontWeight==='600'))await new Promise(r=>setTimeout(r,50));webferatu.send('chart')")
+    let end = ui.WindowHost.now_ns() + 20000000000
+    while s.chat.told != "The calculator says \"chart\"" && ui.WindowHost.now_ns() < end { s.wait(0.05) }
+    b.is("Tailwind and Chart.js have come from the web, and the chart is there", "The calculator says \"chart\"", s.chat.told)
+    s.chat.told = "Click a link or use the calculator"
+    s.r.invalidate(ui.app.MAIN)
+    s.wait(1.2)
+    b.yes("a picture of the demo is written", Probe.picture(window, "$folder/demo-light.png") == 1)
     let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
     Probe.mouse(window, x + 40.0, y + 30.0, 0)
     s.wait(0.05)

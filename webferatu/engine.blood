@@ -10,8 +10,8 @@ pub struct Guard { pub network: bool, pub localhost: bool, pub dark: bool }
 
 /// What an engine tells about a widget.
 pub enum Note {
-    /// The height of the page, and that of its frame at that moment.
-    Size { content: f32, frame: f32 }
+    /// The height of the page.
+    Size { content: f32 }
     /// A shortcut of the app, pressed while the widget had the keys: `code` and `mods` as in the events of `ui`.
     Key { letter: i64, code: i64, mods: u64 }
     Told { what: What }
@@ -44,7 +44,7 @@ pub extern service Native {
     fn style(window: u64, n: u32, css: [u8], dark: u32) = "webferatu_style"
     fn tell(window: u64, n: u32, json: [u8]) = "webferatu_tell"
     fn run(window: u64, n: u32, script: [u8], ticket: u32) = "webferatu_run"
-    fn place(window: u64, n: u32, page: Box4, shown: Box4, radius: f32, zoom: f32) = "webferatu_place"
+    fn place(window: u64, n: u32, page: Box4, shown: Box4, radius: f32, zoom: f32, view: f32) = "webferatu_place"
     fn hide(window: u64, n: u32) = "webferatu_hide"
     fn unfocus(window: u64) = "webferatu_unfocus"
     fn next(window: u64, mut head: Head) -> u32 = "webferatu_next"
@@ -66,7 +66,7 @@ pub layer Engine.System: Engine needs { Native } {
     fn run(at: Spot, script: str, ticket: u32) -> () { Native.run(at.window, at.n, script, ticket) }
     fn place(at: Spot, place: Option<Place>) -> () {
         match place {
-            .Some(p) => Native.place(at.window, at.n, box4(p.page), box4(p.shown), p.radius, p.zoom)
+            .Some(p) => Native.place(at.window, at.n, box4(p.page), box4(p.shown), p.radius, p.zoom, p.view)
             .None => Native.hide(at.window, at.n)
         }
     }
@@ -85,7 +85,7 @@ pub layer System = { Engine.System, Native }
 
 fn note(h: Head, move text: str) -> Note {
     match h.kind {
-        1 => .Size { content: h.a.to_f32(), frame: h.b.to_f32() }
+        1 => .Size { content: h.a.to_f32() }
         2 => .Key { letter: h.a.to_i64(), code: h.b.to_i64(), mods: h.c.to_u64() }
         3 => .Told { what: .Link { address: move text } }
         4 => .Told { what: .Message { json: move text } }

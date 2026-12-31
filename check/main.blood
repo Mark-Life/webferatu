@@ -1,184 +1,6 @@
 namespace webferatu.check
 
-fn heights(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let id = b.show(mut r, BOX, webferatu.Options {})
-    b.wait(mut r, 1.0)
-    b.is("height of a page", "200", "${b.web.height(id).to_u64()}")
-    let _ = b.ask(mut r, id, "b.click()")
-    b.wait(mut r, 0.4)
-    b.is("a script opens a section", "500", "${b.web.height(id).to_u64()}")
-    let _ = b.ask(mut r, id, "b.click()")
-    b.wait(mut r, 0.4)
-    b.is("and closes it", "200", "${b.web.height(id).to_u64()}")
-    b.web.resize(id, .Fit { most: 150.0 })
-    b.is("a maximum", "150", "${b.web.height(id).to_u64()}")
-    b.web.resize(id, .Fixed { points: 90.0 })
-    b.is("a fixed height", "90", "${b.web.height(id).to_u64()}")
-    b.end(mut r, id)
-
-    let tall = b.show(mut r, TALL, webferatu.Options {})
-    b.wait(mut r, 2.0)
-    let first = b.web.height(tall)
-    b.wait(mut r, 1.0)
-    b.yes("100vh stops growing, at $first", first == b.web.height(tall) && first < 800.0)
-    b.end(mut r, tall)
-
-    let text = b.show(mut r, TEXT, webferatu.Options {})
-    b.wait(mut r, 0.8)
-    let wide = b.web.height(text)
-    b.page.width = 250.0
-    r.invalidate(ui.app.MAIN)
-    b.wait(mut r, 0.6)
-    b.yes("a narrow place makes it higher: $wide, ${b.web.height(text)}", b.web.height(text) > wide)
-    b.page.width = 700.0
-    b.is("doctype", "\"CSS1Compat\"", b.ask(mut r, text, "return document.compatMode"))
-    b.end(mut r, text)
-}
-
-fn messages(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let id = b.show(mut r, TALK, webferatu.Options {})
-    b.web.tell(id, "{\"n\":7}")
-    b.yes("the page speaks", b.until(mut r, id, 5.0) { w => w == .Message { json: "\"hello\"" } } is .Some(_))
-    b.yes("the app speaks, also before the page is ready", b.until(mut r, id, 5.0) { w => w == .Message { json: "{\"got\":{\"n\":7}}" } } is .Some(_))
-    b.yes("console line", b.until(mut r, id, 2.0) { w => w == .Console { level: "log", text: "a {\"b\":1}" } } is .Some(_))
-    b.yes("console error", b.until(mut r, id, 2.0) { w => w == .Console { level: "error", text: "bad" } } is .Some(_))
-    b.yes("a script that does not load", b.until(mut r, id, 5.0) { w => if w is .Console { text, .. } { text.starts_with("not loaded: http://127.0.0.1:9") } else { false } } is .Some(_))
-    b.is("a script answers", "[1,\"two\"]", b.ask(mut r, id, "return [1, await Promise.resolve('two')]"))
-    b.is("nothing is null", "null", b.ask(mut r, id, "i.value"))
-    b.yes("an error answers too", b.ask(mut r, id, "return nowhere.at").starts_with("error: ReferenceError"))
-    let look = "const c=getComputedStyle(document.body);return [c.color,c.fontSize,matchMedia('(prefers-color-scheme: dark)').matches,getComputedStyle(document.documentElement).getPropertyValue('--card')]"
-    b.is("light theme", "[\"rgb(24, 24, 27)\",\"14px\",false,\"#f4f4f5\"]", b.ask(mut r, id, look))
-    let dark = webferatu.Theme.dark()
-    dark.size = 16.0
-    b.web.restyle(id, dark)
-    b.is("a new theme, without a load", "[\"rgb(244, 244, 245)\",\"16px\",true,\"#18181b\"]", b.ask(mut r, id, look))
-    b.end(mut r, id)
-}
-
-fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let id = b.show(mut r, AWAY, webferatu.Options {})
-    let told = b.until(mut r, id, 5.0) { w => w is .Message { .. } }
-    let text = match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
-    for want in ["fetch file TypeError", "store empty", "cookie empty", "open null", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
-    b.is("the widget stays", "[\"http://webferatu.invalid/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
-    let links = b.seen.filter { e => e.what is .Link { .. } }.len()
-    b.is("a script cannot send the person away", "0", "$links")
-    b.seen.clear()
-    b.web.reload(id)
-    let again = b.until(mut r, id, 5.0) { w => if w is .Message { json } { json.contains("store empty") && json.contains("cookie empty") } else { false } }
-    b.yes("nothing is kept for the next load", again is .Some(_))
-    b.end(mut r, id)
-}
-
-fn network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let port = Probe.listen()
-    let page = REACH.replace("@HOST@", "127.0.0.1:$port")
-    let id = b.show(mut r, page, webferatu.Options {})
-    b.yes("network on: a frame of a web page runs", b.until(mut r, id, 5.0) { w => w == .Message { json: "\"frame runs\"" } } is .Some(_))
-    b.wait(mut r, 2.0)
-    let on = hits()
-    for want in ["/css", "/img", "/frame", "/js", "/fetch", "/socket", "/worker"] { b.yes("network on: $want", on.contains("$want ")) }
-    for never in ["/form", "/location"] { b.yes("never, even with the network: $never", !on.contains(never)) }
-    b.yes("a frame cannot speak for the widget", !b.seen.any { e => e.what == .Message { json: "\"from the frame\"" } })
-    b.end(mut r, id)
-
-    for host in ["127.0.0.1", "localhost", "[::ffff:127.0.0.1]", "2130706433", "a.localhost"] {
-        let none = b.show(mut r, REACH.replace("@HOST@", "$host:$port"), webferatu.Options { localhost: false })
-        b.yes("localhost off: refused for $host", b.until(mut r, none, 5.0) { w => w == .Message { json: "\"fetch refused\"" } } is .Some(_))
-        b.wait(mut r, 1.5)
-        b.is("localhost off: what came from $host", "", hits().replace("(nothing-sent) ", ""))
-        b.end(mut r, none)
-    }
-
-    let off = b.show(mut r, page, webferatu.Options { network: false })
-    b.yes("network off: refused", b.until(mut r, off, 5.0) { w => w == .Message { json: "\"fetch refused\"" } } is .Some(_))
-    b.wait(mut r, 2.0)
-    let came = hits()
-    b.is("network off: what came", "", came.replace("(nothing-sent) ", ""))
-    b.is("network off: scripts and Wasm still run", "true", b.ask(mut r, off, "await WebAssembly.compile(new Uint8Array([0,97,115,109,1,0,0,0]));return true"))
-    std.sys.Stdio.eprintln("       network off: empty connections, no data: ${came.split("(nothing-sent)").len() - 1}")
-    b.end(mut r, off)
-}
-
-fn failures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let window = r.window_handle(ui.app.MAIN)
-    let id = b.show(mut r, BOX, webferatu.Options {})
-    b.is("the page runs", "\"more\"", b.ask(mut r, id, "return b.textContent"))
-    b.yes("its process is killed", Probe.kill(window) == 1)
-    b.yes("the app hears of it", b.until(mut r, id, 5.0) { w => w == .Stopped { why: .Crashed } } is .Some(_))
-    b.yes("and can ask later", b.web.stopped(id) == .Some(webferatu.Why.Crashed))
-    b.web.reload(id)
-    b.is("it loads again", "\"more\"", b.ask(mut r, id, "return b.textContent"))
-    b.yes("and is no longer stopped", b.web.stopped(id) is .None)
-
-    b.seen.clear()
-    let hung = Probe.process(window)
-    b.yes("it has a process", hung > 0)
-    let _ = b.web.run(id, "for(;;);")
-    let from = b.turns
-    b.yes("a page without end is reported", b.until(mut r, id, 9.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
-    b.yes("the app went on: ${b.turns - from} turns", b.turns - from > 50)
-    b.web.reload(id)
-    b.is("it loads again after that", "\"more\"", b.ask(mut r, id, "return b.textContent"))
-    b.wait(mut r, 1.0)
-    b.yes("the endless process is gone", Probe.alive(hung) == 0)
-
-    b.seen.clear()
-    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<6500);")
-    b.yes("a long sum is reported", b.until(mut r, id, 9.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
-    b.yes("and that it is back", b.until(mut r, id, 5.0) { w => w is .Awake } is .Some(_))
-    b.end(mut r, id)
-
-    b.seen.clear()
-    let flood = b.show(mut r, "<script>setInterval(()=>{for(let i=0;i<500;i++)console.log(i)},1)</script>", webferatu.Options {})
-    b.wait(mut r, 2.0)
-    b.is("a page that talks without end does not stop the others", "2", b.ask(mut r, flood, "return 1+1"))
-    b.end(mut r, flood)
-}
-
-/// Keys go through the queue of the app, as from a keyboard.
-fn keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let window = r.window_handle(ui.app.MAIN)
-    Probe.ghost(window)
-    let id = b.show(mut r, TALK, webferatu.Options {})
-    b.wait(mut r, 0.8)
-    b.yes("the widget has the keys", Probe.focus(window) == 1 && Probe.focused(window) == 1)
-    let _ = b.ask(mut r, id, "i.focus();i.setSelectionRange(3,3)")
-    for _ in 0..3u64 { Probe.key(window, 107, 40, 1); b.wait(mut r, 0.2) }
-    b.is("cmd-K reaches Blood, once each time", "3", "${b.page.searched}")
-    b.yes("the widget still has the keys", Probe.focused(window) == 1)
-    Probe.key(window, 97, 0, 0)
-    b.wait(mut r, 0.3)
-    b.is("a letter stays in the widget", "\"onea\"", b.ask(mut r, id, "return i.value"))
-    Probe.key(window, 97, 0, 1)
-    b.wait(mut r, 0.3)
-    b.is("cmd-A selects in the widget", "[0,4]", b.ask(mut r, id, "return [i.selectionStart,i.selectionEnd]"))
-    Probe.clipboard(0)
-    Probe.key(window, 99, 8, 1)
-    b.wait(mut r, 0.3)
-    let _ = b.ask(mut r, id, "i.setSelectionRange(4,4)")
-    Probe.key(window, 118, 9, 1)
-    b.wait(mut r, 0.4)
-    Probe.clipboard(1)
-    b.is("cmd-C and cmd-V", "\"oneaonea\"", b.ask(mut r, id, "return i.value"))
-    Probe.key(window, 122, 6, 1)
-    b.wait(mut r, 0.3)
-    b.is("cmd-Z", "\"onea\"", b.ask(mut r, id, "return i.value"))
-    b.is("none of these reached Blood", "0", "${b.page.edited}")
-    Probe.key(window, 27, 53, 0)
-    b.wait(mut r, 0.3)
-    b.yes("Escape gives the keys back", Probe.focused(window) == 0)
-    Probe.key(window, 107, 40, 1)
-    b.wait(mut r, 0.3)
-    b.is("cmd-K with the keys in Blood", "4", "${b.page.searched}")
-    let _ = Probe.focus(window)
-    for _ in 0..3u64 { Probe.key(window, 9, 48, 0); b.wait(mut r, 0.2) }
-    b.yes("Tab goes out at the end", Probe.focused(window) == 0)
-    b.yes("no key goes round: at most ${Probe.deepest()} deep", Probe.deepest() <= 2)
-    b.end(mut r, id)
-}
-
-const PARTS: [str; 6] = ["heights", "messages", "refusals", "network", "failures", "keys"]
+const PARTS: [str; 10] = ["heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keys"]
 
 /// `webferatu-check [PART...]`, or `webferatu-check --window [FOLDER]` with pictures in the folder.
 pub fn main() -> u8 {
@@ -205,11 +27,16 @@ pub fn main() -> u8 {
             Probe.quiet()
             for part in PARTS {
                 if args.len() > 0 && !args.contains(part) { continue }
+                b.warm(mut r)
                 match part {
                     "heights" => heights(mut b, mut r)
+                    "vh" => vh(mut b, mut r)
                     "messages" => messages(mut b, mut r)
                     "refusals" => refusals(mut b, mut r)
                     "network" => network(mut b, mut r)
+                    "localhost" => localhost(mut b, mut r)
+                    "late" => late(mut b, mut r)
+                    "memory" => memory(mut b, mut r)
                     "failures" => failures(mut b, mut r)
                     _ => keys(mut b, mut r)
                 }
