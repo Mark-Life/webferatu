@@ -103,7 +103,7 @@ fn network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys
 fn failures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let window = r.window_handle(ui.app.MAIN)
     let id = b.show(mut r, BOX, webferatu.Options {})
-    b.wait(mut r, 0.8)
+    b.is("the page runs", "\"more\"", b.ask(mut r, id, "return b.textContent"))
     b.yes("its process is killed", Probe.kill(window) == 1)
     b.yes("the app hears of it", b.until(mut r, id, 5.0) { w => w == .Stopped { why: .Crashed } } is .Some(_))
     b.yes("and can ask later", b.web.stopped(id) == .Some(webferatu.Why.Crashed))
@@ -113,6 +113,7 @@ fn failures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
 
     b.seen.clear()
     let hung = Probe.process(window)
+    b.yes("it has a process", hung > 0)
     let _ = b.web.run(id, "for(;;);")
     let from = b.turns
     b.yes("a page without end is reported", b.until(mut r, id, 9.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
