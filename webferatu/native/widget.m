@@ -139,7 +139,7 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
     bool plain = a.navigationType == WKNavigationTypeOther || a.navigationType == WKNavigationTypeLinkActivated;
     if (plain && u.fragment && [a.request.HTTPMethod isEqual:@"GET"] && [without_fragment(u) isEqual:without_fragment(self.page.URL)]) return true;
     if (a.navigationType == WKNavigationTypeLinkActivated) [self link:u];
-    else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: a widget stays where it is, not: %@", u.absoluteString]);
+    else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: a widget stays at %@, not: %@", self.page.URL.absoluteString, u.absoluteString]);
     return false;
 }
 - (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))answer {

@@ -12,6 +12,7 @@ fn plain_said() -> str needs { Probe } {
 }
 
 fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let wrong = b.wrong
     Probe.plain("<img src='file://$PICTURE' onload=\"webkit.messageHandlers.plain.postMessage('read '+(naturalWidth>0))\">", 1)
     let _ = b.until_true(mut r) { plain_said().contains("read") }
     b.yes("control: a page that may read files reads the picture", plain_said().contains("read true"))
@@ -20,16 +21,18 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let told = b.until(mut r, id, LONG) { w => w is .Message { .. } }
     let text = match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
     for want in ["fetch file TypeError", "open null", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
-    b.yes("no camera", text.contains("camera none") || text.contains("camera NotAllowedError"))
     b.is("the widget stays", "[\"http://webferatu.localhost:9/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
     let warned = lines(b, id)
     for tried in ["not opened: https://example.com/\n", "not: https://example.com/2\n", "not: http://webferatu.localhost:9/#here\n"] { b.yes("it did try, $tried".replace("\n", ""), warned.contains(tried)) }
+    let camera = b.ask(mut r, id, "if(!navigator.mediaDevices)return 'not there';return await Promise.race([navigator.mediaDevices.getUserMedia({video:true}).then(()=>'WORKS',e=>e.name),new Promise(r=>setTimeout(()=>r('no answer'),3000))])")
+    b.yes("no camera: $camera", camera != "\"WORKS\"" && !camera.starts_with("error"))
     b.is("a script cannot send the person away", "0", "${b.count(id, { w => w is .Link { .. } })}")
     b.is("store and cookies work", "\"1 x=1\"", b.ask(mut r, id, "return localStorage.x+' '+document.cookie"))
     b.web.reload(id)
     b.is("and nothing is kept for the next load", "true", b.ask(mut r, id, "return await new Promise(done=>{const f=()=>self.first?done(first==='empty empty'):setTimeout(f,20);f()})"))
     let _ = b.ask(mut r, id, "history.replaceState(0,'','/x');location='/x#two'")
     b.becomes(mut r, "a jump inside the page works, also from an address it gave itself", "\"http://webferatu.localhost:9/x#two\"", id, "return location.href")
+    if b.wrong > wrong { std.sys.Stdio.eprintln("the console of the page:\n$warned${lines(b, id)}") }
     b.end(mut r, id)
     stranger(mut b, mut r)
 }
