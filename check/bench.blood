@@ -27,6 +27,7 @@ pub extern service Probe {
     fn wheel(window: u64, x: f32, y: f32, right: i32, down: i32, phase: u32) = "check_wheel"
     fn picture(window: u64, path: [u8]) -> u32 = "check_picture"
     fn dvorak(command: u32) -> u32 = "check_dvorak"
+    fn camera(window: u64) -> u32 = "check_camera"
     fn clipboard(back: u32) = "check_clipboard"
 }
 

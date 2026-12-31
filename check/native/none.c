@@ -28,3 +28,4 @@ void check_watch(uint64_t window) {}
 uint32_t check_living(void) { return 0; }
 uint32_t check_megabytes(void) { return 0; }
 uint32_t check_dvorak(uint32_t command) { return 0; }
+uint32_t check_camera(uint64_t h) { return 0; }

@@ -24,8 +24,7 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     b.is("the widget stays", "[\"http://webferatu.localhost/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
     let warned = lines(b, id)
     for tried in ["not opened: https://example.com/\n", "not: https://example.com/2\n", "not: http://webferatu.localhost/#here\n"] { b.yes("it did try, $tried".replace("\n", ""), warned.contains(tried)) }
-    let camera = b.ask(mut r, id, "if(!navigator.mediaDevices)return 'not there';return await Promise.race([navigator.mediaDevices.getUserMedia({video:true}).then(()=>'WORKS',e=>e.name),new Promise(r=>setTimeout(()=>r('no answer'),3000))])")
-    b.yes("no camera: $camera", camera != "\"WORKS\"" && !camera.starts_with("error"))
+    b.is("camera and microphone: the widget says no, it does not ask the person", "3", "${Probe.camera(r.window_handle(ui.app.MAIN))}")
     b.is("a script cannot send the person away", "0", "${b.count(id, { w => w is .Link { .. } })}")
     b.is("store and cookies work", "\"1 x=1\"", b.ask(mut r, id, "return localStorage.x+' '+document.cookie"))
     b.web.reload(id)

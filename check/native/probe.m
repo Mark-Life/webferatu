@@ -63,6 +63,15 @@ uint32_t check_dvorak(uint32_t command) { @autoreleasepool {
     return wf_app_shortcut(k, &letter) ? letter : 0;
 } }
 
+// What a page hears when it asks for the camera, from the place where WebKit asks: 0 nothing, 1 "ask the person", 2 yes, 3 no.
+uint32_t check_camera(uint64_t h) {
+    WKWebView *p = page(h); id<WKUIDelegate> d = p.UIDelegate; __block uint32_t said = 0;
+    WKSecurityOrigin *nobody = nil; WKFrameInfo *none = nil;
+    if ([d respondsToSelector:@selector(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:)])
+        [d webView:p requestMediaCapturePermissionForOrigin:nobody initiatedByFrame:none type:WKMediaCaptureTypeCameraAndMicrophone decisionHandler:^(WKPermissionDecision x) { said = (uint32_t)x + 1; }];
+    return said;
+}
+
 // How often one key was sent again while it was handled. 1 or 2 is right.
 uint32_t check_deepest(void) { return (uint32_t)deepest; }
 
