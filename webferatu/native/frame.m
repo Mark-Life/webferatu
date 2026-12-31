@@ -54,7 +54,9 @@ static void follow(WFSlot *s) {
     if (!e || !root) return;
     NSRect page = from_top(root, [e accessibilityFrame]), shown = NSIntersectionRect(page, root.bounds);
     for (id up = [e accessibilityParent]; up && ![up isKindOfClass:NSView.class]; up = [up accessibilityParent])
-        if ([[up accessibilityRole] isEqual:NSAccessibilityScrollAreaRole]) shown = NSIntersectionRect(shown, from_top(root, [up accessibilityFrame]));
+        if ([@[NSAccessibilityScrollAreaRole, NSAccessibilityListRole] containsObject:[up accessibilityRole]]) shown = NSIntersectionRect(shown, from_top(root, [up accessibilityFrame]));
+    // The place is exact now: AppKit must not move it too.
+    s.autoresizingMask = NSViewNotSizable;
     [s stand:page shown:shown];
 }
 
@@ -113,7 +115,7 @@ static void sleep_for(double seconds) {
     [CATransaction commit];
     [CATransaction flush];
 }
-// Without a widget on the screen nothing of this is left in the window.
+// Without a widget on the screen or near it nothing of this is left in the window.
 - (void)turn:(bool)on pass:(Pass)pass ctx:(void *)ctx {
     blood_mac_set_post_pass(self.window, NULL, NULL);
     self.on = on; self.pass = pass; self.ctx = ctx;
@@ -131,13 +133,21 @@ static void resize_begins(NSNotification *n) {
     for (WFFrame *f in frames.allValues) for (WFSlot *s in wf_slots(f.window)) {
         if (s.window != n.object) continue;
         s.element = element_at(s.superview, [s.blood accessibilityChildren], s.stands);
+        // When `ui` draws nothing, the old picture stays at the top of the window, and the widget with it.
+        s.autoresizingMask = NSViewMinYMargin;
         [all addObject:s];
     }
     resized = all;
 }
 
+static void resize_ends(void) {
+    for (WFSlot *s in resized) s.autoresizingMask = NSViewNotSizable;
+    resized = nil;
+}
+
 static void window_closes(NSNotification *n) {
     for (WFFrame *f in frames.allValues) if (f.seen_in == n.object) {
+        if (f.held) [f show];
         [f.clock invalidate];
         // `ui` takes its pass away while it closes: until then it may still name this frame.
         dispatch_async(dispatch_get_main_queue(), ^{ if (frames[@(f.window)] == f) [frames removeObjectForKey:@(f.window)]; });
@@ -149,7 +159,7 @@ static WFFrame *frame_of(uint64_t window) {
         frames = [NSMutableDictionary new];
         NSNotificationCenter *c = NSNotificationCenter.defaultCenter;
         [c addObserverForName:NSWindowWillStartLiveResizeNotification object:nil queue:nil usingBlock:^(NSNotification *n) { resize_begins(n); }];
-        [c addObserverForName:NSWindowDidEndLiveResizeNotification object:nil queue:nil usingBlock:^(NSNotification *n) { resized = nil; }];
+        [c addObserverForName:NSWindowDidEndLiveResizeNotification object:nil queue:nil usingBlock:^(NSNotification *n) { resize_ends(); }];
         [c addObserverForName:NSWindowWillCloseNotification object:nil queue:nil usingBlock:^(NSNotification *n) { window_closes(n); }];
         // A frame that nobody placed the widgets for must not wait for ever.
         CFRunLoopObserverRef o = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopBeforeWaiting, true, -1000000, ^(CFRunLoopObserverRef x, CFRunLoopActivity a) { for (WFFrame *f in frames.allValues) if (f.held) [f show]; });
@@ -164,13 +174,11 @@ static WFFrame *frame_of(uint64_t window) {
 
 void wf_moved(uint64_t window) { frames[@(window)].moved = true; }
 
-void webferatu_settle(uint64_t window) { @autoreleasepool {
-    bool seen = false;
-    for (WFSlot *s in wf_slots(window)) seen |= !s.hidden;
-    WFFrame *f = seen ? frame_of(window) : frames[@(window)];
+void webferatu_settle(uint64_t window, uint32_t near) { @autoreleasepool {
+    WFFrame *f = near ? frame_of(window) : frames[@(window)];
     if (!f) return;
     [f show];
-    if (f.on != seen) [f turn:seen pass:f.pass ctx:f.ctx];
+    if (f.on != near) [f turn:near pass:f.pass ctx:f.ctx];
 } }
 
 void webferatu_waits(uint64_t window, uint32_t on) { frames[@(window)].waiting = on; }

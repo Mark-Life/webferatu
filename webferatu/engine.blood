@@ -27,8 +27,8 @@ pub service Engine {
     fn run(at: Spot, script: str, ticket: u32) -> ()
     /// `None`: it has no place in this frame, so it is hidden and keeps its size.
     fn place(at: Spot, place: Option<Place>) -> ()
-    /// All have their place: they are shown together with the frame that was drawn before.
-    fn settle(window: u64) -> ()
+    /// All have their place: they are shown together with the frame that was drawn before. `near`: one is on the screen, or could be soon.
+    fn settle(window: u64, near: bool) -> ()
     /// While on, `ui` may draw frames that come without `place`: the engine finds the places itself.
     fn waits(window: u64, on: bool) -> ()
     /// Takes the keys from the widget that has them.
@@ -51,7 +51,7 @@ pub extern service Native {
     fn place(window: u64, n: u32, page: Box4, shown: Box4, radius: f32, zoom: f32, view: f32) = "webferatu_place"
     fn hide(window: u64, n: u32) = "webferatu_hide"
     fn unfocus(window: u64) = "webferatu_unfocus"
-    fn settle(window: u64) = "webferatu_settle"
+    fn settle(window: u64, near: u32) = "webferatu_settle"
     fn waits(window: u64, on: u32) = "webferatu_waits"
     fn next(window: u64, mut head: Head) -> u32 = "webferatu_next"
     /// Copies the text of the note that `next` gave, and drops the note.
@@ -76,7 +76,7 @@ pub layer Engine.System: Engine needs { Native } {
             .None => Native.hide(at.window, at.n)
         }
     }
-    fn settle(window: u64) -> () { Native.settle(window) }
+    fn settle(window: u64, near: bool) -> () { Native.settle(window, bit(near)) }
     fn waits(window: u64, on: bool) -> () { Native.waits(window, bit(on)) }
     fn unfocus(window: u64) -> () { Native.unfocus(window) }
     fn next(window: u64) -> Option<(u32, Note)> {

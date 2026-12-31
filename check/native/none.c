@@ -35,8 +35,15 @@ uint32_t check_megabytes(void) { return 0; }
 uint32_t check_dvorak(uint32_t command) { return 0; }
 void check_pass(uint64_t h) {}
 uint32_t check_passes(void) { return 0; }
+void check_look(uint64_t h) {}
+uint32_t check_frames(void) { return 0; }
+uint32_t check_shown_before(void) { return 0; }
+float check_stood(void) { return 0; }
+void check_fold(uint64_t h, float narrower, float lower) {}
+uint32_t check_folded(void) { return 0; }
+float check_during(void) { return 0; }
 void check_drag(uint64_t window, float right, float down) {}
-void check_lag(uint64_t window, uint32_t widget) {}
+void check_lag(uint64_t window, const uint8_t *part, size_t len, uint32_t late) {}
 void check_lag_turn(uint64_t frames) {}
 uint32_t check_lag_done(void) { return 2; }
 uint32_t check_camera(uint64_t h) { return 0; }

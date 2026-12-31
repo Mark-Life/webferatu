@@ -36,8 +36,15 @@ pub extern service Probe {
     fn copied(mut out: [u8]) -> u32 = "check_copied"
     fn pass(window: u64) = "check_pass"
     fn passes() -> u32 = "check_passes"
+    fn look(window: u64) = "check_look"
+    fn frames() -> u32 = "check_frames"
+    fn shown_before() -> u32 = "check_shown_before"
+    fn stood() -> f32 = "check_stood"
+    fn fold(window: u64, narrower: f32, lower: f32) = "check_fold"
+    fn folded() -> u32 = "check_folded"
+    fn during() -> f32 = "check_during"
     fn drag(window: u64, right: f32, down: f32) = "check_drag"
-    fn lag(window: u64, widget: u32) = "check_lag"
+    fn lag(window: u64, part: [u8], late: u32) = "check_lag"
     fn lag_turn(frames: u64) = "check_lag_turn"
     fn lag_done() -> u32 = "check_lag_done"
 }
@@ -53,6 +60,9 @@ pub struct Page {
     width: f32 = 700.0
     lines: u64 = 0
     above: u64 = 0
+    /// A text that needs more lines when the window gets narrow. `width` 0: as wide as the window.
+    long: bool = false
+    reads: bool = false
     dialog: bool = false
     gone: bool = false
     searched: u64 = 0
@@ -74,9 +84,11 @@ pub struct Bench {
 fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 107u32 }, ui.Mods { cmd: true }, .Search)
     for letter in "acvxz".chars() { v.key(ui.KeyIn.Char { ch: letter }, ui.Mods { cmd: true }, .Edit { letter }) }
+    if p.reads && v.width() < 0.0 { return }
     v.stack("root", ui.Box.fill()) { mut v =>
-        v.scroll("page", ui.Box { w: .Fixed { pt: p.width }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.scroll("page", ui.Box { w: if p.width == 0.0 { .Fill } else { .Fixed { pt: p.width } }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.button("press", "Blood button", .Press)
+            if p.long { v.text("long", "A long text of Blood above the widget. ".repeat(12), ui.StyleId.none()) }
             for i in 0..p.above { v.text("a$i", "Blood line above $i", ui.StyleId.none()) }
             for id in p.show { web.draw(mut v, "w${id.number()}", id) }
             for i in 0..p.lines { v.text("l$i", "Blood line $i", ui.StyleId.none()) }
@@ -94,11 +106,13 @@ fn update(mut p: Page, m: Msg) {
     }
 }
 
+fn window_of(p: Page, shown: bool, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    if p.gone { sh.on_quit(.Close) } else { sh.window_with(ui.app.MAIN, "Webferatu check", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 760.0, h: 640.0 }, visible: shown }, theme: .Light }) }
+}
+
 fn Bench.turn(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.WindowHost, webferatu.Engine } {
     let shown = b.shown
-    let _ = b.web.next(mut r, ui.app.MAIN, mut b.page, { p, mut sh =>
-        if p.gone { sh.on_quit(.Close) } else { sh.window_with(ui.app.MAIN, "Webferatu check", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 760.0, h: 640.0 }, visible: shown }, theme: .Light }) }
-    }, { _, p, web, mut v => draw(p, web, mut v) }, { mut p, mut _w, move m, mut _c => update(mut p, m) })
+    let _ = b.web.next(mut r, ui.app.MAIN, mut b.page, { p, mut sh => window_of(p, shown, mut sh) }, { _, p, web, mut v => draw(p, web, mut v) }, { mut p, mut _w, move m, mut _c => update(mut p, m) })
     b.turns += 1
     for e in move b.web.events() { b.seen.push(move e) }
 }

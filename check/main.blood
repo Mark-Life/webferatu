@@ -1,8 +1,8 @@
 namespace webferatu.check
 
-const PARTS: [str; 11] = ["questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keys"]
+const PARTS: [str; 12] = ["frames", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keys"]
 
-/// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, or `webferatu-check --lag`.
+/// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, or `webferatu-check --lag PART`.
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, webferatu.System, Probe } {
         let args = std.os.args()
@@ -12,7 +12,7 @@ pub fn main() -> u8 {
             in_demo(mut b, if args.len() > 1 { args[1] } else { "." })
             return if b.wrong == 0 { 0 } else { 1 }
         }
-        if mac && args.len() > 0 && args[0] == "--lag" { return lag() }
+        if mac && args.len() > 0 && args[0] == "--lag" { return lag(if args.len() > 1 { args[1] } else { "scroll" }, args.len() > 2 && args[2] == "late") }
         let b = Bench { shown: args.len() > 0 && args[0] == "--window" }
         let r = if mac { ui.app.Runner.open<ui.app.Main, Msg>() } else { ui.app.Runner.open_headless<ui.app.Main, Msg>() }
         defer r.close()
@@ -33,6 +33,7 @@ pub fn main() -> u8 {
                 b.warm(mut r)
                 match part {
                     "questions" => questions(mut b, mut r)
+                    "frames" => frames(mut b, mut r)
                     "heights" => heights(mut b, mut r)
                     "vh" => vh(mut b, mut r)
                     "messages" => messages(mut b, mut r)

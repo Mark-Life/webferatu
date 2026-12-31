@@ -53,7 +53,7 @@ static NSMutableArray<WFSlot *> *slots;
     if (!NSEqualRects(self.box.frame, box)) { self.box.frame = box; wf_moved(self.window_id); }
     NSRect inside = NSMakeRect(0, 0, NSWidth(all), self.sized ? NSHeight(all) : FIRST);
     if (!NSEqualRects(self.page.frame, inside)) self.page.frame = inside;
-    if (!seen) [self hide]; else if (self.hidden) { self.hidden = NO; [self watch]; }
+    if (!seen) [self hide]; else if (self.hidden) { self.hidden = NO; wf_moved(self.window_id); [self watch]; }
 }
 - (void)unfocus { if (self.has_keys) [self.window makeFirstResponder:self.blood]; }
 
