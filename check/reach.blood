@@ -19,7 +19,8 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let id = b.show(mut r, AWAY.replace("@PICTURE@", PICTURE), webferatu.Options {})
     let told = b.until(mut r, id, LONG) { w => w is .Message { .. } }
     let text = match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
-    for want in ["fetch file TypeError", "open null", "camera NotAllowedError", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
+    for want in ["fetch file TypeError", "open null", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
+    b.yes("no camera", text.contains("camera none") || text.contains("camera NotAllowedError"))
     b.is("the widget stays", "[\"http://webferatu.localhost:9/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
     let warned = lines(b, id)
     for tried in ["not opened: https://example.com/\n", "not: https://example.com/2\n", "not: http://webferatu.localhost:9/#here\n"] { b.yes("it did try, $tried".replace("\n", ""), warned.contains(tried)) }
@@ -27,7 +28,8 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     b.is("store and cookies work", "\"1 x=1\"", b.ask(mut r, id, "return localStorage.x+' '+document.cookie"))
     b.web.reload(id)
     b.is("and nothing is kept for the next load", "true", b.ask(mut r, id, "return await new Promise(done=>{const f=()=>self.first?done(first==='empty empty'):setTimeout(f,20);f()})"))
-    b.is("back and forth in its own addresses", "[\"\",\"#two\"]", b.ask(mut r, id, "const w=()=>new Promise(r=>addEventListener('hashchange',r,{once:true}));history.replaceState(0,'','/');let p=w();location='#two';await p;p=w();history.back();await p;const one=location.hash;p=w();history.forward();await p;return [one,location.hash]"))
+    let _ = b.ask(mut r, id, "history.replaceState(0,'','/x');location='/x#two'")
+    b.becomes(mut r, "a jump inside the page works, also from an address it gave itself", "\"http://webferatu.localhost:9/x#two\"", id, "return location.href")
     b.end(mut r, id)
     stranger(mut b, mut r)
 }

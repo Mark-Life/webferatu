@@ -4,14 +4,15 @@
 
 // In a world of its own: the page can neither fake nor stop it.
 // Its height changes our frame, and the frame may change its height again. Such changes come in the same turn as `resize`.
+// A message ends the turn: timers are slow in a page off the screen.
 // Three in a row are followed at once, then two after a rest, one more if the page would be cut. Then only a change of its own counts.
 static NSString *const SIZE_JS =
-    @"(()=>{const root=document.documentElement,tell=webkit.messageHandlers.size;let seen='',told='',times=0,ours=false,later=0,width=innerWidth;"
+    @"(()=>{const root=document.documentElement,tell=webkit.messageHandlers.size;let seen='',told='',times=0,ours=false,later=0,width=innerWidth;const turn=new MessageChannel;turn.port1.onmessage=()=>ours=false;"
      "const size=()=>{const box=root.getBoundingClientRect().height,full=root.scrollHeight;return [Math.max(box,full>innerHeight?full:0),root.scrollWidth]};"
      "const say=()=>{const now=size();if(''+now!==told){told=''+now;tell.postMessage(now)}};"
      "const measure=()=>{const now=size();if(''+now===seen)return;seen=''+now;times=ours?times+1:0;clearTimeout(later);"
      "if(times<4)say();else if(times<(now[0]>innerHeight?7:6))later=setTimeout(say,400)};"
-     "addEventListener('resize',()=>{if(innerWidth===width){ours=true;setTimeout(()=>ours=false)}width=innerWidth});"
+     "addEventListener('resize',()=>{if(innerWidth===width){ours=true;turn.port2.postMessage(0)}width=innerWidth});"
      "const see=new ResizeObserver(measure);see.observe(root);"
      "const ready=()=>{if(document.body)see.observe(document.body);measure();tell.postMessage('ready')};"
      "document.readyState==='loading'?addEventListener('DOMContentLoaded',ready,{once:true}):ready()})()";

@@ -136,7 +136,7 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
     }
     if (!self.started) { self.started = true; return true; }
     // A jump inside the page loads nothing.
-    bool plain = a.navigationType == WKNavigationTypeOther || a.navigationType == WKNavigationTypeLinkActivated || a.navigationType == WKNavigationTypeBackForward;
+    bool plain = a.navigationType == WKNavigationTypeOther || a.navigationType == WKNavigationTypeLinkActivated;
     if (plain && u.fragment && [a.request.HTTPMethod isEqual:@"GET"] && [without_fragment(u) isEqual:without_fragment(self.page.URL)]) return true;
     if (a.navigationType == WKNavigationTypeLinkActivated) [self link:u];
     else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: a widget stays where it is, not: %@", u.absoluteString]);
@@ -147,15 +147,13 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
 }
 - (void)webView:(WKWebView *)w decidePolicyForNavigationResponse:(WKNavigationResponse *)r decisionHandler:(void (^)(WKNavigationResponsePolicy))answer {
     // The page loads once. No answer of a server replaces it, however it was asked for.
-    bool again = r.forMainFrame && self.loaded;
-    if (r.forMainFrame) self.loaded = true;
-    answer(!again && r.canShowMIMEType ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
+    answer(!(r.forMainFrame && self.loaded) && r.canShowMIMEType ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
 }
 - (WKWebView *)webView:(WKWebView *)w createWebViewWithConfiguration:(WKWebViewConfiguration *)c forNavigationAction:(WKNavigationAction *)a windowFeatures:(WKWindowFeatures *)f {
     [self link:a.request.URL]; return nil;
 }
 - (void)webView:(WKWebView *)w requestMediaCapturePermissionForOrigin:(WKSecurityOrigin *)o initiatedByFrame:(WKFrameInfo *)f type:(WKMediaCaptureType)t decisionHandler:(void (^)(WKPermissionDecision))answer { answer(WKPermissionDecisionDeny); }
-- (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n { [self watch]; }
+- (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n { self.loaded = true; [self watch]; }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { if (!self.dead) [self stop:CRASHED]; }
 @end
 
@@ -166,6 +164,8 @@ static WFSlot *find(uint64_t window, uint32_t n) {
 static NSString *text(const uint8_t *s, size_t len) { return [[NSString alloc] initWithBytes:s length:len encoding:NSUTF8StringEncoding] ?: @""; }
 static NSView *clipped(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; return v; }
 static NSAppearance *look(uint32_t dark) { return [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]; }
+
+static bool can_end(WKWebView *page) { return [page respondsToSelector:NSSelectorFromString(@"_webProcessIdentifier")]; }
 
 // Blood has no autorelease pool around its calls: without these a closed widget would stay in memory.
 uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark) { @autoreleasepool {
@@ -199,8 +199,6 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     });
     return 1;
 } }
-
-static bool can_end(WKWebView *page) { return [page respondsToSelector:NSSelectorFromString(@"_webProcessIdentifier")]; }
 
 // WebKit leaves an endless page running after its view is gone, with a processor busy. Each widget has a process of its own.
 static void end_process(WKWebView *page) {

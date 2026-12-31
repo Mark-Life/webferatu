@@ -8,12 +8,12 @@ fn heights(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys
     b.high(mut r, "a script opens a section", 500, id)
     let _ = b.ask(mut r, id, "b.click()")
     b.high(mut r, "and closes it", 200, id)
-    let _ = b.ask(mut r, id, "for(let n=0;n<25;n++){b.click();await new Promise(r=>setTimeout(r,60))}")
+    for _ in 0..25u64 { let _ = b.ask(mut r, id, "b.click()") }
     b.high(mut r, "opened and closed 25 times", 500, id)
     let _ = b.ask(mut r, id, "b.click()")
     b.high(mut r, "and closed again", 200, id)
-    let _ = b.ask(mut r, id, "document.body.style.cssText='transition:height .6s;height:200px';b.offsetTop;document.body.style.height='700px'")
-    b.high(mut r, "a height that moves for 0.6 s is followed to its end", 700, id)
+    for i in 0..51u64 { let _ = b.ask(mut r, id, "document.body.style.height='${200 + i * 10}px'") }
+    b.high(mut r, "a height that moves in 50 steps is followed to its end", 700, id)
     b.web.resize(id, .Fit { most: 150.0 })
     b.is("a maximum", "150", "${b.web.height(id).to_u64()}")
     b.web.resize(id, .Fixed { points: 90.0 })

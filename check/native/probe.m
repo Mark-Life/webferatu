@@ -47,6 +47,18 @@ void check_ghost(uint64_t h) {
     send_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(class_getInstanceMethod(NSApplication.class, @selector(sendEvent:)), (IMP)send_key);
 }
 
+// The key C of the layout "Dvorak - QWERTY Command": j, and c with Command. The layout of the user stays.
+static uint32_t dvorak;
+static NSString *(*characters)(NSEvent *, SEL, NSEventModifierFlags);
+static NSString *other_characters(NSEvent *e, SEL s, NSEventModifierFlags f) {
+    if (dvorak && e.keyCode == 8) return f & NSEventModifierFlagCommand ? @"c" : @"j";
+    return characters(e, s, f);
+}
+void check_dvorak(uint32_t on) {
+    dvorak = on;
+    if (!characters) characters = (NSString *(*)(NSEvent *, SEL, NSEventModifierFlags))method_setImplementation(class_getInstanceMethod(NSEvent.class, @selector(charactersByApplyingModifiers:)), (IMP)other_characters);
+}
+
 // How often one key was sent again while it was handled. 1 or 2 is right.
 uint32_t check_deepest(void) { return (uint32_t)deepest; }
 

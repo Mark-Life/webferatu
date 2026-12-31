@@ -116,6 +116,7 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 - A widget with a scroll area of its own cannot be scrolled up and down with the wheel: that scrolls your page.
 - What stands only `position: absolute` in a page does not count for its height.
 - Give each widget at most one place in a frame. Widgets live in one window.
+- `history.back()` does nothing: WebKit keeps no history for such a page.
 - Tab goes out of a widget, but not from `ui` into one: click it.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.
