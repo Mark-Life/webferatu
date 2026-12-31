@@ -25,7 +25,7 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) WFPage *page;
 @property (nonatomic) bool online, local, started, loaded, ready, dead, sized, sideways;
 @property (nonatomic) double wide, touched, asked, watched;
-@property (nonatomic) bool asking, hung;
+@property (nonatomic) bool asking, hung, still;
 @property (nonatomic) NSMutableArray<void (^)(void)> *waiting;
 @property (nonatomic) uint64_t turn, unread, heavy;
 @property (nonatomic) bool dropped;

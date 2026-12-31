@@ -28,7 +28,11 @@ pub extern service Probe {
     fn picture(window: u64, path: [u8]) -> u32 = "check_picture"
     fn dvorak(command: u32) -> u32 = "check_dvorak"
     fn camera(window: u64) -> u32 = "check_camera"
-    fn clipboard(back: u32) = "check_clipboard"
+    fn second_answer(window: u64, whole: u32) -> u32 = "check_second_answer"
+    fn catch_questions() -> u32 = "check_catch_questions"
+    fn questions() -> u32 = "check_questions"
+    fn own_clipboard() = "check_own_clipboard"
+    fn copied(mut out: [u8]) -> u32 = "check_copied"
 }
 
 /// A right answer comes long before. Only a wrong one takes this many seconds.
@@ -41,6 +45,7 @@ pub struct Page {
     show: Vec<webferatu.Id> = []
     width: f32 = 700.0
     lines: u64 = 0
+    above: u64 = 0
     dialog: bool = false
     gone: bool = false
     searched: u64 = 0
@@ -65,6 +70,7 @@ fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box.fill()) { mut v =>
         v.scroll("page", ui.Box { w: .Fixed { pt: p.width }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.button("press", "Blood button", .Press)
+            for i in 0..p.above { v.text("a$i", "Blood line above $i", ui.StyleId.none()) }
             for id in p.show { web.draw(mut v, "w${id.number()}", id) }
             for i in 0..p.lines { v.text("l$i", "Blood line $i", ui.StyleId.none()) }
         }

@@ -40,13 +40,14 @@ test "whole pixels, and neighbours still touch" {
 test "the part that is seen" {
     let p = ui.engine.SurfacePlacement { slot_id: 1, rect: rect(0.0, 50.0, 200.0, 300.0), clip: rect(0.0, 100.0, 200.0, 100.0), radii: ui.CornerRadii.zero(), overlay: false, visible: true }
     let at = placed(p, 480.0, 1.0, 2.0)
-    assert at is .Some(q) && q.page == rect(0.0, 50.0, 200.0, 300.0) && q.shown == rect(0.0, 100.0, 200.0, 100.0)
+    assert at.page == rect(0.0, 50.0, 200.0, 300.0) && at.shown == rect(0.0, 100.0, 200.0, 100.0)
     let big = placed(p, 480.0, 1.5, 2.0)
-    assert big is .Some(q) && q.shown == rect(0.0, 150.0, 300.0, 150.0) && q.zoom == 1.5 && q.view == 720.0
+    assert big.shown == rect(0.0, 150.0, 300.0, 150.0) && big.zoom == 1.5 && big.view == 720.0
 }
 
-test "nothing to see" {
+test "nothing to see, but its width is known" {
     let p = ui.engine.SurfacePlacement { slot_id: 1, rect: rect(0.0, 500.0, 200.0, 300.0), clip: rect(0.0, 100.0, 200.0, 100.0), radii: ui.CornerRadii.zero(), overlay: false, visible: true }
-    assert placed(p, 480.0, 1.0, 2.0) is .None
-    assert placed(ui.engine.SurfacePlacement { visible: false, ..p }, 480.0, 1.0, 2.0) is .None
+    for at in [placed(p, 480.0, 1.0, 2.0), placed(ui.engine.SurfacePlacement { visible: false, ..p }, 480.0, 1.0, 2.0)] {
+        assert at.shown == ui.Rect.zero() && at.page.w == 200.0
+    }
 }

@@ -6,7 +6,7 @@ Package {
     entry: "webferatu.check.main"
     ffi: .Some { value: Ffi {
         symbols: ["check_*"]
-        macos: Link { c_sources: ["native/probe.m", "native/listen.c", "native/control.m"], c_flags: ["-std=c23", "-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore", "Network"] }
+        macos: Link { c_sources: ["native/probe.m", "native/listen.c", "native/control.m", "native/questions.m"], c_flags: ["-std=c23", "-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore", "Network"] }
         linux: Link { c_sources: ["native/none.c"] }
         windows: Link { c_sources: ["native/none.c"] }
     } }

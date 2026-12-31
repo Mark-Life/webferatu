@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 10] = ["heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keys"]
+const PARTS: [str; 11] = ["questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keys"]
 
 /// `webferatu-check [PART...]`, or `webferatu-check --window [FOLDER]` with pictures in the folder.
 pub fn main() -> u8 {
@@ -27,8 +27,10 @@ pub fn main() -> u8 {
             Probe.quiet()
             for part in PARTS {
                 if args.len() > 0 && !args.contains(part) { continue }
+                if part == "questions" { b.is("questions to the person can be caught", "1", "${Probe.catch_questions()}") }
                 b.warm(mut r)
                 match part {
+                    "questions" => questions(mut b, mut r)
                     "heights" => heights(mut b, mut r)
                     "vh" => vh(mut b, mut r)
                     "messages" => messages(mut b, mut r)

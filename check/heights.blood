@@ -30,13 +30,25 @@ fn heights(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys
     b.high(mut r, "and a wide one lower", 42, text)
     b.is("doctype", "\"CSS1Compat\"", b.ask(mut r, text, "return document.compatMode"))
     b.end(mut r, text)
+
+    b.page.above = 60
+    b.page.width = 250.0
+    let below = b.show(mut r, TEXT, webferatu.Options {})
+    b.high(mut r, "never seen: as high as in its place", 105, below)
+    b.is("  and as wide", "250", b.ask(mut r, below, "return innerWidth"))
+    b.page.above = 0
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.5)
+    b.is("  no other height when it is seen", "1", "${b.count(below, { w => w is .Height { .. } })}")
+    b.page.width = 700.0
+    b.end(mut r, below)
 }
 
 struct Vh { html: str, height: u64 }
 
 /// Pages that measure themselves by their window. All must come to rest.
 fn vh(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let pages: [Vh; 9] = [
+    let pages: [Vh; 11] = [
         Vh { html: "<style>body{min-height:100vh;display:grid;place-items:center}</style><p>middle", height: 480 }
         Vh { html: "<style>body{min-height:100vh;margin:20px}</style><p>x", height: 520 }
         Vh { html: "<style>body{min-height:100vh;padding:20px}</style><p>x", height: 520 }
@@ -46,6 +58,8 @@ fn vh(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdi
         Vh { html: "<style>body{min-height:100vh}</style><div style='height:900px'>x</div>", height: 900 }
         Vh { html: "<style>div{height:200px}@media(max-height:299px){div{height:400px}}</style><div>x</div>", height: 0 }
         Vh { html: "<div style='height:120dvh'>x</div>", height: 0 }
+        Vh { html: "<style>body{margin:0}canvas{display:block}</style><script>setTimeout(()=>{const c=document.createElement('canvas');c.height=innerHeight;document.body.append(c)},300)</script>", height: 480 }
+        Vh { html: "<style>body{margin:0}</style><canvas id=c></canvas><script>let t;const f=()=>{c.height=innerHeight};f();addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(f,100)})</script>", height: 0 }
     ]
     for p in pages {
         let id = b.show(mut r, p.html, webferatu.Options {})

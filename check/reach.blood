@@ -25,6 +25,7 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let warned = lines(b, id)
     for tried in ["not opened: https://example.com/\n", "not: https://example.com/2\n", "not: http://webferatu.localhost/#here\n"] { b.yes("it did try, $tried".replace("\n", ""), warned.contains(tried)) }
     b.is("camera and microphone: the widget says no, it does not ask the person", "3", "${Probe.camera(r.window_handle(ui.app.MAIN))}")
+    b.is("an answer of a server for the whole page is refused, one for a frame is not", "0 1", "${Probe.second_answer(r.window_handle(ui.app.MAIN), 1)} ${Probe.second_answer(r.window_handle(ui.app.MAIN), 0)}")
     b.is("a script cannot send the person away", "0", "${b.count(id, { w => w is .Link { .. } })}")
     b.is("store and cookies work", "\"1 x=1\"", b.ask(mut r, id, "return localStorage.x+' '+document.cookie"))
     b.web.reload(id)
@@ -34,6 +35,22 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     if b.wrong > wrong { std.sys.Stdio.eprintln("the console of the page:\n$warned${lines(b, id)}") }
     b.end(mut r, id)
     stranger(mut b, mut r)
+}
+
+/// Speech and the screen: macOS would ask the person. Here the question about speech is only counted, and WebKit's own picker for the screen is never called.
+/// WebKit looks at the first page of a program whether it may ask, so this part runs first.
+fn questions(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    if b.wrong > 0 { return }
+    Probe.plain("<script>new webkitSpeechRecognition().start()</script>", 1)
+    b.yes("control: a page without guards makes macOS ask for speech", b.until_true(mut r) { Probe.questions() > 0 })
+    let before = Probe.questions()
+    let id = b.show(mut r, ASKS, webferatu.Options {})
+    let told = b.until(mut r, id, LONG) { w => w is .Message { .. } }
+    let want = "{\"page\":\"no speech, NotAllowedError\",\"new frame\":\"no speech, NotAllowedError\",\"frame\":\"no speech, NotAllowedError\"}"
+    b.is("speech and the screen are refused, in frames too", want, match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" })
+    b.wait(mut r, 0.5)
+    b.is("  and macOS had nothing to ask", "$before", "${Probe.questions()}")
+    b.end(mut r, id)
 }
 
 /// With a proxy that has an answer for each name, no way out of the page leads to that answer.

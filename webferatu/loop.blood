@@ -19,7 +19,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
         }
         for i in 0..w.list.len() {
             let n = w.list[i].id.n
-            let place = match lw.session.scene.surface(SURFACES + n) { .Some(p) => placed(p, w.list[i].fit.view(), zoom, scale), .None => Option<Place>.None }
+            let place = match lw.session.scene.surface(SURFACES + n) { .Some(p) => Option<Place>.Some(placed(p, w.list[i].fit.view(), zoom, scale)), .None => Option<Place>.None }
             Engine.place(Spot { window: w.window, n }, place)
         }
         r.restore_slot(slot, move lw)

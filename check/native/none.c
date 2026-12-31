@@ -20,7 +20,11 @@ void check_key(uint64_t h, uint32_t letter, uint32_t code, uint32_t command) {}
 void check_mouse(uint64_t h, float x, float y, uint32_t kind) {}
 void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase) {}
 uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; }
-void check_clipboard(uint32_t back) {}
+void check_own_clipboard(void) {}
+uint32_t check_copied(uint8_t *out, size_t len) { return 0; }
+uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
+uint32_t check_catch_questions(void) { return 0; }
+uint32_t check_questions(void) { return 0; }
 void check_plain(const uint8_t *html, size_t len, uint32_t file) {}
 uint32_t check_said(uint8_t *out, size_t len) { return 0; }
 void check_proxy(uint32_t on) {}

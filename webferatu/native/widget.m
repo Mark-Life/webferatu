@@ -7,7 +7,7 @@ extern void *blood_mac_nswindow(uint64_t host);
 
 // The frame of a page before its first height.
 enum { FIRST = 480 };
-static const double ANSWERS_WITHIN = 5, SOON = 1, LATER = 5;
+static const double ANSWERS_WITHIN = 5, SOON = 1, LATER = 5, STILL_AFTER = 30, RARELY = 60;
 static NSMutableArray<WFSlot *> *slots;
 
 @interface WFFlipped : NSView @end
@@ -61,10 +61,15 @@ static NSMutableArray<WFSlot *> *slots;
     wf_note(self, STOPPED, why, 0, 0, nil);
 }
 
-// Each page is asked for an answer: at once and a second after a load, a click, a key or a request, else every 5 seconds.
+// Each page is asked for an answer: at once and a second after a load, a click, a key, a request or when it comes into view, then every 5 seconds.
+// Each question costs processor time, so a page where nothing happened for 30 seconds is asked once a minute.
 - (void)watch {
     self.watched = CACurrentMediaTime();
     [self ask];
+}
+- (void)talked {
+    self.watched = CACurrentMediaTime();
+    if (self.still) { self.still = false; [self ask_in:LATER]; }
 }
 - (void)ask_in:(double)seconds {
     __weak WFSlot *me = self; uint64_t turn = ++self.turn;
@@ -78,7 +83,9 @@ static NSMutableArray<WFSlot *> *slots;
         WFSlot *s = me; if (!s || s.dead) return;
         s.asking = false;
         if (s.hung) { s.hung = false; wf_note(s, AWAKE, 0, 0, 0, nil); }
-        [s ask_in:CACurrentMediaTime() - s.watched < SOON ? SOON : LATER];
+        double quiet = CACurrentMediaTime() - s.watched;
+        s.still = quiet >= STILL_AFTER;
+        [s ask_in:quiet < SOON ? SOON : s.still ? RARELY : LATER];
     }];
     double at = self.asked;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ANSWERS_WITHIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -92,6 +99,7 @@ static NSMutableArray<WFSlot *> *slots;
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
     // A frame in the page can reach the handler too, but it is not the widget.
     if (self.dead || !m.frameInfo.isMainFrame) return;
+    [self talked];
     if ([m.name isEqual:@"size"]) {
         if ([m.body isEqual:@"ready"]) {
             self.ready = true;
@@ -100,7 +108,9 @@ static NSMutableArray<WFSlot *> *slots;
             [self watch];
         } else {
             NSArray<NSNumber *> *a = m.body;
-            self.wide = a[1].doubleValue; self.sized = true;
+            self.wide = a[1].doubleValue;
+            // A page has no height while its scripts still load. One that asks for the height of its window then must get the whole frame.
+            if (a[0].doubleValue > 0) self.sized = true;
             wf_note(self, SIZE, a[0].doubleValue, 0, 0, nil);
         }
         return;
@@ -252,6 +262,12 @@ static void set_view(WKWebView *page, NSSize view) {
     if ([page respondsToSelector:set]) ((void (*)(id, SEL, CGSize))[page methodForSelector:set])(page, set, view);
 }
 
+static void hide(WFSlot *s) {
+    if (!s || s.hidden) return;
+    [s unfocus];
+    s.hidden = YES;
+}
+
 static NSRect rect(const Rect4 *r) { return NSMakeRect(r->x, r->y, r->w, r->h); }
 
 void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) { @autoreleasepool {
@@ -260,23 +276,20 @@ void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4
     [CATransaction setDisableActions:YES];
     NSRect all = rect(page), show = rect(shown), at = show;
     if (!root.isFlipped) at.origin.y = NSHeight(root.bounds) - NSMaxY(show);
-    if (!NSEqualRects(s.frame, at)) s.frame = at;
-    NSRect box = NSOffsetRect(all, -show.origin.x, -show.origin.y);
+    // Off the screen it still gets its width, so it has its height before it is seen.
+    bool seen = !NSIsEmptyRect(show);
+    if (seen && !NSEqualRects(s.frame, at)) s.frame = at;
+    NSRect box = seen ? NSOffsetRect(all, -show.origin.x, -show.origin.y) : NSMakeRect(0, 0, NSWidth(all), NSHeight(all));
     if (!NSEqualRects(s.box.frame, box)) s.box.frame = box;
     NSRect inside = NSMakeRect(0, 0, NSWidth(all), s.sized ? NSHeight(all) : FIRST);
     if (!NSEqualRects(s.page.frame, inside)) s.page.frame = inside;
-    NSSize seen = NSMakeSize(NSWidth(all), view);
-    if (!NSEqualSizes(s.view, seen)) { s.view = seen; set_view(s.page, seen); }
+    NSSize size = NSMakeSize(NSWidth(all), view);
+    if (!NSEqualSizes(s.view, size)) { s.view = size; set_view(s.page, size); }
     if (s.page.pageZoom != zoom) s.page.pageZoom = zoom;
     if (s.box.layer.cornerRadius != radius) s.box.layer.cornerRadius = radius;
-    if (s.hidden) s.hidden = NO;
+    if (!seen) hide(s); else if (s.hidden) { s.hidden = NO; [s watch]; }
 } }
 
-void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool {
-    WFSlot *s = find(window, n);
-    if (!s || s.hidden) return;
-    [s unfocus];
-    s.hidden = YES;
-} }
+void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { hide(find(window, n)); } }
 
 void webferatu_unfocus(uint64_t window) { @autoreleasepool { for (WFSlot *s in slots) if (s.window_id == window) [s unfocus]; } }

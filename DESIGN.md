@@ -37,11 +37,13 @@ A script in a world of its own watches the page with a `ResizeObserver`. Scripts
 The height of the page is the height of our frame, and the frame is the window of the page. So a page that measures itself by its window would chase itself. Two things stop that:
 
 - `vh` does not follow the frame. It is always 480 points, or the fixed height.
-- What else follows the window (`dvh`, `height: 100%`, media queries) changes in the same turn as the `resize` event, so the script can tell it from a change of the page itself. It passes on three such changes in a row at once and two more after a rest of 0.4 seconds. If the page would be cut, one more. Then it waits for a change of the page itself.
+- What else follows the window (`dvh`, `height: 100%`, media queries) changes in the same turn as the `resize` event, so the script can tell it from a change of the page itself. A script that waits a moment after `resize`, as many do for a canvas, is known by its size: each time as much larger than the window as before. It passes on three such changes in a row at once and two more after a rest of 0.4 seconds. If the page would be cut, one more. Then it waits for a change of the page itself.
 
-A page whose own script changes its height without end, for example with a timer after `resize`, is followed up to the maximum.
+A page that grows without end by itself is followed up to the maximum. So is one that answers `resize` later than 1.5 seconds, or each time with another amount.
 
-A doctype is always added: without one, a page is as high as its frame. Until the first height is known, the frame is 480 points, cut to the `first` option.
+A doctype is always added: without one, a page is as high as its frame. Until the first height is known, the frame is 480 points, cut to the `first` option. A height of 0 does not count: pages have it while their scripts load, and 3D libraries then ask for the height of the window.
+
+A widget off the screen has its width too, so it has its height before it is seen.
 
 ## Mouse and keys
 
@@ -65,6 +67,8 @@ A block list of WebKit keeps the page from all servers under that name. Otherwis
 
 The page loads once. A request for another page is refused before it is sent. If one got through, its answer would be refused: the second answer for the whole page never replaces it. A jump to `#part` loads nothing and is allowed.
 
+For speech recognition and a picture of the screen macOS would ask the person, before any delegate of ours could say no. So a script takes both away at the start of the page and of each frame. Camera and microphone are refused by the delegate.
+
 The store is in memory, one for each widget. Only `http` and `https` frames may load another page, never the widget itself.
 
 With `network: false` there are four guards. The check proves that nothing comes through all four, not that each one is needed:
@@ -83,7 +87,7 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 ## Broken pages
 
 - Each web view has its own process. When that ends: `Stopped { why: .Crashed }`.
-- Each page is asked for an answer every 5 seconds, and at once after a load, a click, a key or a request. None in 5 seconds: `Hung`. `Awake` when it comes later.
+- Each page is asked for an answer at once after a load, a click, a key or a request, and when it comes into view. Then every 5 seconds, and once a minute when nothing came from it for 30 seconds. None in 5 seconds: `Hung`. `Awake` when it comes later. At rest, 60 seconds on an Apple M4, app and WebKit together: 0.1 % of a core with no widget, 0.2 % with 3, 0.3 % with 10.
 - WebKit leaves the process of an endless page running after its view is gone. We measured one processor busy 6 seconds after. So `close` ends the process.
 - A page that sends without end: at most 1000 texts and 4 MB wait for the app. The rest is dropped, and one console line says so. A text longer than 1 MB is dropped too.
 - Blood has no autorelease pool around its calls, so each C function has one. Without them no closed widget left the memory.
@@ -97,4 +101,4 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --demo` | the same | The demo, with pictures |
 
-Each refusal on the network and of files has a control: the same thing works in a plain web view, or with the option on. For a new window, another page and the camera, the check reads the refusal itself. The hidden check replaces three methods of AppKit in its own process, since AppKit gives keys only to a visible window in front. The path of a real key is in `check --window`.
+Each refusal on the network and of files has a control: the same thing works in a plain web view, or with the option on. Speech has one too: there the question to the person is caught and counted. For a new window, another page, a second answer of a server, the camera and the screen, the check reads the refusal itself. The hidden check replaces three methods of AppKit in its own process, since AppKit gives keys only to a visible window in front. The keys part has a clipboard of its own: that of the person is never read or written. The path of a real key is in `check --window`.

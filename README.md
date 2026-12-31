@@ -96,9 +96,9 @@ Nothing waits for a page. Each call returns at once.
 | `Message` | The page called `webferatu.send(value)`. A page can also send text that is not JSON: check it |
 | `Console` | A line of the console, an error, or that texts were dropped because the page sent too many |
 | `Answer` | What a script gave |
-| `Stopped`, `Awake` | It crashed, hangs, could not be guarded, or this system has no engine. It answers again. A page that hangs is found within about 10 seconds |
+| `Stopped`, `Awake` | It crashed, hangs, could not be guarded, or this system has no engine. It answers again. See [Limits](#limits) for how soon a page that hangs is found |
 
-Height: `100vh` in a page is 480 points, or the height you fixed. It does not follow the content, so a page with `min-height: 100vh` is 480 points high, or higher if its content is. What still follows the window, such as `dvh`, gets a few changes and then stays.
+Height: `100vh` in a page is 480 points, or the height you fixed. It does not follow the content, so a page with `min-height: 100vh` is 480 points high, or higher if its content is. What still follows the window, such as `dvh` or a canvas that a script makes as high as the window, gets a few changes and then stays.
 
 Keys: a shortcut of your app such as Command and K works while a widget has the keys. Copy, cut, paste, select all and undo stay in the widget. Escape gives the keys back, Tab goes out at the end.
 
@@ -106,7 +106,7 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 
 - No files are read. The page of a widget loads once: no script, form or server puts another one in its place. A script cannot open a link without a click or key of a person just before.
 - Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again.
-- No camera, microphone, downloads or new windows.
+- No camera, microphone, speech recognition, picture of the screen, downloads or new windows.
 - Each widget has a process of its own. When that crashes or hangs, the app goes on.
 
 ## Limits
@@ -116,11 +116,14 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 - A widget with a scroll area of its own cannot be scrolled up and down with the wheel: that scrolls your page.
 - What stands only `position: absolute` in a page does not count for its height.
 - Give each widget at most one place in a frame. Widgets live in one window.
+- In a frame inside the page, `100vh` and `100vw` are those of the widget, not of the frame. `height: 100%` follows the frame.
+- After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
+- A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
 - Tab goes out of a widget, but not from `ui` into one: click it.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.
-- Many widgets at once: not measured. All stay loaded, also far from the screen.
+- All widgets stay loaded, also far from the screen. Ten small ones on an Apple M4: 109 MB in their ten processes. More than ten, or large ones: not measured.
 - VoiceOver and screens with 120 pictures a second: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
 - It uses three names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier` and `_setViewportSizeForCSSViewportUnits:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), and `vh` follows the window for a few changes.

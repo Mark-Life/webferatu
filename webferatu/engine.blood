@@ -25,7 +25,7 @@ pub service Engine {
     fn style(at: Spot, css: str, dark: bool) -> ()
     fn tell(at: Spot, json: str) -> ()
     fn run(at: Spot, script: str, ticket: u32) -> ()
-    /// `None` hides it.
+    /// `None`: it has no place in this frame, so it is hidden and keeps its size.
     fn place(at: Spot, place: Option<Place>) -> ()
     /// Takes the keys from the widget that has them.
     fn unfocus(window: u64) -> ()

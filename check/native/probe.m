@@ -17,6 +17,7 @@ static WKWebView *page_in(NSView *v) {
     return nil;
 }
 static WKWebView *page(uint64_t h) { return page_in(window(h).contentView); }
+WKWebView *check_page(uint64_t h) { return page(h); }
 
 uint32_t check_mac(void) { return 1; }
 
@@ -62,15 +63,6 @@ uint32_t check_dvorak(uint32_t command) { @autoreleasepool {
     k.with_command = [NSString stringWithFormat:@"%C", (unichar)command];
     return wf_app_shortcut(k, &letter) ? letter : 0;
 } }
-
-// What a page hears when it asks for the camera, from the place where WebKit asks: 0 nothing, 1 "ask the person", 2 yes, 3 no.
-uint32_t check_camera(uint64_t h) {
-    WKWebView *p = page(h); id<WKUIDelegate> d = p.UIDelegate; __block uint32_t said = 0;
-    WKSecurityOrigin *nobody = nil; WKFrameInfo *none = nil;
-    if ([d respondsToSelector:@selector(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:)])
-        [d webView:p requestMediaCapturePermissionForOrigin:nobody initiatedByFrame:none type:WKMediaCaptureTypeCameraAndMicrophone decisionHandler:^(WKPermissionDecision x) { said = (uint32_t)x + 1; }];
-    return said;
-}
 
 // How often one key was sent again while it was handled. 1 or 2 is right.
 uint32_t check_deepest(void) { return (uint32_t)deepest; }
@@ -136,16 +128,18 @@ uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) {
     return [png writeToFile:[[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding] atomically:YES];
 }
 
-// The clipboard belongs to the user: it is kept here and put back.
-static NSArray<NSPasteboardItem *> *kept;
-void check_clipboard(uint32_t back) {
-    NSPasteboard *p = NSPasteboard.generalPasteboard;
-    if (back) { [p clearContents]; if (kept.count) [p writeObjects:kept]; kept = nil; return; }
-    NSMutableArray *all = [NSMutableArray new];
-    for (NSPasteboardItem *i in p.pasteboardItems) {
-        NSPasteboardItem *copy = [NSPasteboardItem new];
-        for (NSPasteboardType t in i.types) { NSData *d = [i dataForType:t]; if (d) [copy setData:d forType:t]; }
-        [all addObject:copy];
-    }
-    kept = all;
-}
+// The clipboard belongs to the person: this program gets one of its own, before anything reads or writes one.
+static NSPasteboard *own;
+static NSPasteboard *(*by_name)(id, SEL, NSPasteboardName);
+static NSPasteboard *general(id k, SEL s) { return own; }
+static NSPasteboard *named(id k, SEL s, NSPasteboardName name) { return [name isEqual:NSPasteboardNameGeneral] ? own : by_name(k, s, name); }
+void check_own_clipboard(void) { @autoreleasepool {
+    own = [NSPasteboard pasteboardWithUniqueName];
+    by_name = (NSPasteboard *(*)(id, SEL, NSPasteboardName))method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(pasteboardWithName:)), (IMP)named);
+    method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard)), (IMP)general);
+} }
+uint32_t check_copied(uint8_t *out, size_t len) { @autoreleasepool {
+    NSData *d = [[own stringForType:NSPasteboardTypeString] ?: @"nothing" dataUsingEncoding:NSUTF8StringEncoding];
+    [d getBytes:out length:MIN(d.length, len)];
+    return (uint32_t)MIN(d.length, len);
+} }

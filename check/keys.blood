@@ -1,8 +1,15 @@
 namespace webferatu.check
 
+fn copied() -> str needs { Probe } {
+    let bytes: Vec<u8> = Vec.filled(256, 0)
+    let n = Probe.copied(mut bytes)
+    std.text.from_utf8(bytes.slice(0, n.to_u64())) ?? ""
+}
+
 /// Keys go through the queue of the app, as from a keyboard.
 fn keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let window = r.window_handle(ui.app.MAIN)
+    Probe.own_clipboard()
     Probe.ghost(window)
     let id = b.show(mut r, TALK, webferatu.Options {})
     b.is("the page runs", "\"one\"", b.ask(mut r, id, "return i.value"))
@@ -17,13 +24,12 @@ fn keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     Probe.key(window, 97, 0, 1)
     b.becomes(mut r, "cmd-A selects in the widget", "[0,4]", id, "return [i.selectionStart,i.selectionEnd]")
     let _ = b.ask(mut r, id, "self.copied=0;addEventListener('copy',()=>copied++);addEventListener('paste',()=>copied++)")
-    Probe.clipboard(0)
     Probe.key(window, 99, 8, 1)
     b.becomes(mut r, "cmd-C", "1", id, "return copied")
+    b.yes("into the clipboard of this program, not that of the person", b.until_true(mut r) { copied() == "onea" })
     let _ = b.ask(mut r, id, "i.setSelectionRange(4,4)")
     Probe.key(window, 118, 9, 1)
     b.becomes(mut r, "cmd-V", "[2,\"oneaonea\"]", id, "return [copied,i.value]")
-    Probe.clipboard(1)
     Probe.key(window, 122, 6, 1)
     b.becomes(mut r, "cmd-Z", "\"onea\"", id, "return i.value")
     b.is("none of these reached Blood", "0", "${b.page.edited}")

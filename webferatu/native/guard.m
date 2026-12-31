@@ -7,6 +7,11 @@ NSString *const WF_GUARD =
     @"for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','WebTransport'])"
      "try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch{}";
 
+// macOS would ask the person for these two: no delegate can refuse them before that. Camera and microphone are refused in widget.m.
+static NSString *const NO_QUESTIONS =
+    @"for(const k of ['SpeechRecognition','webkitSpeechRecognition'])try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch{}"
+     "try{Object.defineProperty(MediaDevices.prototype,'getDisplayMedia',{value:()=>Promise.reject(new DOMException('A widget cannot see the screen','NotAllowedError')),writable:false,configurable:false})}catch{}";
+
 static NSString *block(NSString *filter) {
     return [NSString stringWithFormat:@"{\"trigger\":{\"url-filter\":\"%@\"},\"action\":{\"type\":\"block\"}}", filter];
 }
@@ -40,8 +45,13 @@ static void rules(NSString *name, NSString *json, void (^then)(WKContentRuleList
     }];
 }
 
+static void in_all_frames(WKWebViewConfiguration *c, NSString *script) {
+    [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:script injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:WKContentWorld.pageWorld]];
+}
+
 void wf_guard(WKWebViewConfiguration *c, bool online, bool local, void (^then)(bool)) {
-    if (!online || !local) [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:WF_GUARD injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:WKContentWorld.pageWorld]];
+    in_all_frames(c, NO_QUESTIONS);
+    if (!online || !local) in_all_frames(c, WF_GUARD);
     if (!online) {
         // Port 9 of this computer: nothing listens there, and no way around it is allowed.
         nw_proxy_config_t p = nw_proxy_config_create_http_connect(nw_endpoint_create_host("127.0.0.1", "9"), NULL);
