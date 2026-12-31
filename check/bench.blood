@@ -1,0 +1,136 @@
+/// The window of the check, and the words to describe what must happen in it.
+namespace webferatu.check
+
+pub extern service Probe {
+    fn mac() -> u32 = "check_mac"
+    fn listen() -> u32 = "check_listen"
+    fn hits(mut out: [u8]) -> u32 = "check_hits"
+    fn quiet() = "check_quiet"
+    fn ghost(window: u64) = "check_ghost"
+    fn deepest() -> u32 = "check_deepest"
+    fn front(window: u64) = "check_front"
+    fn focus(window: u64) -> u32 = "check_focus"
+    fn focused(window: u64) -> u32 = "check_focused"
+    fn visible(window: u64) -> u32 = "check_visible"
+    fn kill(window: u64) -> u32 = "check_kill"
+    fn process(window: u64) -> u32 = "check_process"
+    fn alive(pid: u32) -> u32 = "check_alive"
+    fn where(window: u64, what: u32) -> f32 = "check_where"
+    fn key(window: u64, letter: u32, code: u32, command: u32) = "check_key"
+    fn mouse(window: u64, x: f32, y: f32, kind: u32) = "check_mouse"
+    fn wheel(window: u64, x: f32, y: f32, right: i32, down: i32, phase: u32) = "check_wheel"
+    fn picture(window: u64, path: [u8]) -> u32 = "check_picture"
+    fn clipboard(back: u32) = "check_clipboard"
+}
+
+@derive(Copy, Eq)
+pub enum Msg { Search, Edit { letter: u32 }, Press, Close }
+
+pub struct Page {
+    show: Vec<webferatu.Id> = []
+    width: f32 = 700.0
+    lines: u64 = 0
+    dialog: bool = false
+    searched: u64 = 0
+    edited: u64 = 0
+    pressed: u64 = 0
+}
+
+pub struct Bench {
+    page: Page = Page {}
+    web: webferatu.Widgets = webferatu.Widgets.new()
+    seen: Vec<webferatu.Event> = []
+    right: u64 = 0
+    wrong: u64 = 0
+    turns: u64 = 0
+    shown: bool = false
+}
+
+
+fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
+    v.key(ui.KeyIn.Char { ch: 107u32 }, ui.Mods { cmd: true }, .Search)
+    for letter in "acvxz".chars() { v.key(ui.KeyIn.Char { ch: letter }, ui.Mods { cmd: true }, .Edit { letter }) }
+    v.stack("root", ui.Box.fill()) { mut v =>
+        v.scroll("page", ui.Box { w: .Fixed { pt: p.width }, h: .Fill, gap: 12.0 }) { mut v =>
+            v.button("press", "Blood button", .Press)
+            for id in p.show { web.draw(mut v, "w${id.number()}", id) }
+            for i in 0..p.lines { v.text("l$i", "Blood line $i", ui.StyleId.none()) }
+        }
+        ui.kit.dialog(mut v, "dialog", p.dialog, "A Blood dialog", .Light, .Close) { mut v => v.button("ok", "OK", .Close) }
+    }
+}
+
+fn update(mut p: Page, m: Msg) {
+    match m {
+        .Search => p.searched += 1
+        .Edit { .. } => p.edited += 1
+        .Press => p.pressed += 1
+        .Close => p.dialog = false
+    }
+}
+
+fn Bench.turn(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.WindowHost, webferatu.Engine } {
+    let shown = b.shown
+    let _ = b.web.next(mut r, ui.app.MAIN, mut b.page, { _, mut sh =>
+        sh.window_with(ui.app.MAIN, "Webferatu check", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 760.0, h: 640.0 }, visible: shown }, theme: .Light })
+    }, { _, p, web, mut v => draw(p, web, mut v) }, { mut p, mut _w, move m, mut _c => update(mut p, m) })
+    b.turns += 1
+    for e in move b.web.events() { b.seen.push(move e) }
+}
+
+fn Bench.wait(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, seconds: f64) needs { ui.WindowHost, webferatu.Engine } {
+    let end = ui.WindowHost.now_ns() + (seconds * 1e9).to_u64()
+    while ui.WindowHost.now_ns() < end { b.turn(mut r) }
+}
+
+/// Turns until an event of `id` is right. `None` when it takes too long.
+fn Bench.until(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, seconds: f64, right: |webferatu.What| -> bool) -> Option<webferatu.What> needs { ui.WindowHost, webferatu.Engine } {
+    let end = ui.WindowHost.now_ns() + (seconds * 1e9).to_u64()
+    let from: u64 = 0
+    loop {
+        while from < b.seen.len() {
+            if b.seen[from].id == id && right(b.seen[from].what) { return .Some(b.seen[from].what.clone()) }
+            from += 1
+        }
+        if ui.WindowHost.now_ns() > end { return .None }
+        b.turn(mut r)
+    }
+}
+
+fn Bench.show(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, html: str, move options: webferatu.Options) -> webferatu.Id {
+    let id = b.web.open(html, move options)
+    b.seen.clear()
+    b.page.show = [id]
+    r.invalidate(ui.app.MAIN)
+    id
+}
+
+fn Bench.end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) {
+    b.web.close(id)
+    b.page.show = []
+    r.invalidate(ui.app.MAIN)
+}
+
+/// The answer of a script as JSON, or the error in words.
+fn Bench.ask(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, script: str) -> str needs { ui.WindowHost, webferatu.Engine } {
+    let mine = b.web.run(id, script)
+    let got = b.until(mut r, id, 5.0) { what => if what is .Answer { ticket, .. } { ticket == mine } else { false } }
+    match got {
+        .Some(what) => match what { .Answer { result, .. } => match result { .Ok(s) => s.clone(), .Err(s) => "error: $s" }, _ => "" }
+        .None => "no answer"
+    }
+}
+
+fn Bench.is(mut b: Bench, what: str, want: str, found: str) needs { std.sys.Stdio } {
+    if want == found { b.right += 1 } else { b.wrong += 1 }
+    std.sys.Stdio.eprintln(if want == found { "ok     $what" } else { "WRONG  $what: wanted $want, found $found" })
+}
+
+fn Bench.yes(mut b: Bench, what: str, found: bool) needs { std.sys.Stdio } { b.is(what, "true", "$found") }
+
+/// The paths that reached the listener since the last call.
+fn hits() -> str needs { Probe } {
+    let bytes: Vec<u8> = Vec.filled(65536, 0)
+    let n = Probe.hits(mut bytes)
+    std.text.from_utf8(bytes.slice(0, n.to_u64())) ?? ""
+}

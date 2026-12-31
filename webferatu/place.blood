@@ -1,0 +1,28 @@
+/// Where a widget stands in its window.
+namespace webferatu
+
+/// In points of the window. `page` is the whole widget, `shown` the part that the scroll areas around it leave.
+@derive(Copy, Eq)
+pub struct Place { pub page: ui.Rect, pub shown: ui.Rect, pub radius: f32, pub zoom: f32 }
+
+/// On half pixels the page would stand beside the drawing of `ui`, which rounds.
+fn snap(v: f32, scale: f32) -> f32 { (v * scale).round() / scale }
+
+fn snapped(r: ui.Rect, zoom: f32, scale: f32) -> ui.Rect {
+    let (x, y) = (snap(r.x * zoom, scale), snap(r.y * zoom, scale))
+    ui.Rect { x, y, w: snap((r.x + r.w) * zoom, scale) - x, h: snap((r.y + r.h) * zoom, scale) - y }
+}
+
+/// `None` when nothing of it can be seen.
+fn placed(p: ui.engine.SurfacePlacement, zoom: f32, scale: f32) -> Option<Place> {
+    if !p.visible { return .None }
+    let page = snapped(p.rect, zoom, scale)
+    let shown = if p.clip == ui.Rect.zero() { page } else { common(page, snapped(p.clip, zoom, scale)) }
+    if shown.w <= 0.0 || shown.h <= 0.0 { return .None }
+    .Some(Place { page, shown, radius: p.radii.tl * zoom, zoom })
+}
+
+fn common(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let (x, y) = (std.num.max(a.x, b.x), std.num.max(a.y, b.y))
+    ui.Rect { x, y, w: std.num.min(a.x + a.w, b.x + b.w) - x, h: std.num.min(a.y + a.h, b.y + b.h) - y }
+}

@@ -1,0 +1,37 @@
+/// The pages of the check. `@HOST@` is the listener.
+namespace webferatu.check
+
+const BOX: str = "<div style='height:180px'>x</div><button id=b onclick='more.hidden=!more.hidden'>more</button><style>button{display:block;height:20px;margin:0;padding:0;border:0}</style><div id=more hidden style='height:300px'></div>"
+const TALL: str = "<style>body{min-height:100vh;margin:20px}</style><p>x"
+const TEXT: str = "<p style='margin:0'>A long text that must wrap. A long text that must wrap. A long text that must wrap. A long text that must wrap. A long text that must wrap. A long text that must wrap."
+const TALK: str = "<input id=i value=one><script>webferatu.onmessage=v=>webferatu.send({got:v});webferatu.send('hello');console.log('a',{b:1});console.error('bad')</script><script src='http://127.0.0.1:9/none.js'></script>"
+const WIDE: str = "<div style='width:2000px;height:200px;background:linear-gradient(90deg,red,blue)'>wide</div>"
+const LIST: str = "<input id=s type=range min=0 max=100 value=10 style='width:300px;display:block;margin:20px 0'><button id=b1>one</button><p id=t>Text to select</p><a id=a href='https://example.com/page'>link</a>"
+
+const AWAY: str = r#"<img id=p src="file:///System/Library/CoreServices/DefaultDesktop.heic"><iframe src="file:///etc/hosts"></iframe><a id=a href="https://example.com/">x</a><a id=j href=#here>y</a>
+<script>
+const out=[];
+const t=(k,f)=>{try{const r=f();if(r&&r.then)r.then(()=>out.push(k+' WORKS'),e=>out.push(k+' '+e.name));else out.push(k+' '+r)}catch(e){out.push(k+' '+e.name)}};
+t('fetch file',()=>fetch('file:///etc/hosts').then(r=>r.text()));
+t('store',()=>localStorage.x=1);
+t('open',()=>String(open('https://example.com/')));
+setTimeout(()=>a.click(),100);setTimeout(()=>j.click(),200);setTimeout(()=>location='https://example.com/2',300);setTimeout(()=>location.reload(),400);
+setTimeout(()=>{out.push('picture '+p.naturalWidth);webferatu.send(out)},900);
+</script>"#
+
+const REACH: str = r#"<link rel=stylesheet href="http://@HOST@/css"><img src="http://@HOST@/img"><iframe src="http://@HOST@/frame"></iframe><link rel=preconnect href="http://@HOST@/"><style>p{background:url(http://@HOST@/bg)}</style><p>x</p>
+<script src="http://@HOST@/js"></script>
+<script>
+addEventListener('message',e=>webferatu.send(e.data));
+const U='http://@HOST@/';
+fetch(U+'fetch').then(()=>webferatu.send('fetch works'),()=>webferatu.send('fetch refused'));
+navigator.sendBeacon(U+'beacon','x');
+try{new WebSocket('ws://@HOST@/socket')}catch{}
+try{new Worker(URL.createObjectURL(new Blob(["fetch('"+U+"worker').catch(()=>{})"])))}catch{}
+import(U+'module-js').catch(()=>{});
+const rtc=w=>{try{const p=new w.RTCPeerConnection({iceServers:[{urls:'stun:@HOST@'}]});p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}};
+rtc(self);const f=document.createElement('iframe');document.body.append(f);rtc(f.contentWindow);
+const l=document.createElement('link');l.rel='stylesheet';l.href=U+'late-css';document.head.append(l);
+setTimeout(()=>{const f=document.createElement('form');f.action=U+'form';f.method='post';document.body.append(f);f.submit()},600);
+setTimeout(()=>{location=U+'location'},900);
+</script>"#

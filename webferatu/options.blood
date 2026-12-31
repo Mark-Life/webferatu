@@ -1,0 +1,59 @@
+/// What an app asks for, and what a widget tells it.
+namespace webferatu
+
+@derive(Copy, Eq, Hash, Show)
+pub struct Id { priv n: u32 }
+
+/// For a key in `draw`.
+pub fn Id.number(id: Id) -> u32 { id.n }
+
+@derive(Copy, Eq, Show)
+pub enum Height {
+    /// As high as its content, up to `most` points.
+    Fit { most: f32 }
+    Fixed { points: f32 }
+}
+
+pub struct Options {
+    /// Scripts, styles, pictures and requests from the web.
+    pub network: bool = true
+    /// Servers on this computer. Without `network` there is no way to them either.
+    pub localhost: bool = true
+    pub height: Height = .Fit { most: 4000.0 }
+    /// The place it holds until its page tells its height.
+    pub first: f32 = 120.0
+    pub radius: f32 = 0.0
+    pub theme: Theme = Theme.light()
+}
+
+@derive(Copy, Eq, Show)
+pub enum Why {
+    /// The process of the page ended.
+    Crashed
+    /// The page did not answer for 5 seconds. `Awake` follows if it answers later.
+    Hung
+    /// The guards for `network` or `localhost` could not be set, so nothing was loaded.
+    Unguarded
+    /// This system has no engine yet.
+    NotSupported
+}
+
+@derive(Eq, Show)
+pub enum What {
+    /// `points` is the place it takes now, `content` the height of the page. The page is cut when `content` is larger.
+    Height { points: f32, content: f32 }
+    /// A person clicked a link. The widget stays where it is: open the address, or not.
+    Link { address: str }
+    /// The page called `webferatu.send(value)`.
+    Message { json: str }
+    /// `level` is `log`, `info`, `warn`, `error` or `debug`.
+    Console { level: str, text: str }
+    /// What `Widgets.run` with this ticket gave: JSON, or the message of the error.
+    Answer { ticket: u32, result: Result<str, str> }
+    /// Show a button that calls `Widgets.reload`.
+    Stopped { why: Why }
+    Awake
+}
+
+@derive(Eq, Show)
+pub struct Event { pub id: Id, pub what: What }

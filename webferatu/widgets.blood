@@ -1,0 +1,160 @@
+/// The widgets of one window. Requests are kept until the next frame, so `draw` and `update` need no engine.
+namespace webferatu
+
+/// Places of `View.surface` from here on are ours.
+const SURFACES: u32 = 0x57_0000
+
+struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None }
+
+enum Ask { Open { n: u32 }, Close { n: u32 }, Style { n: u32 }, Tell { n: u32, json: str }, Run { n: u32, script: str, ticket: u32 } }
+
+pub struct Widgets {
+    priv list: Vec<Widget> = []
+    priv asks: Vec<Ask> = []
+    priv told: Vec<Event> = []
+    priv made: u32 = 0
+    priv tickets: u32 = 0
+    priv window: u64 = 0
+    priv focus: ui.Id = ui.Id.none()
+}
+
+pub fn Widgets.new() -> Widgets { Widgets {} }
+
+fn Widgets.at(w: Widgets, id: Id) -> Option<u64> {
+    for i in 0..w.list.len() { if w.list[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// `html` is a whole page or a part of one. It loads when the next frame is done.
+pub fn Widgets.open(mut w: Widgets, html: str, move options: Options) -> Id {
+    w.made += 1
+    let id = Id { n: w.made }
+    let fit = Fit.new(options.height, options.first)
+    w.list.push(Widget { id, html: html.clone(), options: move options, fit })
+    w.asks.push(.Open { n: id.n })
+    id
+}
+
+/// Loads the page again, in a new process. Its state is lost.
+pub fn Widgets.reload(mut w: Widgets, id: Id) {
+    let .Some(i) = w.at(id) else { return }
+    w.list[i].stopped = .None
+    w.list[i].fit = Fit { points: w.list[i].fit.points, ..Fit.new(w.list[i].options.height, 0.0) }
+    w.asks.push(.Close { n: id.n })
+    w.asks.push(.Open { n: id.n })
+}
+
+pub fn Widgets.close(mut w: Widgets, id: Id) {
+    let .Some(i) = w.at(id) else { return }
+    let _ = w.list.remove(i) ?? { return }
+    w.asks.push(.Close { n: id.n })
+}
+
+/// The empty place in the page where the widget stands. As wide as what is around it.
+/// Give each widget at most one place in a frame.
+pub fn Widgets.draw<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
+    let .Some(i) = w.at(id) else { return }
+    let style = v.style(ui.Style { radius: w.list[i].options.radius })
+    v.surface_styled(key, SURFACES + id.n, .Fill, .Fixed { pt: w.list[i].fit.points }, style)
+}
+
+pub fn Widgets.height(w: Widgets, id: Id) -> f32 { if w.at(id) is .Some(i) { w.list[i].fit.points } else { 0.0 } }
+
+/// Why it does not run, if it does not.
+pub fn Widgets.stopped(w: Widgets, id: Id) -> Option<Why> { if w.at(id) is .Some(i) { w.list[i].stopped } else { .None } }
+
+/// Another rule for the height. The width is that of the place in the page.
+pub fn Widgets.resize(mut w: Widgets, id: Id, height: Height) {
+    let .Some(i) = w.at(id) else { return }
+    w.list[i].options.height = height
+    w.list[i].fit.rule = height
+    w.list[i].fit.settle()
+}
+
+pub fn Widgets.restyle(mut w: Widgets, id: Id, theme: Theme) {
+    let .Some(i) = w.at(id) else { return }
+    w.list[i].options.theme = theme.clone()
+    w.asks.push(.Style { n: id.n })
+}
+
+pub fn Widgets.restyle_all(mut w: Widgets, theme: Theme) {
+    for i in 0..w.list.len() { let id = w.list[i].id; w.restyle(id, theme) }
+}
+
+/// Gives a value to the function that the page set as `webferatu.onmessage`. `json` is that value as JSON.
+pub fn Widgets.tell(mut w: Widgets, id: Id, json: str) {
+    if w.at(id) is .Some(_) { w.asks.push(.Tell { n: id.n, json: json.clone() }) }
+}
+
+/// Runs the body of an async function in the page: `return document.title`. `Answer` brings what it gave, with this ticket.
+pub fn Widgets.run(mut w: Widgets, id: Id, script: str) -> u32 {
+    w.tickets += 1
+    if w.at(id) is .Some(_) { w.asks.push(.Run { n: id.n, script: script.clone(), ticket: w.tickets }) }
+    w.tickets
+}
+
+/// What the widgets told since the last call.
+pub fn Widgets.events(mut w: Widgets) -> Vec<Event> { std.mem.take(mut w.told) }
+
+fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
+    w.list[i].stopped = .Some(why)
+    w.told.push(Event { id: w.list[i].id, what: .Stopped { why } })
+}
+
+fn Widgets.send(mut w: Widgets) needs { Engine } {
+    for ask in move std.mem.take(mut w.asks) {
+        match move ask {
+            .Close { n } => Engine.close(Spot { window: w.window, n })
+            .Open { n } => {
+                let .Some(i) = w.at(Id { n }) else { continue }
+                let o = w.list[i].options
+                let page = document(w.list[i].html, o.theme, o.network)
+                if !Engine.open(Spot { window: w.window, n }, page, Guard { network: o.network, localhost: o.localhost, dark: o.theme.dark }) { w.stop(i, .NotSupported) }
+            }
+            .Style { n } => {
+                let .Some(i) = w.at(Id { n }) else { continue }
+                Engine.style(Spot { window: w.window, n }, w.list[i].options.theme.css(), w.list[i].options.theme.dark)
+            }
+            .Tell { n, json } => Engine.tell(Spot { window: w.window, n }, json)
+            .Run { n, script, ticket } => Engine.run(Spot { window: w.window, n }, script, ticket)
+        }
+    }
+}
+
+/// A widget lives in a window. In a new one all are loaded again.
+fn Widgets.move_to(mut w: Widgets, window: u64) needs { Engine } {
+    if window == w.window { return }
+    for i in 0..w.list.len() { if w.window != 0 { Engine.close(Spot { window: w.window, n: w.list[i].id.n }) } }
+    let again = w.window != 0
+    w.window = window
+    if again && window != 0 { for i in 0..w.list.len() { let id = w.list[i].id; w.reload(id) } }
+}
+
+/// Takes the notes of the engine. True when a height changed.
+fn Widgets.listen(mut w: Widgets) -> bool needs { Engine, ui.WindowHost } {
+    let changed = false
+    while Engine.next(w.window) is .Some(pair) {
+        let (n, note) = pair
+        let .Some(i) = w.at(Id { n }) else { continue }
+        let id = Id { n }
+        match move note {
+            .Size { content, frame } => {
+                if w.list[i].fit.take(content, frame) {
+                    changed = true
+                    let f = w.list[i].fit
+                    w.told.push(Event { id, what: .Height { points: f.points, content: f.content } })
+                }
+            }
+            .Key { letter, code, mods } => { let _ = ui.WindowHost.post_event(w.window, ui.engine.EV_KEY.to_u64(), mods, letter, code) }
+            .Told { what } => {
+                match what {
+                    .Stopped { why } => w.list[i].stopped = .Some(why)
+                    .Awake => w.list[i].stopped = .None
+                    _ => ()
+                }
+                w.told.push(Event { id, what: move what })
+            }
+        }
+    }
+    changed
+}

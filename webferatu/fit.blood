@@ -1,0 +1,37 @@
+/// The height of a widget from what its page reports.
+namespace webferatu
+
+/// A page as high as its frame plus a margin (`min-height: 100vh`) grows each time its frame does, by the same step. After so many steps it is not followed.
+const STEPS: u32 = 3
+
+@derive(Copy)
+struct Fit { rule: Height, points: f32, content: f32 = 0.0, frame: f32 = 0.0, step: f32 = 0.0, same: u32 = 0 }
+
+fn Fit.new(rule: Height, first: f32) -> Fit {
+    let f = Fit { rule, points: first }
+    if rule is .Fixed { points } { f.points = points }
+    f
+}
+
+/// `content` is the height of the page while its frame was `frame` high. True when something changed.
+fn Fit.take(mut f: Fit, content: f32, frame: f32) -> bool {
+    if !std.f32.is_finite(content) || content < 0.0 { return false }
+    let next = content.ceil()
+    let step = next - f.content
+    let follows = f.frame > 0.0 && frame != f.frame
+    f.frame = frame
+    f.same = if follows && step > 0.0 && (step - f.step).abs() < 1.0 { f.same + 1 } else if follows && f.same > STEPS { f.same } else { 0 }
+    if f.same > STEPS { f.same = STEPS + 1; return false }
+    f.step = step
+    if next == f.content { return false }
+    f.content = next
+    f.settle()
+    true
+}
+
+fn Fit.settle(mut f: Fit) {
+    match f.rule {
+        .Fit { most } => { if f.content > 0.0 { f.points = std.num.min(f.content, most) } }
+        .Fixed { points } => f.points = points
+    }
+}

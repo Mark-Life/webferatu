@@ -1,0 +1,19 @@
+/// Tries the widgets on this system without a person: `webferatu-check`, and `webferatu-check --window` for what needs a window on the screen.
+Package {
+    name: "webferatu.check"
+    version: "0.1.0"
+    src: "."
+    entry: "webferatu.check.main"
+    ffi: .Some { value: Ffi {
+        symbols: ["check_*"]
+        macos: Link { c_sources: ["native/probe.m", "native/listen.c"], c_flags: ["-std=c23", "-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore"] }
+        linux: Link { c_sources: ["native/none.c"] }
+        windows: Link { c_sources: ["native/none.c"] }
+    } }
+    deps: [
+        Dep { name: "webferatu", source: .Path { path: "../webferatu" }, allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+}
