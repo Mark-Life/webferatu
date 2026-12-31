@@ -28,6 +28,7 @@ jobs:
           - os: windows-latest
             blood: blood-0.0.28-windows-x86_64.zip
             sha256: 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b
+    name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -45,7 +46,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v0.0.28/$FILE"
-          echo "$SHA256  $FILE" | shasum -a 256 -c
+          sum=$(command -v sha256sum || echo "shasum -a 256")
+          echo "$SHA256  $FILE" | $sum -c -
           mkdir blood
           case "$FILE" in *.zip) 7z x -y -bso0 -oblood "$FILE" ;; *) tar xzf "$FILE" -C blood ;; esac
           bin=$(dirname "$(find "$PWD/blood" -type f \( -name blood -o -name blood.exe \) | head -1)")
