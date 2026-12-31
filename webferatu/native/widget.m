@@ -53,7 +53,11 @@ static NSMutableArray<WFSlot *> *slots;
     if (!NSEqualRects(self.box.frame, box)) { self.box.frame = box; wf_moved(self.window_id); }
     NSRect inside = NSMakeRect(0, 0, NSWidth(all), self.sized ? NSHeight(all) : FIRST);
     if (!NSEqualRects(self.page.frame, inside)) self.page.frame = inside;
-    if (!seen) [self hide]; else if (self.hidden) { self.hidden = NO; wf_moved(self.window_id); [self watch]; }
+    // WebKit needs up to 0.1 s to paint a view that was hidden. So one near the screen is not hidden, only cut to nothing.
+    NSRect around = NSInsetRect(self.superview.bounds, 0, -NSHeight(self.superview.bounds));
+    if (!seen && !NSIntersectsRect(all, around)) { [self hide]; return; }
+    if (!seen) { [self unfocus]; if (!NSIsEmptyRect(self.frame)) { self.frame = NSZeroRect; wf_moved(self.window_id); } }
+    if (self.hidden) { self.hidden = NO; wf_moved(self.window_id); [self watch]; }
 }
 - (void)unfocus { if (self.has_keys) [self.window makeFirstResponder:self.blood]; }
 
