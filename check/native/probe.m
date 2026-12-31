@@ -128,6 +128,9 @@ uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) {
     return [png writeToFile:[[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding] atomically:YES];
 }
 
+// Scroll bars that take room, as with a mouse. For this program only.
+void check_wide_scroll_bars(void) { [NSUserDefaults.standardUserDefaults setVolatileDomain:@{ @"AppleShowScrollBars": @"Always" } forName:NSArgumentDomain]; }
+
 // The clipboard belongs to the person: this program gets one of its own, before anything reads or writes one.
 static NSPasteboard *own;
 static NSPasteboard *(*by_name)(id, SEL, NSPasteboardName);

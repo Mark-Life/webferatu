@@ -21,6 +21,7 @@ void check_mouse(uint64_t h, float x, float y, uint32_t kind) {}
 void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase) {}
 uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; }
 void check_own_clipboard(void) {}
+void check_wide_scroll_bars(void) {}
 uint32_t check_copied(uint8_t *out, size_t len) { return 0; }
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
 uint32_t check_catch_questions(void) { return 0; }

@@ -28,6 +28,7 @@ pub fn main() -> u8 {
             for part in PARTS {
                 if args.len() > 0 && !args.contains(part) { continue }
                 if part == "questions" { b.is("questions to the person can be caught", "1", "${Probe.catch_questions()}") }
+                if part == "vh" { Probe.wide_scroll_bars() }
                 b.warm(mut r)
                 match part {
                     "questions" => questions(mut b, mut r)

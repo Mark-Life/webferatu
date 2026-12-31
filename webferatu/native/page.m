@@ -5,12 +5,13 @@
 // In a world of its own: the page can neither fake nor stop it.
 // Its height changes our frame, and the frame may change its height again. Such changes come in the same turn as `resize`,
 // or soon after it and as much larger than the window as the one before. A message ends the turn: timers are slow in a page off the screen.
+// A scroll bar that comes and goes changes only the width, which says nothing about this.
 // Three in a row are followed at once, then two after a rest, one more if the page would be cut. Then only a change of its own counts.
 static NSString *const SIZE_JS =
-    @"(()=>{const root=document.documentElement,tell=webkit.messageHandlers.size;let seen='',told='',times=0,ours=false,resized=-1e9,over=0,later=0,width=innerWidth;const turn=new MessageChannel;turn.port1.onmessage=()=>ours=false;"
-     "const size=()=>{const box=root.getBoundingClientRect().height,full=root.scrollHeight;return [Math.max(box,full>innerHeight?full:0),root.scrollWidth]};"
+    @"(()=>{const root=document.documentElement,tell=webkit.messageHandlers.size;let seen='',told='',times=0,ours=false,resized=-1e9,high=0,over=0,later=0,width=innerWidth;const turn=new MessageChannel;turn.port1.onmessage=()=>ours=false;"
+     "const size=()=>{const box=root.getBoundingClientRect().height,full=root.scrollHeight;return [Math.ceil(Math.max(box,full>innerHeight?full:0)),root.scrollWidth]};"
      "const say=()=>{const now=size();if(''+now!==told){told=''+now;tell.postMessage(now)}};"
-     "const measure=()=>{const now=size();if(''+now===seen)return;seen=''+now;const more=now[0]-innerHeight;times=ours||more===over&&performance.now()-resized<1500?times+1:0;over=more;clearTimeout(later);"
+     "const measure=()=>{const now=size();if(''+now===seen)return;seen=''+now;if(now[0]!==high){const more=now[0]-innerHeight;times=ours||more===over&&performance.now()-resized<1500?times+1:0;high=now[0];over=more}clearTimeout(later);"
      "if(times<4)say();else if(times<(now[0]>innerHeight?7:6))later=setTimeout(say,400)};"
      "addEventListener('resize',()=>{if(innerWidth===width){ours=true;resized=performance.now();turn.port2.postMessage(0)}width=innerWidth});"
      "const see=new ResizeObserver(measure);see.observe(root);"
