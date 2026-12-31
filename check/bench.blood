@@ -34,6 +34,12 @@ pub extern service Probe {
     fn wide_scroll_bars() = "check_wide_scroll_bars"
     fn own_clipboard() = "check_own_clipboard"
     fn copied(mut out: [u8]) -> u32 = "check_copied"
+    fn pass(window: u64) = "check_pass"
+    fn passes() -> u32 = "check_passes"
+    fn drag(window: u64, right: f32, down: f32) = "check_drag"
+    fn lag(window: u64, widget: u32) = "check_lag"
+    fn lag_turn(frames: u64) = "check_lag_turn"
+    fn lag_done() -> u32 = "check_lag_done"
 }
 
 /// A right answer comes long before. Only a wrong one takes this many seconds.

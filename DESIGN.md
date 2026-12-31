@@ -16,12 +16,12 @@ example, demo ──> chat ──> webferatu ──> ui, ui.app
                             native/   WKWebView (macOS), nothing (Linux, Windows)
 ```
 
-`Engine` is a service of eight functions: open, close, style, tell, run, place, unfocus, next. None waits. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
+`Engine` is a service of ten functions: open, close, style, tell, run, place, settle, waits, unfocus, next. None waits. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
 
 ## One turn
 
 ```
-draw and show the frame ──> place the widgets ──> wait for input, update ──> read notes ──> your events
+draw the frame ──> place the widgets ──> show both ──> wait for input, update ──> read notes ──> your events
 ```
 
 - The places come from the frame just drawn, so `Widgets.next` places before it waits. After `Runner.next` it would be one input later.
@@ -29,6 +29,38 @@ draw and show the frame ──> place the widgets ──> wait for input, update
 - `open`, `restyle` and the rest only add to a list. The next `place` sends it. So they can be called in `update`, without an engine.
 - A widget with a new height asks for a new frame.
 - All places are rounded to whole pixels of the screen, as `ui` does with its own drawing.
+
+## Moving together
+
+macOS takes a moved view later than a new picture of `ui`. So without care the widget is one refresh ahead of the text. Three things stop that, all in `native/frame.m` and `loop.blood`:
+
+```
+refresh                                                      refresh
+|---- macOS can look between the two -----|---- safe --------|
+0 ms                                      11 ms              16.7 ms
+   input, draw, place ... wait ...........^ show both
+```
+
+1. **One hand-over.** `ui` calls one function of ours inside each frame. It opens a transaction, which keeps the new picture back until the widgets have moved.
+2. **At a safe time.** The transaction ends after two thirds of a refresh, by the clock of the screen the window is on. Not twice in one refresh, or a picture would be lost. Nothing waits when no widget moved.
+3. **While the edge is dragged** `ui` draws inside its wait for input, where no code of an app runs, and only a page without a surface. So `leave` takes our places out of the page before the wait and `back` puts them in again. In between, the places come from the accessibility tree, which `ui` renews before each of these frames.
+
+Measured on an Apple M4 at 60 pictures a second: the picture and the view part when the transaction ends 0.5 to 6 ms after a refresh. When a refresh of macOS itself is late, that time grows to more than 8 ms. We saw this mostly at the first frames of a scroll and where new parts of a widget appear. That was the error in the first 100 ms: 8 ms were not enough, 10 and 12 were. To wait until the graphics processor is done did not cure it.
+
+Above 100 pictures a second a refresh is as short as the unsafe part, so a wait would only cost pictures. There the first point stays and the second is left out. An error lasts half as long there. Not tried.
+
+Without a widget on the screen the function is taken out of the window and the clock stands still. The clock also stops 1 second after the last move.
+
+This depends on the inside of `ui` 0.0.28, not only on what it promises:
+
+| What | Without it |
+|---|---|
+| `blood_mac_set_post_pass` runs in each frame, before the picture is shown | Widgets move one frame apart, as with a plain `Runner.next` |
+| The lists of surfaces in the scene can be emptied and filled again | It does not compile, or the page is not drawn during a drag |
+| The accessibility tree is new before a frame of a drag | Widgets stand wrong until the edge is let go |
+| `Widgets.next` follows `Runner.next` step by step | It does not compile |
+
+With a loop of your own: `place` right after the frame, `leave` before the wait for input, `back` after it, then `read`.
 
 ## Height
 
@@ -100,5 +132,6 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 | `check` | macOS | Heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys. No visible window |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --demo` | the same | The demo, with pictures |
+| `check --lag` | the same, macOS 14.4 | Records each refresh of its own window during scrolls and a drag of the corner. The page and the widget show the same ruler: their distance is read from the picture |
 
 Each refusal on the network and of files has a control: the same thing works in a plain web view, or with the option on. Speech has one too: there the question to the person is caught and counted. For a new window, another page, a second answer of a server, the camera and the screen, the check reads the refusal itself. The hidden check replaces three methods of AppKit in its own process, since AppKit gives keys only to a visible window in front. The keys part has a clipboard of its own: that of the person is never read or written. The path of a real key is in `check --window`.

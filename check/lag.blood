@@ -1,0 +1,65 @@
+/// How far a widget stands from its place while the page scrolls and the window is resized: `webferatu-check --lag`.
+namespace webferatu.check
+
+const ROW: f32 = 40.0
+const BAR: f32 = 4.0
+const ROWS: u64 = 100
+/// The same ruler as `ruler` draws, in HTML.
+const RULER: str = "<style>body{margin:0;font:13px system-ui}i{position:absolute;width:4px;height:40px;background:#fff}p{position:absolute;margin:0;left:50px;line-height:40px}</style><div id=d style='position:relative;height:4000px;background:linear-gradient(90deg,#000 32px,#eee 32px)'></div><script>const add=(tag,x,y,s)=>{let e=document.createElement(tag);e.style.left=x+'px';e.style.top=y+'px';e.textContent=s;d.append(e)};for(let k=0;k<100;k++){for(let b=0;b<8;b++)if((k&1|k<<1)>>b&1)add('i',b*4,k*40,'');add('p',50,k*40,'Row '+k+' of the widget')}webferatu.send(1)</script>"
+
+fn gray(s: u8) -> ui.Color { ui.Color.srgb(s, s, s, 1.0) }
+
+fn ruler(mut v: ui.View<Msg>) {
+    let ground = v.style(ui.Style { bg: .Some(gray(0u8)) })
+    v.stack("ruler", ui.Box { w: .Fixed { pt: BAR * 8.0 }, h: .Fixed { pt: ROW * ROWS.to_f32() }, style: ground }) { mut v =>
+        for k in 0..ROWS {
+            for b in 0..8u64 {
+                if ((((k & 1) | (k << 1)) >> b) & 1) == 1 { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: b.to_f32() * BAR, y: k.to_f32() * ROW, w: BAR, h: ROW }, fill: gray(255u8) }) }
+            }
+        }
+    }
+}
+
+fn draw_lag(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
+    let page = v.style(ui.Style { bg: .Some(gray(128u8)), pad: ui.Insets.all(20.0) })
+    v.scroll("page", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: page }) { mut v =>
+        v.text("text", "This text needs more lines when the window gets narrow, and moves all that is under it. ".repeat(5), ui.StyleId.none())
+        v.row("row", ui.Box { w: .Fill, h: .Hug, gap: 0.0 }) { mut v =>
+            ruler(mut v)
+            for id in p.show { web.draw(mut v, "widget", id) }
+        }
+        for i in 0..30u64 { v.text("l$i", "Blood line $i", ui.StyleId.none()) }
+    }
+}
+
+fn lag_turn(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.web.next(mut r, ui.app.MAIN, mut b.page, { _, mut sh =>
+        sh.window_with(ui.app.MAIN, "Webferatu lag", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 900.0, h: 700.0 } }, theme: .Light })
+    }, { _, p, web, mut v => draw_lag(p, web, mut v) }, { mut p, mut _w, move m, mut _c => update(mut p, m) })
+    for e in move b.web.events() { b.seen.push(move e) }
+    let .Some(slot) = r.find_slot(ui.app.MAIN) else { return }
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        Probe.lag_turn(lw.session.scene.frames)
+        r.restore_slot(slot, move lw)
+    }
+}
+
+/// 0 when both pages were measured.
+fn lag() -> u8 needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let b = Bench {}
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    lag_turn(mut b, mut r)
+    let window = r.window_handle(ui.app.MAIN)
+    let id = b.show(mut r, RULER, webferatu.Options { height: .Fixed { points: ROW * ROWS.to_f32() } })
+    let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+    while !b.seen.any({ e => e.what is .Message { .. } }) && ui.WindowHost.now_ns() < end { lag_turn(mut b, mut r) }
+    for widget in [1u32, 0] {
+        if widget == 0 { b.end(mut r, id) }
+        Probe.lag(window, widget)
+        while Probe.lag_done() == 0 { lag_turn(mut b, mut r) }
+        if Probe.lag_done() != 1 { return 2 }
+    }
+    0
+}

@@ -33,4 +33,10 @@ void check_watch(uint64_t window) {}
 uint32_t check_living(void) { return 0; }
 uint32_t check_megabytes(void) { return 0; }
 uint32_t check_dvorak(uint32_t command) { return 0; }
+void check_pass(uint64_t h) {}
+uint32_t check_passes(void) { return 0; }
+void check_drag(uint64_t window, float right, float down) {}
+void check_lag(uint64_t window, uint32_t widget) {}
+void check_lag_turn(uint64_t frames) {}
+uint32_t check_lag_done(void) { return 2; }
 uint32_t check_camera(uint64_t h) { return 0; }
