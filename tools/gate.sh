@@ -1,0 +1,20 @@
+#!/bin/sh
+# All that needs no person: types, advice, unit tests, the README, the programs, and on macOS the check without a visible window.
+set -eu
+cd "$(dirname "$0")/.."
+# Blood refuses a build cache inside the checkout: one outside it, for each checkout.
+export BLOOD_DB="${BLOOD_DB:-${XDG_CACHE_HOME:-$HOME/.cache}/webferatu/$(pwd | cksum | cut -d' ' -f1)}"
+out="${OUT:-.deps/build}"
+mkdir -p "$out"
+
+long=$(find . -path ./.deps -prune -o -path ./.scratch -prune -o -type f \( -name '*.blood' -o -name '*.[mch]' -o -name '*.sh' -o -name '*.md' \) -exec wc -l {} + | awk '$2 != "total" && $1 > 500')
+[ -z "$long" ] || { echo "too long: $long"; exit 1; }
+# The quick start of the README is the program in example.
+sed -n '/^```blood$/,/^```$/p' README.md | sed '/^```/d' | diff - example/main.blood
+
+blood check
+blood lint
+blood test webferatu
+for p in example demo check; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
+if [ "$(uname)" = Darwin ]; then sh tools/check.sh "$out/webferatu-check"; fi
+echo "gate: passed"

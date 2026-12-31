@@ -1,0 +1,50 @@
+/// The pages of the check. `@HOST@` is the listener.
+namespace webferatu.check
+
+const BOX: str = "<div style='height:180px'>x</div><button id=b onclick='more.hidden=!more.hidden'>more</button><style>button{display:block;height:20px;margin:0;padding:0;border:0}</style><div id=more hidden style='height:300px'></div>"
+const TEXT: str = "<p style='margin:0'>A long text that must wrap. A long text that must wrap. A long text that must wrap. A long text that must wrap. A long text that must wrap. A long text that must wrap."
+const TALK: str = "<input id=i value=one><script>webferatu.onmessage=v=>webferatu.send({got:v});webferatu.send('hello');console.log('a',{b:1});console.error('bad')</script><script src='http://127.0.0.1:9/none.js'></script>"
+const WIDE: str = "<div style='width:2000px;height:200px;background:linear-gradient(90deg,red,blue)'>wide</div>"
+const LIST: str = "<input id=s type=range min=0 max=100 value=10 style='width:300px;display:block;margin:20px 0'><button id=b1>one</button><p id=t>Text to select</p><a id=a href='https://example.com/page'>link</a>"
+
+/// The player tells its title when it is asked in this way.
+const EMBED: str = r#"<iframe id=f width=560 height=315 style='border:0' src='https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?enablejsapi=1'></iframe><script>onmessage=e=>{if(String(e.data).includes('Big Buck Bunny'))webferatu.send('playable')};setInterval(()=>f.contentWindow.postMessage('{"event":"listening","id":1}','*'),300)</script>"#
+
+const PICTURE: str = "/System/Library/CoreServices/DefaultDesktop.heic"
+const AWAY: str = r#"<img id=p src="file://@PICTURE@"><iframe src="file:///etc/hosts"></iframe><a id=a href="https://example.com/">x</a><a id=j href=#here>y</a>
+<script>
+const out=[];
+const t=(k,f)=>{try{const r=f();if(r&&r.then)r.then(()=>out.push(k+' WORKS'),e=>out.push(k+' '+e.name));else out.push(k+' '+r)}catch(e){out.push(k+' '+e.name)}};
+t('fetch file',()=>fetch('file:///etc/hosts').then(r=>r.text()));
+var first=(localStorage.x||'empty')+' '+(document.cookie||'empty');localStorage.x=1;document.cookie='x=1;max-age=9999';
+t('open',()=>String(open('https://example.com/')));
+setTimeout(()=>a.click(),100);setTimeout(()=>j.click(),200);setTimeout(()=>location='https://example.com/2',300);setTimeout(()=>location.reload(),400);
+setTimeout(()=>{out.push('picture '+p.naturalWidth);webferatu.send(out)},900);
+</script>"#
+
+const ASKS: str = r#"<iframe id=f srcdoc="<p>x"></iframe><script>
+const ask=async w=>{
+let s='no speech';const S=w.SpeechRecognition||w.webkitSpeechRecognition;if(S){s='SPEECH';try{new S().start()}catch(e){s+=' '+e.name}}
+const m=w.navigator.mediaDevices;if(!m)return s+', no devices';
+if(String(m.getDisplayMedia).includes('native code'))return s+', SCREEN';
+return s+', '+await m.getDisplayMedia({video:true}).then(()=>'SCREEN',e=>e.name)};
+onload=async()=>{const n=document.createElement('iframe');document.body.append(n);webferatu.send({page:await ask(self),'new frame':await ask(n.contentWindow),frame:await ask(f.contentWindow)})}
+</script>"#
+
+const REACH: str = r#"<link rel=stylesheet href="http://@HOST@/css"><img src="http://@HOST@/img"><iframe src="http://@HOST@/frame"></iframe><link rel=preconnect href="http://@HOST@/"><style>p{background:url(http://@HOST@/bg)}</style><p>x</p>
+<script src="http://@HOST@/js"></script>
+<script>
+addEventListener('message',e=>webferatu.send(e.data));
+const U='http://@HOST@/';
+const x=new XMLHttpRequest;x.open('GET',U+'xhr');x.send();
+fetch(U+'fetch').then(()=>webferatu.send('fetch works'),()=>webferatu.send('fetch refused'));
+navigator.sendBeacon(U+'beacon','x');
+try{new WebSocket('ws://@HOST@/socket')}catch{}
+try{new Worker(URL.createObjectURL(new Blob(["fetch('"+U+"worker').catch(()=>{})"])))}catch{}
+import(U+'module-js').catch(()=>{});
+const kept=[];const rtc=w=>{try{const p=new w.RTCPeerConnection({iceServers:[{urls:'stun:@HOST@'}]});kept.push(p);p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}};
+rtc(self);const f=document.createElement('iframe');document.body.append(f);rtc(f.contentWindow);setInterval(()=>rtc(self),1000);
+const l=document.createElement('link');l.rel='stylesheet';l.href=U+'late-css';document.head.append(l);
+setTimeout(()=>{const f=document.createElement('form');f.action=U+'form';f.method='post';document.body.append(f);f.submit()},600);
+setTimeout(()=>{location=U+'location'},800);setTimeout(()=>webferatu.send('done'),1300);
+</script>"#

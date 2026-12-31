@@ -1,0 +1,103 @@
+/// The one place that knows what shows a page. All above it is the same for each engine.
+namespace webferatu
+
+/// A widget in a window: the handle of the window and the number of the widget.
+@derive(Copy, Eq)
+pub struct Spot { pub window: u64, pub n: u32 }
+
+@derive(Copy)
+pub struct Guard { pub network: bool, pub localhost: bool, pub dark: bool }
+
+/// What an engine tells about a widget.
+pub enum Note {
+    /// The height of the page.
+    Size { content: f32 }
+    /// A shortcut of the app, pressed while the widget had the keys: `code` and `mods` as in the events of `ui`.
+    Key { letter: i64, code: i64, mods: u64 }
+    Told { what: What }
+}
+
+/// None of these waits for a page.
+pub service Engine {
+    /// False: this system has none.
+    fn open(at: Spot, page: str, guard: Guard) -> bool
+    fn close(at: Spot) -> ()
+    fn style(at: Spot, css: str, dark: bool) -> ()
+    fn tell(at: Spot, json: str) -> ()
+    fn run(at: Spot, script: str, ticket: u32) -> ()
+    /// `None`: it has no place in this frame, so it is hidden and keeps its size.
+    fn place(at: Spot, place: Option<Place>) -> ()
+    /// Takes the keys from the widget that has them.
+    fn unfocus(window: u64) -> ()
+    fn next(window: u64) -> Option<(u32, Note)>
+}
+
+@repr(C) @derive(Copy)
+struct Head { n: u32 = 0, kind: u32 = 0, len: u64 = 0, a: f64 = 0.0, b: f64 = 0.0, c: f64 = 0.0 }
+
+@repr(C) @derive(Copy)
+struct Box4 { x: f32, y: f32, w: f32, h: f32 }
+
+pub extern service Native {
+    fn open(window: u64, n: u32, page: [u8], network: u32, localhost: u32, dark: u32) -> u32 = "webferatu_open"
+    fn close(window: u64, n: u32) = "webferatu_close"
+    fn style(window: u64, n: u32, css: [u8], dark: u32) = "webferatu_style"
+    fn tell(window: u64, n: u32, json: [u8]) = "webferatu_tell"
+    fn run(window: u64, n: u32, script: [u8], ticket: u32) = "webferatu_run"
+    fn place(window: u64, n: u32, page: Box4, shown: Box4, radius: f32, zoom: f32, view: f32) = "webferatu_place"
+    fn hide(window: u64, n: u32) = "webferatu_hide"
+    fn unfocus(window: u64) = "webferatu_unfocus"
+    fn next(window: u64, mut head: Head) -> u32 = "webferatu_next"
+    /// Copies the text of the note that `next` gave, and drops the note.
+    fn text(window: u64, mut out: [u8]) = "webferatu_text"
+}
+
+fn bit(b: bool) -> u32 { if b { 1 } else { 0 } }
+fn box4(r: ui.Rect) -> Box4 { Box4 { x: r.x, y: r.y, w: r.w, h: r.h } }
+
+/// The web view of the system. Only macOS has one here.
+pub layer Engine.System: Engine needs { Native } {
+    fn open(at: Spot, page: str, guard: Guard) -> bool {
+        Native.open(at.window, at.n, page, bit(guard.network), bit(guard.localhost), bit(guard.dark)) == 1
+    }
+    fn close(at: Spot) -> () { Native.close(at.window, at.n) }
+    fn style(at: Spot, css: str, dark: bool) -> () { Native.style(at.window, at.n, css, bit(dark)) }
+    fn tell(at: Spot, json: str) -> () { Native.tell(at.window, at.n, json) }
+    fn run(at: Spot, script: str, ticket: u32) -> () { Native.run(at.window, at.n, script, ticket) }
+    fn place(at: Spot, place: Option<Place>) -> () {
+        match place {
+            .Some(p) => Native.place(at.window, at.n, box4(p.page), box4(p.shown), p.radius, p.zoom, p.view)
+            .None => Native.hide(at.window, at.n)
+        }
+    }
+    fn unfocus(window: u64) -> () { Native.unfocus(window) }
+    fn next(window: u64) -> Option<(u32, Note)> {
+        let head = Head {}
+        if Native.next(window, mut head) == 0 { return .None }
+        let bytes: Vec<u8> = Vec.filled(head.len, 0)
+        Native.text(window, mut bytes)
+        let text = std.text.from_utf8(bytes) ?? ""
+        .Some((head.n, note(head, move text)))
+    }
+}
+
+pub layer System = { Engine.System, Native }
+
+fn note(h: Head, move text: str) -> Note {
+    match h.kind {
+        1 => .Size { content: h.a.to_f32() }
+        2 => .Key { letter: h.a.to_i64(), code: h.b.to_i64(), mods: h.c.to_u64() }
+        3 => .Told { what: .Link { address: move text } }
+        4 => .Told { what: .Message { json: move text } }
+        5 => .Told { what: .Answer { ticket: h.a.to_u32(), result: if h.b == 1.0 { .Ok(move text) } else { .Err(move text) } } }
+        6 => .Told { what: .Stopped { why: if h.a == 0.0 { .Crashed } else if h.a == 1.0 { .Hung } else { .Unguarded } } }
+        7 => .Told { what: .Awake }
+        _ => .Told { what: line(move text) }
+    }
+}
+
+/// `level: text`
+fn line(move text: str) -> What {
+    let at = text.find(":") ?? 0
+    .Console { level: text[0..at].clone(), text: text[std.num.min(at + 1, text.len())..text.len()].clone() }
+}

@@ -1,0 +1,52 @@
+/// The demo in its window, used by nobody: pictures of it, and what must be true in it.
+namespace webferatu.check
+
+struct Show { chat: webferatu.chat.Chat, web: webferatu.Widgets, r: ui.app.Runner<ui.app.Main, webferatu.chat.Msg> }
+
+fn Show.wait(mut s: Show, seconds: f64) needs { ui.WindowHost, webferatu.Engine } {
+    let end = ui.WindowHost.now_ns() + (seconds * 1e9).to_u64()
+    while ui.WindowHost.now_ns() < end { let _ = s.chat.turn(mut s.web, mut s.r, true) }
+}
+
+fn Show.does(mut s: Show, m: webferatu.chat.Msg) needs { ui.WindowHost, webferatu.Engine } {
+    webferatu.chat.update(mut s.chat, mut s.web, m)
+    s.r.invalidate(ui.app.MAIN)
+    s.wait(0.8)
+}
+
+fn in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let web = webferatu.Widgets.new()
+    let chat = webferatu.chat.Chat.new(mut web)
+    let s = Show { chat: move chat, web: move web, r: ui.app.Runner.open<ui.app.Main, webferatu.chat.Msg>() }
+    s.r.set_idle_wait_ms(10)
+    s.wait(0.1)
+    let window = s.r.window_handle(ui.app.MAIN)
+    Probe.front(window)
+    let chart = s.chat.widgets()[2]
+    let _ = s.web.run(chart, "while(!(self.Chart&&Chart.getChart(c)&&getComputedStyle(document.querySelector('h2')).fontWeight==='600'))await new Promise(r=>setTimeout(r,50));webferatu.send('chart')")
+    let end = ui.WindowHost.now_ns() + 20000000000
+    while s.chat.told != "The calculator says \"chart\"" && ui.WindowHost.now_ns() < end { s.wait(0.05) }
+    b.is("Tailwind and Chart.js have come from the web, and the chart is there", "The calculator says \"chart\"", s.chat.told)
+    s.chat.told = "Click a link or use the calculator"
+    s.r.invalidate(ui.app.MAIN)
+    s.wait(1.2)
+    b.yes("a picture of the demo is written", Probe.picture(window, "$folder/demo-light.png") == 1)
+    let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
+    Probe.mouse(window, x + 40.0, y + 30.0, 0)
+    s.wait(0.05)
+    Probe.mouse(window, x + 40.0, y + 30.0, 2)
+    s.wait(0.3)
+    for k in [(56u32, 28u32), (42, 28), (54, 22), (61, 24)] { Probe.key(window, k.0, k.1, 0); s.wait(0.1) }
+    s.wait(0.3)
+    b.is("the calculator tells the app", "The calculator says {\"result\":48}", s.chat.told)
+    s.does(.Dialog)
+    let _ = Probe.picture(window, "$folder/demo-dialog.png")
+    s.does(.Dialog)
+    s.does(.Theme)
+    let _ = Probe.picture(window, "$folder/demo-dark.png")
+    for i in 0..30u64 { Probe.wheel(window, x + 300.0, y + 300.0, 0, 30, if i == 0 { 1 } else { 2 }); s.wait(0.016) }
+    Probe.wheel(window, x + 300.0, y + 300.0, 0, 0, 4)
+    s.wait(1.0)
+    let _ = Probe.picture(window, "$folder/demo-end.png")
+    s.r.close()
+}

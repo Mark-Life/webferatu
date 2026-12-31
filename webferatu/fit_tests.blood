@@ -1,0 +1,53 @@
+/// Heights and places.
+namespace webferatu
+
+test "as high as the page, up to the most" {
+    let f = Fit.new(.Fit { most: 300.0 }, 120.0)
+    assert f.points == 120.0
+    assert f.take(200.2) && f.points == 201.0
+    assert !f.take(200.4)
+    assert f.take(900.0) && f.points == 300.0 && f.content == 900.0
+    assert f.take(50.0) && f.points == 50.0
+}
+
+test "a fixed height stays, and the page still tells its own" {
+    let f = Fit.new(.Fixed { points: 80.0 }, 120.0)
+    assert f.points == 80.0
+    assert f.take(200.0) && f.points == 80.0 && f.content == 200.0
+}
+
+test "100vh does not follow the content" {
+    let f = Fit.new(.Fit { most: 4000.0 }, 120.0)
+    assert f.view() == VIEW
+    assert f.take(2000.0) && f.view() == VIEW
+    assert Fit.new(.Fixed { points: 80.0 }, 120.0).view() == 80.0
+}
+
+test "what is no height is left out" {
+    let f = Fit.new(.Fit { most: 300.0 }, 120.0)
+    assert !f.take(0.0 / 0.0) && !f.take(-5.0) && f.points == 120.0
+}
+
+fn rect(x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect { x, y, w, h } }
+
+test "whole pixels, and neighbours still touch" {
+    let a = snapped(rect(10.3, 20.3, 100.4, 50.4), 1.0, 2.0)
+    assert a == rect(10.5, 20.5, 100.0, 50.0)
+    let b = snapped(rect(10.3, 70.7, 100.4, 50.4), 1.0, 2.0)
+    assert a.y + a.h == b.y
+}
+
+test "the part that is seen" {
+    let p = ui.engine.SurfacePlacement { slot_id: 1, rect: rect(0.0, 50.0, 200.0, 300.0), clip: rect(0.0, 100.0, 200.0, 100.0), radii: ui.CornerRadii.zero(), overlay: false, visible: true }
+    let at = placed(p, 480.0, 1.0, 2.0)
+    assert at.page == rect(0.0, 50.0, 200.0, 300.0) && at.shown == rect(0.0, 100.0, 200.0, 100.0)
+    let big = placed(p, 480.0, 1.5, 2.0)
+    assert big.shown == rect(0.0, 150.0, 300.0, 150.0) && big.zoom == 1.5 && big.view == 720.0
+}
+
+test "nothing to see, but its width is known" {
+    let p = ui.engine.SurfacePlacement { slot_id: 1, rect: rect(0.0, 500.0, 200.0, 300.0), clip: rect(0.0, 100.0, 200.0, 100.0), radii: ui.CornerRadii.zero(), overlay: false, visible: true }
+    for at in [placed(p, 480.0, 1.0, 2.0), placed(ui.engine.SurfacePlacement { visible: false, ..p }, 480.0, 1.0, 2.0)] {
+        assert at.shown == ui.Rect.zero() && at.page.w == 200.0
+    }
+}

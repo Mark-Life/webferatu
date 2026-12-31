@@ -1,0 +1,21 @@
+/// `webferatu`: HTML widgets inside a page of `ui`. The part for macOS is in `native`; other systems answer "not supported".
+Package {
+    name: "webferatu"
+    version: "0.1.0"
+    src: "."
+    ffi: .Some { value: Ffi {
+        symbols: ["webferatu_*"]
+        macos: Link {
+            c_sources: ["native/widget.m", "native/page.m", "native/guard.m", "native/notes.m"]
+            include_dirs: ["native"]
+            c_flags: ["-std=c23", "-fobjc-arc"]
+            frameworks: ["AppKit", "WebKit", "QuartzCore", "Network"]
+        }
+        linux: Link { c_sources: ["native/none.c"] }
+        windows: Link { c_sources: ["native/none.c"] }
+    } }
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}

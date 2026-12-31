@@ -1,0 +1,114 @@
+/// The chat: texts and widgets in one page of `ui`.
+namespace webferatu.chat
+
+@derive(Copy)
+pub enum Msg { Theme, Dialog, Reload { id: webferatu.Id } }
+
+enum Part { Person { text: str }, Model { text: str }, Widget { id: webferatu.Id } }
+
+pub struct Chat { pub dark: bool = false, pub dialog: bool = false, pub told: str = "Click a link or use the calculator", parts: Vec<Part> = [] }
+
+fn colors(dark: bool) -> ui.Theme { if dark { ui.Theme.dark() } else { ui.Theme.light() } }
+
+pub fn tokens(dark: bool) -> ui.tokens.Theme { if dark { .Dark } else { .Light } }
+
+pub fn Chat.new(mut web: webferatu.Widgets) -> Chat {
+    Chat { parts: [
+        .Person { text: "I need a calculator." }
+        .Model { text: "Here is one. It takes the colors of this app, and tells the app each result." }
+        .Widget { id: web.open(CALCULATOR, webferatu.Options { radius: 10.0 }) }
+        .Person { text: "What do I have if I save 100 a month?" }
+        .Model { text: "That depends on the interest. Move the slider: the page stays where it is." }
+        .Widget { id: web.open(SAVINGS, webferatu.Options { radius: 10.0 }) }
+        .Person { text: "And a chart of our visitors, please." }
+        .Model { text: "This one loads Tailwind and Chart.js from the web." }
+        .Widget { id: web.open(REPORT, webferatu.Options { radius: 10.0 }) }
+        .Model { text: "Text goes on under the last widget. It moves when the height of a widget changes." }
+    ] }
+}
+
+pub fn Chat.widgets(c: Chat) -> Vec<webferatu.Id> {
+    let all: Vec<webferatu.Id> = []
+    for p in c.parts { if p is .Widget { id } { all.push(id) } }
+    all
+}
+
+pub fn draw(c: Chat, web: webferatu.Widgets, mut v: ui.View<Msg>) {
+    let t = colors(c.dark)
+    let ground = v.style(ui.Style { bg: .Some(t.bg), color: .Some(t.text) })
+    let quiet = v.style(ui.Style { color: .Some(t.muted) })
+    v.key(ui.KeyIn.Char { ch: 107u32 }, ui.Mods { cmd: true }, .Dialog)
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v =>
+        v.col("window", ui.Box.fill()) { mut v =>
+            v.row("bar", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 90.0, top: 8.0, right: 16.0, bottom: 8.0 } }) { mut v =>
+                v.text_box("told", c.told, .Fill, .Hug, quiet)
+                ui.kit.button(mut v, "dialog", "Dialog", ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Dialog)
+                ui.kit.button(mut v, "theme", if c.dark { "Light" } else { "Dark" }, ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Theme)
+            }
+            v.scroll("chat", ui.Box { w: .Fill, h: .Fill, gap: 14.0, pad: ui.Insets { left: 40.0, top: 12.0, right: 40.0, bottom: 40.0 } }) { mut v =>
+                for i in 0..c.parts.len() { part(c, i, web, t, mut v) }
+            }
+        }
+        ui.kit.dialog(mut v, "above", c.dialog, "A Blood dialog", tokens(c.dark), .Dialog) { mut v =>
+            v.text("words", "It stands above the widgets. Escape closes it.", ui.StyleId.none())
+            ui.kit.button(mut v, "ok", "OK", ui.kit.ButtonStyle { kind: .Primary }, tokens(c.dark), .Dialog)
+        }
+    }
+}
+
+fn part(c: Chat, i: u64, web: webferatu.Widgets, t: ui.Theme, mut v: ui.View<Msg>) {
+    match c.parts[i] {
+        .Person { text } => {
+            let bubble = v.style(ui.Style { bg: .Some(t.surface), radius: 14.0, pad: ui.Insets.xy(14.0, 8.0) })
+            v.row("p$i", ui.Box { justify: .End }) { mut v =>
+                v.col("bubble", ui.Box { w: .Hug, style: bubble }) { mut v => v.text("text", text, ui.StyleId.none()) }
+            }
+        }
+        .Model { text } => v.text("p$i", text, ui.StyleId.none())
+        .Widget { id } => {
+            web.draw(mut v, "p$i", id)
+            if web.stopped(id) is .Some(why) {
+                v.row("stopped$i", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                    v.text("why", if why == .NotSupported { "Widgets work on macOS only." } else { "This widget has stopped." }, ui.StyleId.none())
+                    if why != .NotSupported { ui.kit.button(mut v, "again", "Load it again", ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Reload { id }) }
+                }
+            }
+        }
+    }
+}
+
+pub fn update(mut c: Chat, mut web: webferatu.Widgets, m: Msg) {
+    match m {
+        .Theme => {
+            c.dark = !c.dark
+            web.restyle_all(webferatu.Theme.of(c.dark, colors(c.dark)))
+        }
+        .Dialog => c.dialog = !c.dialog
+        .Reload { id } => web.reload(id)
+    }
+}
+
+/// Takes what the widgets told. True when the page must be drawn again.
+pub fn Chat.listen(mut c: Chat, mut web: webferatu.Widgets) -> bool {
+    let changed = false
+    for e in move web.events() {
+        match e.what {
+            .Message { json } => { c.told = "The calculator says $json"; changed = true }
+            .Link { address } => { c.told = "A click on $address"; changed = true }
+            .Stopped { .. } => changed = true
+            .Awake => changed = true
+            _ => ()
+        }
+    }
+    changed
+}
+
+/// One turn of the loop of the demo.
+pub fn Chat.turn(mut c: Chat, mut web: webferatu.Widgets, mut r: ui.app.Runner<ui.app.Main, Msg>, visible: bool) -> bool needs { ui.WindowHost, webferatu.Engine } {
+    let on = web.next(mut r, ui.app.MAIN, mut c,
+        { c, mut sh => sh.window_with(ui.app.MAIN, "Webferatu", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 820.0, h: 900.0 }, visible }, theme: tokens(c.dark) }) },
+        { _, c, web, mut v => draw(c, web, mut v) },
+        { mut c, mut web, move m, mut _cmds => update(mut c, mut web, m) })
+    if c.listen(mut web) { r.invalidate(ui.app.MAIN) }
+    on
+}

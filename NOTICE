@@ -1,0 +1,12 @@
+Webferatu
+
+Own code: MIT, see LICENSE.
+
+webferatu/loop.blood follows the loop `Runner.next` of the package ui.app of Blood 0.0.28,
+https://github.com/anomalyco/blood, Copyright (c) 2026 Anomaly, under MIT: licenses/Blood-MIT.txt.
+
+A program built with this package holds the packages std and ui of Blood 0.0.28, under the same license.
+They are not in this repository.
+
+One widget of the demo loads Tailwind CSS and Chart.js from cdn.jsdelivr.net while it runs.
+They are not in this repository either.

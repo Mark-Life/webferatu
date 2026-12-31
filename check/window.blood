@@ -1,0 +1,84 @@
+/// What needs a window on the screen: mouse, wheel, and Blood above the widget.
+namespace webferatu.check
+
+fn click(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, x: f32, y: f32) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.mouse(window, x, y, 0)
+    b.wait(mut r, 0.05)
+    Probe.mouse(window, x, y, 2)
+    b.wait(mut r, 0.3)
+}
+
+fn scroll(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, x: f32, y: f32, right: i32, down: i32) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    for i in 0..10u64 { Probe.wheel(window, x, y, right, down, if i == 0 { 1 } else { 2 }); b.wait(mut r, 0.016) }
+    Probe.wheel(window, x, y, 0, 0, 4)
+    b.wait(mut r, 0.4)
+}
+
+fn in_window(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.front(window)
+    b.page.lines = 60
+    let id = b.show(mut r, LIST, webferatu.Options { radius: 16.0 })
+    let _ = b.ask(mut r, id, "return 1")
+    b.wait(mut r, 0.5)
+    b.yes("the window is in front", Probe.visible(window) == 1)
+    let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
+
+    Probe.mouse(window, x + 35.0, y + 28.0, 0)
+    for i in 0..20u64 { Probe.mouse(window, x + 35.0 + 8.0 * i.to_f32(), y + 28.0, 1); b.wait(mut r, 0.016) }
+    Probe.mouse(window, x + 187.0, y + 28.0, 2)
+    b.wait(mut r, 0.3)
+    let slider = b.ask(mut r, id, "return +s.value>40")
+    b.is("a slider can be dragged", "true", slider)
+    b.yes("and the page stays", Probe.where(window, 1) == y)
+
+    scroll(mut b, mut r, x + 100.0, y + 60.0, 0, 8)
+    b.is("the wheel over a widget scrolls the page of Blood", "-80", "${(Probe.where(window, 1) - y).to_i64()}")
+    let _ = Probe.picture(window, "$folder/check-scrolled.png")
+    scroll(mut b, mut r, x + 100.0, y + 20.0, 0, -12)
+    b.is("and back", "0", "${(Probe.where(window, 1) - y).to_i64()}")
+
+    let top = b.ask(mut r, id, "return a.getBoundingClientRect().top+8")
+    let at = (std.num.parse_f64(top) ?? 0.0).to_f32()
+    click(mut b, mut r, x + 8.0, y + at)
+    b.yes("a link that a person clicks", b.until(mut r, id, 2.0) { w => w == .Link { address: "https://example.com/page" } } is .Some(_))
+    b.is("the widget stays", "\"http://webferatu.localhost/\"", b.ask(mut r, id, "return location.href"))
+    b.yes("a click gives the widget the keys", Probe.focused(window) == 1)
+    Probe.key(window, 107, 40, 1)
+    b.wait(mut r, 0.4)
+    b.is("cmd-K reaches Blood", "1", "${b.page.searched}")
+
+    b.page.dialog = true
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.6)
+    let _ = Probe.picture(window, "$folder/check-dialog.png")
+    Probe.key(window, 27, 53, 0)
+    b.wait(mut r, 0.4)
+    b.yes("Escape closes the Blood dialog above it", !b.page.dialog)
+    click(mut b, mut r, x + 60.0, y - 22.0)
+    b.is("a click on a Blood button", "1", "${b.page.pressed}")
+    b.yes("takes the keys back", Probe.focused(window) == 0)
+    b.end(mut r, id)
+
+    let wide = b.show(mut r, WIDE, webferatu.Options {})
+    b.wait(mut r, 1.0)
+    scroll(mut b, mut r, x + 100.0, y + 60.0, 10, 0)
+    b.is("sideways over a wide widget scrolls the widget", "100", b.ask(mut r, wide, "return document.scrollingElement.scrollLeft"))
+    b.yes("and not the page", Probe.where(window, 1) == y)
+    b.end(mut r, wide)
+
+    let slow = b.show(mut r, "<div id=d style='height:200px;transition:height .6s'>x</div>", webferatu.Options {})
+    b.high(mut r, "a box", 200, slow)
+    let _ = b.ask(mut r, slow, "d.style.height='300px'")
+    b.high(mut r, "that grows for 0.6 s is followed to its end", 300, slow)
+    let _ = b.ask(mut r, slow, "d.style.height='100px'")
+    b.high(mut r, "and when it shrinks", 100, slow)
+    b.end(mut r, slow)
+    let film = b.show(mut r, EMBED, webferatu.Options {})
+    b.yes("a video of another site is ready to play", b.until(mut r, film, 20.0) { w => w == .Message { json: "\"playable\"" } } is .Some(_))
+    b.wait(mut r, 1.0)
+    b.yes("a picture of it is written", Probe.picture(window, "$folder/check-embed.png") == 1)
+    b.end(mut r, film)
+}

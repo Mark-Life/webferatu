@@ -1,0 +1,49 @@
+namespace webferatu.check
+
+fn copied() -> str needs { Probe } {
+    let bytes: Vec<u8> = Vec.filled(256, 0)
+    let n = Probe.copied(mut bytes)
+    std.text.from_utf8(bytes.slice(0, n.to_u64())) ?? ""
+}
+
+/// Keys go through the queue of the app, as from a keyboard.
+fn keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.own_clipboard()
+    Probe.ghost(window)
+    let id = b.show(mut r, TALK, webferatu.Options {})
+    b.is("the page runs", "\"one\"", b.ask(mut r, id, "return i.value"))
+    b.yes("the widget has the keys", Probe.focus(window) == 1 && Probe.focused(window) == 1)
+    let _ = b.ask(mut r, id, "i.focus();i.setSelectionRange(3,3)")
+    for n in 1..4u64 { Probe.key(window, 107, 40, 1); let _ = b.till(mut r) { b => b.page.searched >= n } }
+    b.wait(mut r, 0.3)
+    b.is("cmd-K reaches Blood, once each time", "3", "${b.page.searched}")
+    b.yes("the widget still has the keys", Probe.focused(window) == 1)
+    Probe.key(window, 97, 0, 0)
+    b.becomes(mut r, "a letter stays in the widget", "\"onea\"", id, "return i.value")
+    Probe.key(window, 97, 0, 1)
+    b.becomes(mut r, "cmd-A selects in the widget", "[0,4]", id, "return [i.selectionStart,i.selectionEnd]")
+    let _ = b.ask(mut r, id, "self.copied=0;addEventListener('copy',()=>copied++);addEventListener('paste',()=>copied++)")
+    Probe.key(window, 99, 8, 1)
+    b.becomes(mut r, "cmd-C", "1", id, "return copied")
+    b.yes("into the clipboard of this program, not that of the person", b.until_true(mut r) { copied() == "onea" })
+    let _ = b.ask(mut r, id, "i.setSelectionRange(4,4)")
+    Probe.key(window, 118, 9, 1)
+    b.becomes(mut r, "cmd-V", "[2,\"oneaonea\"]", id, "return [copied,i.value]")
+    Probe.key(window, 122, 6, 1)
+    b.becomes(mut r, "cmd-Z", "\"onea\"", id, "return i.value")
+    b.is("none of these reached Blood", "0", "${b.page.edited}")
+    Probe.key(window, 27, 53, 0)
+    b.yes("Escape gives the keys back", b.until_true(mut r) { Probe.focused(window) == 0 })
+    Probe.key(window, 107, 40, 1)
+    b.yes("cmd-K with the keys in Blood", b.till(mut r) { b => b.page.searched == 4 })
+    Probe.key(window, 97, 0, 1)
+    b.yes("control: and cmd-A", b.till(mut r) { b => b.page.edited == 1 })
+    b.yes("the widget has the keys again", Probe.focus(window) == 1 && Probe.focused(window) == 1)
+    let _ = b.ask(mut r, id, "i.focus()")
+    Probe.key(window, 9, 48, 0)
+    b.yes("Tab goes out at the end", b.until_true(mut r) { Probe.focused(window) == 0 })
+    b.yes("no key goes round: ${Probe.deepest()} deep", Probe.deepest() == 1)
+    b.is("a keyboard with C where J is without Command: C stays, K goes to the app", "0 107", "${Probe.dvorak(99)} ${Probe.dvorak(107)}")
+    b.end(mut r, id)
+}

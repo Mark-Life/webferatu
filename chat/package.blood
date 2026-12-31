@@ -1,0 +1,12 @@
+/// The chat of the demo: text, three widgets, a dialog above them and a theme switch.
+Package {
+    name: "webferatu.chat"
+    version: "0.1.0"
+    src: "."
+    deps: [
+        Dep { name: "webferatu", source: .Path { path: "../webferatu" }, allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+}

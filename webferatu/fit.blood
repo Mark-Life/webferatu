@@ -1,0 +1,31 @@
+/// The height of a widget from what its page reports. Which changes to follow is decided in the page: `SIZE_JS` in native/page.m.
+namespace webferatu
+
+/// `100vh` in a page whose height follows its content. In a fixed one it is that height.
+const VIEW: f32 = 480.0
+
+@derive(Copy)
+struct Fit { rule: Height, points: f32, content: f32 = 0.0 }
+
+fn Fit.new(rule: Height, first: f32) -> Fit {
+    let f = Fit { rule, points: first }
+    f.settle()
+    f
+}
+
+/// True when something changed.
+fn Fit.take(mut f: Fit, content: f32) -> bool {
+    if !std.f32.is_finite(content) || content < 0.0 || content.ceil() == f.content { return false }
+    f.content = content.ceil()
+    f.settle()
+    true
+}
+
+fn Fit.settle(mut f: Fit) {
+    match f.rule {
+        .Fit { most } => { if f.content > 0.0 { f.points = std.num.min(f.content, most) } }
+        .Fixed { points } => f.points = points
+    }
+}
+
+fn Fit.view(f: Fit) -> f32 { if f.rule is .Fixed { points } { points } else { VIEW } }

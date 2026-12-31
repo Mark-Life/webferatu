@@ -1,0 +1,129 @@
+/// What a page may not do. Each refusal has a control: the same thing works where it is allowed.
+namespace webferatu.check
+
+fn said(b: Bench, id: webferatu.Id) -> str { let s = ""; for e in b.seen { if e.id == id { if e.what is .Message { json } { s.push(json); s.push(" ") } } }; s }
+
+fn lines(b: Bench, id: webferatu.Id) -> str { let s = ""; for e in b.seen { if e.id == id { if e.what is .Console { text, .. } { s.push(text); s.push("\n") } } }; s }
+
+fn plain_said() -> str needs { Probe } {
+    let bytes: Vec<u8> = Vec.filled(4096, 0)
+    let n = Probe.said(mut bytes)
+    std.text.from_utf8(bytes.slice(0, n.to_u64())) ?? ""
+}
+
+fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let wrong = b.wrong
+    Probe.plain("<img src='file://$PICTURE' onload=\"webkit.messageHandlers.plain.postMessage('read '+(naturalWidth>0))\">", 1)
+    let _ = b.until_true(mut r) { plain_said().contains("read") }
+    b.yes("control: a page that may read files reads the picture", plain_said().contains("read true"))
+
+    let id = b.show(mut r, AWAY.replace("@PICTURE@", PICTURE), webferatu.Options {})
+    let told = b.until(mut r, id, LONG) { w => w is .Message { .. } }
+    let text = match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
+    for want in ["fetch file TypeError", "open null", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
+    b.is("the widget stays", "[\"http://webferatu.localhost/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
+    let warned = lines(b, id)
+    for tried in ["not opened: https://example.com/\n", "not: https://example.com/2\n", "not: http://webferatu.localhost/#here\n"] { b.yes("it did try, $tried".replace("\n", ""), warned.contains(tried)) }
+    b.is("camera and microphone: the widget says no, it does not ask the person", "3", "${Probe.camera(r.window_handle(ui.app.MAIN))}")
+    b.is("an answer of a server for the whole page is refused, one for a frame is not", "0 1", "${Probe.second_answer(r.window_handle(ui.app.MAIN), 1)} ${Probe.second_answer(r.window_handle(ui.app.MAIN), 0)}")
+    b.is("a script cannot send the person away", "0", "${b.count(id, { w => w is .Link { .. } })}")
+    b.is("store and cookies work", "\"1 x=1\"", b.ask(mut r, id, "return localStorage.x+' '+document.cookie"))
+    b.web.reload(id)
+    b.is("and nothing is kept for the next load", "true", b.ask(mut r, id, "return await new Promise(done=>{const f=()=>self.first?done(first==='empty empty'):setTimeout(f,20);f()})"))
+    let _ = b.ask(mut r, id, "history.replaceState(0,'','/x');location='/x#two'")
+    b.becomes(mut r, "a jump inside the page works, also from an address it gave itself", "\"http://webferatu.localhost/x#two\"", id, "return location.href")
+    if b.wrong > wrong { std.sys.Stdio.eprintln("the console of the page:\n$warned${lines(b, id)}") }
+    b.end(mut r, id)
+    stranger(mut b, mut r)
+}
+
+/// Speech and the screen: macOS would ask the person. Here the question about speech is only counted, and WebKit's own picker for the screen is never called.
+/// WebKit looks at the first page of a program whether it may ask, so this part runs first.
+fn questions(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    if b.wrong > 0 { return }
+    Probe.plain("<script>new webkitSpeechRecognition().start()</script>", 1)
+    b.yes("control: a page without guards makes macOS ask for speech", b.until_true(mut r) { Probe.questions() > 0 })
+    let before = Probe.questions()
+    let id = b.show(mut r, ASKS, webferatu.Options {})
+    let told = b.until(mut r, id, LONG) { w => w is .Message { .. } }
+    let want = "{\"page\":\"no speech, NotAllowedError\",\"new frame\":\"no speech, NotAllowedError\",\"frame\":\"no speech, NotAllowedError\"}"
+    b.is("speech and the screen are refused, in frames too", want, match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" })
+    b.wait(mut r, 0.5)
+    b.is("  and macOS had nothing to ask", "$before", "${Probe.questions()}")
+    b.end(mut r, id)
+}
+
+/// With a proxy that has an answer for each name, no way out of the page leads to that answer.
+fn stranger(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    Probe.proxy(1)
+    for way in [
+        "history.pushState(0,'','/x');location='/#a'"
+        "const f=document.createElement('form');f.method='post';f.action='/#a';document.body.append(f);f.submit()"
+        "const f=document.createElement('form');f.method='post';f.action='http://stranger.example/#a';document.body.append(f);f.submit()"
+        "location='http://stranger.example/'"
+        "location='#a';setTimeout(()=>location.reload(),50)"
+        "document.body.innerHTML+='<meta http-equiv=refresh content=0;url=http://stranger.example/>'"
+    ] {
+        let id = b.show(mut r, "<p>mine<script>onmessage=e=>webferatu.send('a frame shows the '+e.data);setTimeout(()=>{$way},200);setTimeout(()=>{const f=document.createElement('iframe');f.src='http://stranger.example/';document.body.append(f)},500)</script>", webferatu.Options {})
+        b.yes("control: the proxy answers a frame", b.until(mut r, id, LONG) { w => w == .Message { json: "\"a frame shows the stranger\"" } } is .Some(_))
+        b.wait(mut r, 0.3)
+        b.yes("the widget keeps its page: $way", !said(b, id).contains("\"stranger\"") && b.ask(mut r, id, "return document.body.innerText").starts_with("\"mine"))
+        b.end(mut r, id)
+    }
+    Probe.proxy(0)
+}
+
+const ALLOWED: [str; 13] = ["/css", "/img", "/frame", "/bg", "/js", "/fetch", "/beacon", "/socket", "/worker", "/module-js", "/late-css", "/xhr", "(udp)"]
+
+fn network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.listen()
+    let page = REACH.replace("@HOST@", "127.0.0.1:$port")
+    let id = b.show(mut r, page, webferatu.Options {})
+    b.yes("network on: a frame of a web page runs", b.until(mut r, id, LONG) { w => w == .Message { json: "\"frame runs\"" } } is .Some(_))
+    b.is("network on: what did not come", "", b.arrive(mut r, ALLOWED))
+    b.yes("the page is at its end", b.until(mut r, id, LONG) { w => w == .Message { json: "\"done\"" } } is .Some(_))
+    b.wait(mut r, 0.5)
+    b.came.push(hits())
+    for never in ["/form", "/location"] { b.yes("never, even with the network: $never", !b.came.contains(never)) }
+    b.yes("a frame cannot speak for the widget", !said(b, id).contains("from the frame"))
+    b.end(mut r, id)
+    let own = b.show(mut r, "<script>const go=h=>fetch('http://'+h+':$port/'+h).then(()=>'came',()=>'refused');(async()=>webferatu.send([await go('webferatu.localhost'),await go('other.localhost')]))()</script>", webferatu.Options {})
+    b.yes("no server answers for the address of the page itself, one beside it does", b.until(mut r, own, LONG) { w => w == .Message { json: "[\"refused\",\"came\"]" } } is .Some(_))
+    b.is("  which came", "/other.localhost ", hits())
+    b.end(mut r, own)
+    Probe.plain("<form method=post action='http://127.0.0.1:$port/form'></form><script>document.forms[0].submit()</script>", 0)
+    b.is("control: a page without guards sends its form", "", b.arrive(mut r, ["/form"]))
+    Probe.plain("<script>location='http://127.0.0.1:$port/location'</script>", 0)
+    b.is("control: and goes away", "", b.arrive(mut r, ["/location"]))
+    let _ = hits()
+
+    let off = b.show(mut r, page, webferatu.Options { network: false })
+    b.yes("network off: refused", b.until(mut r, off, LONG) { w => w == .Message { json: "\"fetch refused\"" } } is .Some(_))
+    b.yes("network off: the page is at its end", b.until(mut r, off, LONG) { w => w == .Message { json: "\"done\"" } } is .Some(_))
+    b.wait(mut r, 1.0)
+    let came = hits()
+    b.is("network off: what came", "", came.replace("(nothing-sent) ", ""))
+    b.is("network off: scripts and Wasm still run", "true", b.ask(mut r, off, "await WebAssembly.compile(new Uint8Array([0,97,115,109,1,0,0,0]));return true"))
+    std.sys.Stdio.eprintln("       network off: empty connections, no data: ${came.split("(nothing-sent)").len() - 1}")
+    b.end(mut r, off)
+}
+
+fn localhost(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.listen()
+    for host in ["127.0.0.1", "localhost", "[::ffff:127.0.0.1]", "2130706433", "a.localhost"] {
+        let page = REACH.replace("@HOST@", "$host:$port")
+        let on = b.show(mut r, page, webferatu.Options {})
+        b.came = ""
+        b.is("control: localhost on, all comes to $host but", "", b.arrive(mut r, ["/fetch", "/img", "/frame", "/socket"]))
+        b.yes("it is at its end", b.until(mut r, on, LONG) { w => w == .Message { json: "\"done\"" } } is .Some(_))
+        b.end(mut r, on)
+        b.wait(mut r, 0.5)
+        let _ = hits()
+        let none = b.show(mut r, page, webferatu.Options { localhost: false })
+        b.yes("localhost off: refused for $host", b.until(mut r, none, LONG) { w => w == .Message { json: "\"fetch refused\"" } } is .Some(_))
+        b.yes("it is at its end", b.until(mut r, none, LONG) { w => w == .Message { json: "\"done\"" } } is .Some(_))
+        b.wait(mut r, 0.5)
+        b.is("localhost off: what came to $host", "", hits().replace("(nothing-sent) ", ""))
+        b.end(mut r, none)
+    }
+}

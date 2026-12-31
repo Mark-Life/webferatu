@@ -1,0 +1,82 @@
+/// The look of the app as CSS. The names of the variables are those of shadcn/ui, which models know.
+namespace webferatu
+
+pub struct Var { pub name: str, pub value: str }
+
+pub struct Theme {
+    pub dark: bool
+    /// Names without the two dashes.
+    pub vars: Vec<Var>
+    pub font: str = "-apple-system, system-ui, sans-serif"
+    pub mono: str = "ui-monospace, Menlo, monospace"
+    pub size: f32 = 14.0
+}
+
+pub fn Theme.light() -> Theme { Theme.of(false, ui.Theme.light()) }
+pub fn Theme.dark() -> Theme { Theme.of(true, ui.Theme.dark()) }
+
+/// The colors of an app that has a `ui.Theme`.
+pub fn Theme.of(dark: bool, t: ui.Theme) -> Theme {
+    let on_accent = if luma(t.accent) > 0.4 { "#000000" } else { "#ffffff" }
+    Theme { dark, vars: [
+        Var { name: "background", value: hex(t.bg) }
+        Var { name: "foreground", value: hex(t.text) }
+        Var { name: "card", value: hex(t.surface) }
+        Var { name: "card-foreground", value: hex(t.text) }
+        Var { name: "muted", value: hex(t.surface) }
+        Var { name: "muted-foreground", value: hex(t.muted) }
+        Var { name: "border", value: hex(t.border) }
+        Var { name: "input", value: hex(t.border) }
+        Var { name: "primary", value: hex(t.accent) }
+        Var { name: "primary-foreground", value: on_accent.clone() }
+        Var { name: "ring", value: hex(t.accent) }
+        Var { name: "radius", value: "10px" }
+    ] }
+}
+
+/// Sets a variable, or adds it.
+pub fn Theme.set(mut t: Theme, name: str, value: str) {
+    for i in 0..t.vars.len() {
+        if t.vars[i].name == name { t.vars[i].value = value.clone(); return }
+    }
+    t.vars.push(Var { name: name.clone(), value: value.clone() })
+}
+
+fn luma(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+
+fn hex(c: ui.Color) -> str {
+    let digits = "0123456789abcdef"
+    let s = "#"
+    for v in [c.r, c.g, c.b, c.a] {
+        let b = if v == c.a && s.len() == 7 { (v * 255.0).round().to_u8() } else { ui.linear_to_srgb_u8(v) }
+        s.push(digits[(b >> 4).to_u64()..(b >> 4).to_u64() + 1])
+        s.push(digits[(b & 15).to_u64()..(b & 15).to_u64() + 1])
+    }
+    if c.a >= 1.0 { s[0..7].clone() } else { s }
+}
+
+/// The sheet stands before the page's own styles, so these win.
+fn Theme.css(t: Theme) -> str {
+    let s = ":root{color-scheme:"
+    s.push(if t.dark { "dark" } else { "light" })
+    for v in t.vars { if is_name(v.name) { s.push(";--${v.name}:"); push_value(mut s, v.value) } }
+    s.push(";--font-sans:")
+    push_value(mut s, t.font)
+    s.push(";--font-mono:")
+    push_value(mut s, t.mono)
+    s.push(";font:${t.size}px/1.5 var(--font-sans);color:var(--foreground);background:transparent}body{margin:0}code,pre{font-family:var(--font-mono)}")
+    s
+}
+
+fn is_name(s: str) -> bool {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if !(b == '-' || b == '_' || (b >= '0' && b <= '9') || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')) { return false }
+    }
+    !s.is_empty()
+}
+
+/// Without the signs that would end the value, the rule or the sheet.
+fn push_value(mut s: str, value: str) {
+    for c in value.chars() { if !(c == '<' || c == '{' || c == '}' || c == ';') { s.push_char(c) } }
+}

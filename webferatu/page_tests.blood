@@ -1,0 +1,57 @@
+/// The document, the theme and what the engine tells.
+namespace webferatu
+
+fn has(s: str, part: str) -> bool { s.contains(part) }
+
+test "the doctype is first, then the theme, then the HTML as it is" {
+    let page = document("<p>a & b</p>", Theme.light(), true)
+    assert page.starts_with("<!doctype html><meta charset=utf-8><style id=webferatu-theme>:root{color-scheme:light;--background:#")
+    assert page.ends_with("</style><p>a & b</p>")
+    assert !has(page, "Content-Security-Policy")
+}
+
+test "without network the policy is before all the page has" {
+    let page = document("<p>", Theme.light(), false)
+    assert page.starts_with("<!doctype html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';")
+}
+
+test "a theme: dark, a changed variable, a new one" {
+    let t = Theme.dark()
+    t.set("primary", "#112233")
+    t.set("brand", "hsl(10 20% 30%)")
+    let css = t.css()
+    assert has(css, "color-scheme:dark")
+    assert has(css, ";--primary:#112233;")
+    assert has(css, ";--brand:hsl(10 20% 30%);")
+    assert has(css, "font:14.0px/1.5 var(--font-sans)")
+}
+
+test "a value cannot leave its place in the sheet" {
+    let t = Theme.light()
+    t.set("a", "red;}</style><script>x")
+    t.set("b c", "red")
+    t.set("", "red")
+    let css = t.css()
+    assert has(css, ";--a:red/style>script>x;")
+    assert !has(css, "<") && !has(css, "--b c") && !has(css, "--:")
+}
+
+test "colors" {
+    assert hex(ui.Color.from_rgb(0x0a80ffu32, 1.0)) == "#0a80ff"
+    assert hex(ui.Color.from_rgb(0x0a80ffu32, 0.5)) == "#0a80ff80"
+}
+
+test "notes of the engine" {
+    assert note(Head { kind: 3 }, "https://a") is .Told { what: .Link { address: "https://a" } }
+    assert note(Head { kind: 5, a: 7.0, b: 1.0 }, "2") is .Told { what: .Answer { ticket: 7, result: .Ok("2") } }
+    assert note(Head { kind: 5, a: 7.0 }, "no") is .Told { what: .Answer { ticket: 7, result: .Err("no") } }
+    assert note(Head { kind: 6, a: 1.0 }, "") is .Told { what: .Stopped { why: .Hung } }
+    assert note(Head { kind: 2, a: 107.0, b: 40.0, c: 1.0 }, "") is .Key { letter: 107, code: 40, mods: 1 }
+    assert note(Head { kind: 1, a: 90.5 }, "") is .Size { content } && content == 90.5
+}
+
+test "console lines" {
+    assert line("warn:a: b") == .Console { level: "warn", text: "a: b" }
+    assert line("log:") == .Console { level: "log", text: "" }
+    assert line("") == .Console { level: "", text: "" }
+}

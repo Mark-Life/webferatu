@@ -1,0 +1,57 @@
+/// The widgets of the demo, as a model would write them.
+namespace webferatu.chat
+
+const CALCULATOR: str = r#"<style>
+#c{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:14px;max-width:260px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-sizing:border-box}
+#o{grid-column:1/5;text-align:right;font:600 24px var(--font-mono);padding:6px 4px;overflow:hidden}
+#c button{font:inherit;color:inherit;background:var(--background);border:1px solid var(--border);border-radius:8px;padding:8px 0}
+#c button:active{opacity:.6}
+#c .go{background:var(--primary);color:var(--primary-foreground);border-color:transparent}
+</style>
+<div id=c><div id=o>0</div></div>
+<script>
+let left=null,op='',text='0',fresh=true;
+const work=(a,b)=>op=='+'?a+b:op=='-'?a-b:op=='*'?a*b:a/b;
+const show=()=>o.textContent=text;
+const press=k=>{
+  if('0123456789.'.includes(k)){text=fresh?(k=='.'?'0.':k):text+k;fresh=false}
+  else if(k=='C'){left=null;op='';text='0';fresh=true}
+  else{
+    if(op&&!fresh)text=String(+work(left,+text).toFixed(8));
+    if(k=='='){op='';webferatu.send({result:+text})}else{left=+text;op=k}
+    fresh=true
+  }
+  show()};
+for(const k of '789/456*123-C0=+'){const b=document.createElement('button');b.textContent=k;if(k=='=')b.className='go';b.onclick=()=>press(k);c.append(b)}
+addEventListener('keydown',e=>{const k=e.key=='Enter'?'=':e.key;if(!e.metaKey&&'0123456789.+-*/=C'.includes(k)){e.preventDefault();press(k)}});
+</script>"#
+
+const SAVINGS: str = r#"<style>
+#s{padding:16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius)}
+label{display:flex;gap:12px;align-items:center}input{flex:1;accent-color:var(--primary)}
+b{font-size:22px}p{margin:0;color:var(--muted-foreground)}svg{display:block;width:100%;height:150px;margin-top:10px}
+</style>
+<div id=s><p>100 a month at <span id=r></span>, after 30 years</p><b id=t></b>
+<svg viewBox="0 0 600 150" preserveAspectRatio=none><path id=f fill="var(--primary)" opacity=.15 /><path id=l fill=none stroke="var(--primary)" stroke-width=2 vector-effect=non-scaling-stroke /></svg>
+<label>Interest <input id=i type=range min=0 max=12 step=.5 value=6></label></div>
+<script>
+const draw=()=>{
+  const m=+i.value/1200,at=n=>m?100*((1+m)**n-1)/m:100*n;
+  const line=Array.from({length:31},(_,y)=>`${y*20},${150-at(y*12)/360000*145}`).join('L');
+  l.setAttribute('d','M'+line);f.setAttribute('d','M'+line+'L600,150L0,150Z');
+  r.textContent=i.value+' %';t.textContent=Math.round(at(360)).toLocaleString('en')};
+i.oninput=draw;draw();
+</script>"#
+
+const REPORT: str = r#"<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.13"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0"></script>
+<div class="rounded-xl p-5 text-white bg-gradient-to-r from-indigo-600 to-fuchsia-600">
+  <div class="flex justify-between items-baseline"><h2 class="text-xl font-semibold">Visitors</h2><span class="text-sm opacity-80">last 7 days</span></div>
+  <div class="relative h-44 mt-3"><canvas id=c></canvas></div>
+  <a class="underline text-sm" href="https://www.chartjs.org/">Made with Chart.js</a>
+</div>
+<script>
+Chart.defaults.color='white';
+new Chart(c,{type:'bar',data:{labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],datasets:[{data:[320,410,380,520,610,290,240],backgroundColor:'rgba(255,255,255,.85)',borderRadius:6}]},
+options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.2)'}}}}});
+</script>"#

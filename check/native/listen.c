@@ -1,0 +1,78 @@
+// A small web server on 127.0.0.1 that writes down who came.
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static char seen[1 << 16];
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void note(const char *path) {
+    pthread_mutex_lock(&lock);
+    if (strlen(seen) + strlen(path) + 2 < sizeof seen) { strcat(seen, path); strcat(seen, " "); }
+    pthread_mutex_unlock(&lock);
+}
+
+static void *answer(void *arg) {
+    int c = (int)(intptr_t)arg; char b[8192]; size_t n = 0; ssize_t got;
+    struct timeval t = { 2, 0 }; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
+    int yes = 1; setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
+    while (n < sizeof b - 1 && (got = read(c, b + n, sizeof b - 1 - n)) > 0) { n += (size_t)got; b[n] = 0; if (strstr(b, "\r\n\r\n")) break; }
+    char path[512] = "(nothing-sent)";
+    if (n) { b[n] = 0; sscanf(b, "%*s %511s", path); }
+    note(path);
+    const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : "text/plain";
+    const char *body = strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*');try{webkit.messageHandlers.webferatu.postMessage('message:\"from the frame\"')}catch{}</script>" : "";
+    if (n) dprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", type, strlen(body), body);
+    close(c);
+    return NULL;
+}
+
+static void *serve(void *arg) {
+    for (;;) { int c = accept((int)(intptr_t)arg, NULL, NULL); if (c < 0) continue; pthread_t t; pthread_create(&t, NULL, answer, (void *)(intptr_t)c); pthread_detach(t); }
+}
+
+static void *hear(void *arg) { char b[2048]; for (;;) if (recv((int)(intptr_t)arg, b, sizeof b, 0) > 0) note("(udp)"); }
+
+// A proxy that answers each name with a page of its own, as that of a company or a hotel may.
+static void *proxy_one(void *arg) {
+    int c = (int)(intptr_t)arg; char b[8192]; ssize_t n;
+    while ((n = read(c, b, sizeof b - 1)) > 0) {
+        b[n] = 0;
+        if (!strncmp(b, "CONNECT", 7)) { dprintf(c, "HTTP/1.1 200 OK\r\n\r\n"); continue; }
+        const char *page = "<!doctype html><body>stranger<script>parent.postMessage('stranger','*');self.webferatu&&webferatu.send('stranger')</script>";
+        dprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(page), page);
+        break;
+    }
+    close(c); return NULL;
+}
+static void *proxy_serve(void *arg) { for (;;) { int c = accept((int)(intptr_t)arg, NULL, NULL); if (c < 0) continue; pthread_t t; pthread_create(&t, NULL, proxy_one, (void *)(intptr_t)c); pthread_detach(t); } }
+uint32_t check_proxy_port(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; socklen_t l = sizeof a; pthread_t t;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (bind(s, (void *)&a, sizeof a) || getsockname(s, (void *)&a, &l) || listen(s, 16)) return 0;
+    pthread_create(&t, NULL, proxy_serve, (void *)(intptr_t)s);
+    return ntohs(a.sin_port);
+}
+
+// The port, for TCP and UDP. 0: none.
+uint32_t check_listen(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; socklen_t l = sizeof a; pthread_t t;
+    int s = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);
+    if (bind(s, (void *)&a, sizeof a) || getsockname(s, (void *)&a, &l) || listen(s, 64) || bind(u, (void *)&a, sizeof a)) return 0;
+    pthread_create(&t, NULL, serve, (void *)(intptr_t)s); pthread_create(&t, NULL, hear, (void *)(intptr_t)u);
+    return ntohs(a.sin_port);
+}
+
+// Copies the paths that came since the last call.
+uint32_t check_hits(uint8_t *out, size_t len) {
+    pthread_mutex_lock(&lock);
+    size_t n = strlen(seen) < len ? strlen(seen) : len;
+    memcpy(out, seen, n); seen[0] = 0;
+    pthread_mutex_unlock(&lock);
+    return (uint32_t)n;
+}

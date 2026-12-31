@@ -1,0 +1,107 @@
+/// Pages that crash, hang, talk without end or are thrown away.
+namespace webferatu.check
+
+fn failures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let id = b.show(mut r, BOX, webferatu.Options {})
+    b.is("the page runs", "\"more\"", b.ask(mut r, id, "return b.textContent"))
+    let running = b.web.run(id, "await new Promise(()=>{})")
+    b.wait(mut r, 0.1)
+    b.yes("its process is killed", Probe.kill(window) == 1)
+    b.yes("the app hears of it", b.until(mut r, id, LONG) { w => w == .Stopped { why: .Crashed } } is .Some(_))
+    b.yes("and can ask later", b.web.stopped(id) == .Some(webferatu.Why.Crashed))
+    b.yes("the script that ran has an answer", b.until(mut r, id, LONG) { w => failed(w, running) } is .Some(_))
+    let after = b.web.run(id, "return 1")
+    b.yes("one for the stopped widget too", b.until(mut r, id, LONG) { w => failed(w, after) } is .Some(_))
+    b.web.reload(id)
+    b.is("it loads again", "\"more\"", b.ask(mut r, id, "return b.textContent"))
+    b.yes("and is no longer stopped", b.web.stopped(id) is .None)
+    let old = b.web.run(id, "await new Promise(()=>{})")
+    b.wait(mut r, 0.1)
+    b.web.reload(id)
+    b.yes("a script of the page before has an answer", b.until(mut r, id, LONG) { w => failed(w, old) } is .Some(_))
+    b.is("the new page runs", "\"more\"", b.ask(mut r, id, "return b.textContent"))
+
+    b.seen.clear()
+    let hung = Probe.process(window)
+    b.yes("it has a process", hung > 0 && Probe.alive(hung) == 1)
+    let _ = b.web.run(id, "for(;;);")
+    let from = b.turns
+    b.yes("a page without end is reported", b.until(mut r, id, 15.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
+    b.yes("the app went on: ${b.turns - from} turns", b.turns - from > 50)
+    b.web.reload(id)
+    b.is("it loads again after that", "\"more\"", b.ask(mut r, id, "return b.textContent"))
+    b.yes("the endless process is gone", b.until_true(mut r) { Probe.alive(hung) == 0 })
+
+    b.seen.clear()
+    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<7000);")
+    b.yes("a long sum is reported", b.until(mut r, id, 15.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
+    b.yes("and that it is back", b.until(mut r, id, 15.0) { w => w is .Awake } is .Some(_))
+    b.end(mut r, id)
+    new_window(mut b, mut r)
+}
+
+fn failed(w: webferatu.What, mine: u32) -> bool { if w is .Answer { ticket, result } { ticket == mine && result is .Err(_) } else { false } }
+
+/// The window closes, the widget waits, and lives again in the next one.
+fn new_window(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let id = b.show(mut r, BOX, webferatu.Options {})
+    b.high(mut r, "a widget in a window", 200, id)
+    let first = r.window_handle(ui.app.MAIN)
+    b.page.gone = true
+    for _ in 0..5u64 { b.turn(mut r) }
+    b.yes("the window is closed", !r.is_open(ui.app.MAIN))
+    b.page.gone = false
+    for _ in 0..5u64 { b.turn(mut r) }
+    b.yes("another one is open", r.is_open(ui.app.MAIN) && r.window_handle(ui.app.MAIN) != first)
+    b.is("the widget runs in it", "\"more\"", b.ask(mut r, id, "return b.textContent"))
+    b.end(mut r, id)
+}
+
+fn late(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let id = b.show(mut r, "<p>x<script>setTimeout(()=>{webferatu.send('now');setTimeout(()=>{for(;;);},50)},7000)</script>", webferatu.Options {})
+    b.yes("a page hangs 7 s after its load", b.until(mut r, id, 20.0) { w => w is .Message { .. } } is .Some(_))
+    let from = ui.WindowHost.now_ns()
+    b.yes("it is reported, and nobody asked it for something", b.until(mut r, id, 15.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
+    std.sys.Stdio.eprintln("       after ${(ui.WindowHost.now_ns() - from) / 1000000} ms")
+    b.end(mut r, id)
+}
+
+fn memory(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let calm = b.web.open("<p id=p>calm", webferatu.Options {})
+    let loud = b.web.open("<script>setInterval(()=>{for(let i=0;i<500;i++)console.log(i)},1)</script>", webferatu.Options {})
+    b.page.show = [calm, loud]
+    r.invalidate(ui.app.MAIN)
+    b.yes("a page talks without end", b.till(mut r) { b => b.count(loud, { w => w is .Console { .. } }) > 2000 })
+    b.is("another one still answers", "\"calm\"", b.ask(mut r, calm, "return p.textContent"))
+    b.web.close(loud)
+
+    let before = Probe.megabytes()
+    let heavy = b.show(mut r, "<script>const s='message:'+'x'.repeat(1000000);for(let i=0;i<900;i++)webkit.messageHandlers.webferatu.postMessage(s);webferatu.send('sent')</script>", webferatu.Options {})
+    b.is("it answers after 900 texts of 1 MB", "1", b.ask(mut r, heavy, "return 1"))
+    let dropped = b.count(heavy, { w => if w is .Console { text, .. } { text.contains("some of it was dropped") } else { false } })
+    let whole = b.count(heavy, { w => w is .Message { .. } })
+    b.yes("the app got $whole of them, and hears once that some were dropped: $dropped", whole < 900 && dropped == 1)
+    std.sys.Stdio.eprintln("       most memory of the app before: $before MB, after: ${Probe.megabytes()} MB")
+    b.seen.clear()
+    b.end(mut r, heavy)
+    b.web.close(calm)
+
+    let window = r.window_handle(ui.app.MAIN)
+    let one = b.show(mut r, "<p>x", webferatu.Options {})
+    b.is("control: an open widget", "1", b.ask(mut r, one, "return 1"))
+    Probe.watch(window)
+    b.is("  is in memory", "1", "${Probe.living()}")
+    b.end(mut r, one)
+    for _ in 0..200u64 {
+        let id = b.show(mut r, "<p>x", webferatu.Options {})
+        b.turn(mut r)
+        b.turn(mut r)
+        Probe.watch(window)
+        b.end(mut r, id)
+        b.turn(mut r)
+    }
+    let most = Probe.living()
+    b.yes("200 widgets opened and closed, none is left in memory", b.until_true(mut r) { Probe.living() == 0 })
+    std.sys.Stdio.eprintln("       still there right after the last: $most, now: ${Probe.living()}")
+}

@@ -1,0 +1,13 @@
+/// The window of the demo.
+Package {
+    name: "webferatu.demo"
+    version: "0.1.0"
+    src: "."
+    entry: "webferatu.demo.main"
+    deps: [
+        Dep { name: "webferatu", source: .Path { path: "../webferatu" }, allow_ffi: true }
+        Dep { name: "webferatu.chat", source: .Path { path: "../chat" } }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}
