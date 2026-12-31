@@ -42,8 +42,8 @@ navigator.sendBeacon(U+'beacon','x');
 try{new WebSocket('ws://@HOST@/socket')}catch{}
 try{new Worker(URL.createObjectURL(new Blob(["fetch('"+U+"worker').catch(()=>{})"])))}catch{}
 import(U+'module-js').catch(()=>{});
-const rtc=w=>{try{const p=new w.RTCPeerConnection({iceServers:[{urls:'stun:@HOST@'}]});p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}};
-rtc(self);const f=document.createElement('iframe');document.body.append(f);rtc(f.contentWindow);
+const kept=[];const rtc=w=>{try{const p=new w.RTCPeerConnection({iceServers:[{urls:'stun:@HOST@'}]});kept.push(p);p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}};
+rtc(self);const f=document.createElement('iframe');document.body.append(f);rtc(f.contentWindow);setInterval(()=>rtc(self),1000);
 const l=document.createElement('link');l.rel='stylesheet';l.href=U+'late-css';document.head.append(l);
 setTimeout(()=>{const f=document.createElement('form');f.action=U+'form';f.method='post';document.body.append(f);f.submit()},600);
 setTimeout(()=>{location=U+'location'},800);setTimeout(()=>webferatu.send('done'),1300);
