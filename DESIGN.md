@@ -97,4 +97,4 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --demo` | the same | The demo, with pictures |
 
-Each refusal has a control: the same thing works in a plain web view, or with the option on. The hidden check replaces three methods of AppKit in its own process, since AppKit gives keys only to a visible window in front. The path of a real key is in `check --window`.
+Each refusal on the network and of files has a control: the same thing works in a plain web view, or with the option on. For a new window, another page and the camera, the check reads the refusal itself. The hidden check replaces three methods of AppKit in its own process, since AppKit gives keys only to a visible window in front. The path of a real key is in `check --window`.
