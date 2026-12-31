@@ -47,17 +47,21 @@ void check_ghost(uint64_t h) {
     send_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(class_getInstanceMethod(NSApplication.class, @selector(sendEvent:)), (IMP)send_key);
 }
 
-// The key C of the layout "Dvorak - QWERTY Command": j, and c with Command. The layout of the user stays.
-static uint32_t dvorak;
-static NSString *(*characters)(NSEvent *, SEL, NSEventModifierFlags);
-static NSString *other_characters(NSEvent *e, SEL s, NSEventModifierFlags f) {
-    if (dvorak && e.keyCode == 8) return f & NSEventModifierFlagCommand ? @"c" : @"j";
-    return characters(e, s, f);
-}
-void check_dvorak(uint32_t on) {
-    dvorak = on;
-    if (!characters) characters = (NSString *(*)(NSEvent *, SEL, NSEventModifierFlags))method_setImplementation(class_getInstanceMethod(NSEvent.class, @selector(charactersByApplyingModifiers:)), (IMP)other_characters);
-}
+// The key C of the layout "Dvorak - QWERTY Command" gives j, and c with Command. Would the app get it as a shortcut?
+extern bool wf_app_shortcut(NSEvent *e, uint32_t *letter);
+@interface CKKey : NSEvent
+@property (nonatomic) NSString *with_command;
+@end
+@implementation CKKey
+- (NSEventModifierFlags)modifierFlags { return NSEventModifierFlagCommand; }
+- (NSString *)charactersIgnoringModifiers { return @"j"; }
+- (NSString *)charactersByApplyingModifiers:(NSEventModifierFlags)f { return f & NSEventModifierFlagCommand ? self.with_command : @"j"; }
+@end
+uint32_t check_dvorak(uint32_t command) { @autoreleasepool {
+    CKKey *k = [CKKey new]; uint32_t letter = 0;
+    k.with_command = [NSString stringWithFormat:@"%C", (unichar)command];
+    return wf_app_shortcut(k, &letter) ? letter : 0;
+} }
 
 // How often one key was sent again while it was handled. 1 or 2 is right.
 uint32_t check_deepest(void) { return (uint32_t)deepest; }

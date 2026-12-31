@@ -27,4 +27,4 @@ void check_proxy(uint32_t on) {}
 void check_watch(uint64_t window) {}
 uint32_t check_living(void) { return 0; }
 uint32_t check_megabytes(void) { return 0; }
-void check_dvorak(uint32_t on) {}
+uint32_t check_dvorak(uint32_t command) { return 0; }
