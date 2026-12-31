@@ -113,8 +113,8 @@ static NSMutableArray<WFSlot *> *slots;
 }
 
 // Sites with videos refuse a page without an address, and scripts expect a store and a secure context.
-// `.localhost` gives that, and unlike https it lets the page reach servers on this computer. WebKit never opens port 9.
-static NSString *const ADDRESS = @"http://webferatu.localhost:9/";
+// `.localhost` gives that, and unlike https it lets the page reach servers on this computer. A block list keeps the name itself from all servers.
+static NSString *const ADDRESS = @"http://webferatu.localhost/";
 static NSString *without_fragment(NSURL *u) { return [u.absoluteString componentsSeparatedByString:@"#"].firstObject; }
 
 - (void)link:(NSURL *)u {

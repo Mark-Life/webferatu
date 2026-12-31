@@ -11,11 +11,13 @@ static NSString *block(NSString *filter) {
     return [NSString stringWithFormat:@"{\"trigger\":{\"url-filter\":\"%@\"},\"action\":{\"type\":\"block\"}}", filter];
 }
 static NSString *nothing(void) { return [NSString stringWithFormat:@"[%@]", block(@".*")]; }
-static NSString *not_local(void) {
+static NSString *without(NSArray<NSString *> *hosts) {
     NSMutableArray *all = [NSMutableArray new];
-    for (NSString *host in @[@"localhost", @"[^/:]*\\\\.localhost", @"127\\\\.[0-9.]+", @"0\\\\.0\\\\.0\\\\.0", @"\\\\[::1?\\\\]", @"\\\\[::ffff:7f[0-9a-f:]+\\\\]"])
-        [all addObject:block([NSString stringWithFormat:@"^[a-z]+://([^/@]*@)?%@\\\\.?[:/]", host])];
+    for (NSString *host in hosts) [all addObject:block([NSString stringWithFormat:@"^[a-z]+://([^/@]*@)?%@\\\\.?[:/]", host])];
     return [NSString stringWithFormat:@"[%@]", [all componentsJoinedByString:@","]];
+}
+static NSString *not_local(void) {
+    return without(@[@"localhost", @"[^/:]*\\\\.localhost", @"127\\\\.[0-9.]+", @"0\\\\.0\\\\.0\\\\.0", @"\\\\[::1?\\\\]", @"\\\\[::ffff:7f[0-9a-f:]+\\\\]"]);
 }
 
 bool wf_is_local(NSURL *u) {
@@ -39,15 +41,14 @@ static void rules(NSString *name, NSString *json, void (^then)(WKContentRuleList
 }
 
 void wf_guard(WKWebViewConfiguration *c, bool online, bool local, void (^then)(bool)) {
-    if (online && local) { then(true); return; }
-    [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:WF_GUARD injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:WKContentWorld.pageWorld]];
+    if (!online || !local) [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:WF_GUARD injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:WKContentWorld.pageWorld]];
     if (!online) {
         // Port 9 of this computer: nothing listens there, and no way around it is allowed.
         nw_proxy_config_t p = nw_proxy_config_create_http_connect(nw_endpoint_create_host("127.0.0.1", "9"), NULL);
         nw_proxy_config_set_failover_allowed(p, false);
         c.websiteDataStore.proxyConfigurations = @[p];
     }
-    rules(online ? @"not-local" : @"nothing", online ? not_local() : nothing(), ^(WKContentRuleList *l) {
+    rules(!online ? @"nothing" : local ? @"not-itself" : @"not-local", !online ? nothing() : local ? without(@[@"webferatu\\\\.localhost"]) : not_local(), ^(WKContentRuleList *l) {
         if (l) [c.userContentController addContentRuleList:l];
         then(l != nil);
     });

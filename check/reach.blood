@@ -21,9 +21,9 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let told = b.until(mut r, id, LONG) { w => w is .Message { .. } }
     let text = match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
     for want in ["fetch file TypeError", "open null", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
-    b.is("the widget stays", "[\"http://webferatu.localhost:9/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
+    b.is("the widget stays", "[\"http://webferatu.localhost/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
     let warned = lines(b, id)
-    for tried in ["not opened: https://example.com/\n", "not: https://example.com/2\n", "not: http://webferatu.localhost:9/#here\n"] { b.yes("it did try, $tried".replace("\n", ""), warned.contains(tried)) }
+    for tried in ["not opened: https://example.com/\n", "not: https://example.com/2\n", "not: http://webferatu.localhost/#here\n"] { b.yes("it did try, $tried".replace("\n", ""), warned.contains(tried)) }
     let camera = b.ask(mut r, id, "if(!navigator.mediaDevices)return 'not there';return await Promise.race([navigator.mediaDevices.getUserMedia({video:true}).then(()=>'WORKS',e=>e.name),new Promise(r=>setTimeout(()=>r('no answer'),3000))])")
     b.yes("no camera: $camera", camera != "\"WORKS\"" && !camera.starts_with("error"))
     b.is("a script cannot send the person away", "0", "${b.count(id, { w => w is .Link { .. } })}")
@@ -31,7 +31,7 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     b.web.reload(id)
     b.is("and nothing is kept for the next load", "true", b.ask(mut r, id, "return await new Promise(done=>{const f=()=>self.first?done(first==='empty empty'):setTimeout(f,20);f()})"))
     let _ = b.ask(mut r, id, "history.replaceState(0,'','/x');location='/x#two'")
-    b.becomes(mut r, "a jump inside the page works, also from an address it gave itself", "\"http://webferatu.localhost:9/x#two\"", id, "return location.href")
+    b.becomes(mut r, "a jump inside the page works, also from an address it gave itself", "\"http://webferatu.localhost/x#two\"", id, "return location.href")
     if b.wrong > wrong { std.sys.Stdio.eprintln("the console of the page:\n$warned${lines(b, id)}") }
     b.end(mut r, id)
     stranger(mut b, mut r)
@@ -71,6 +71,10 @@ fn network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys
     for never in ["/form", "/location"] { b.yes("never, even with the network: $never", !b.came.contains(never)) }
     b.yes("a frame cannot speak for the widget", !said(b, id).contains("from the frame"))
     b.end(mut r, id)
+    let own = b.show(mut r, "<script>const go=h=>fetch('http://'+h+':$port/'+h).then(()=>'came',()=>'refused');(async()=>webferatu.send([await go('webferatu.localhost'),await go('other.localhost')]))()</script>", webferatu.Options {})
+    b.yes("no server answers for the address of the page itself, one beside it does", b.until(mut r, own, LONG) { w => w == .Message { json: "[\"refused\",\"came\"]" } } is .Some(_))
+    b.is("  which came", "/other.localhost ", hits())
+    b.end(mut r, own)
     Probe.plain("<form method=post action='http://127.0.0.1:$port/form'></form><script>document.forms[0].submit()</script>", 0)
     b.is("control: a page without guards sends its form", "", b.arrive(mut r, ["/form"]))
     Probe.plain("<script>location='http://127.0.0.1:$port/location'</script>", 0)

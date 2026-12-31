@@ -52,16 +52,16 @@ A doctype is always added: without one, a page is as high as its frame. Until th
 
 ## What a page can do
 
-The page gets the address `http://webferatu.localhost:9/`:
+The page gets the address `http://webferatu.localhost/`:
 
 | Address | YouTube plays | `localStorage` | Secure context, so `crypto.randomUUID` | Calls to `http://localhost` |
 |---|---|---|---|---|
 | none | no | no | no | yes |
 | `http://` and an unknown name | yes | yes | no | yes |
 | `https://` | yes | yes | yes | no |
-| `http://webferatu.localhost:9/` | yes | yes | yes | yes |
+| `http://webferatu.localhost/` | yes | yes | yes | yes |
 
-WebKit never opens port 9, so no server can answer for that address.
+A block list of WebKit keeps the page from all servers under that name. Otherwise one on port 80 of this computer would count as the page's own site.
 
 The page loads once. A request for another page is refused before it is sent. If one got through, its answer would be refused: the second answer for the whole page never replaces it. A jump to `#part` loads nothing and is allowed.
 
@@ -76,7 +76,7 @@ With `network: false` there are four guards. The check proves that nothing comes
 | A proxy where nobody listens | What still gets to the network, such as early connections |
 | No WebRTC, no WebTransport | What none of the others see |
 
-If the block list cannot be made, the page is not loaded: `Stopped { why: .Unguarded }`.
+If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguarded }`.
 
 `localhost: false` uses a block list for the names and numbers of this computer, and the last guard.
 
