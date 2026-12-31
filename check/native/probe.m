@@ -10,9 +10,10 @@
 extern void *blood_mac_nswindow(uint64_t host);
 static NSWindow *window(uint64_t h) { return (__bridge NSWindow *)blood_mac_nswindow(h); }
 
+// The first widget that was opened stands above the later ones.
 static WKWebView *page_in(NSView *v) {
     if ([v isKindOfClass:WKWebView.class]) return (WKWebView *)v;
-    for (NSView *x in v.subviews) { WKWebView *p = page_in(x); if (p) return p; }
+    for (NSView *x in v.subviews.reverseObjectEnumerator) { WKWebView *p = page_in(x); if (p) return p; }
     return nil;
 }
 static WKWebView *page(uint64_t h) { return page_in(window(h).contentView); }

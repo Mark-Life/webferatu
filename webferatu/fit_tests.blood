@@ -1,0 +1,67 @@
+/// Heights and places.
+namespace webferatu
+
+test "as high as the page, up to the most" {
+    let f = Fit.new(.Fit { most: 300.0 }, 120.0)
+    assert f.points == 120.0
+    assert f.take(200.2, 0.0) && f.points == 201.0
+    assert !f.take(200.4, 201.0)
+    assert f.take(900.0, 201.0) && f.points == 300.0 && f.content == 900.0
+    assert f.take(50.0, 300.0) && f.points == 50.0
+}
+
+test "a fixed height stays, and the page still tells its own" {
+    let f = Fit.new(.Fixed { points: 80.0 }, 120.0)
+    assert f.take(200.0, 80.0) && f.points == 80.0 && f.content == 200.0
+}
+
+test "what is no height is left out" {
+    let f = Fit.new(.Fit { most: 300.0 }, 120.0)
+    assert !f.take(0.0 / 0.0, 0.0) && !f.take(-5.0, 0.0) && f.points == 120.0
+}
+
+/// The page grows with its frame by `margin`: how high does it get?
+fn chase(margin: f32) -> f32 {
+    let f = Fit.new(.Fit { most: 4000.0 }, 480.0)
+    let frame: f32 = 480.0
+    for _ in 0..100u64 { let _ = f.take(frame + margin, frame); frame = f.points }
+    f.points
+}
+
+test "a page that is its frame plus a margin stops soon" {
+    assert chase(40.0) <= 480.0 + 40.0 * (STEPS + 2).to_f32()
+    assert chase(1.0) <= 480.0 + (STEPS + 2).to_f32()
+}
+
+test "a page that grows by itself, by equal steps, is followed to the end" {
+    let f = Fit.new(.Fit { most: 4000.0 }, 100.0)
+    for i in 0..50u64 {
+        let before = f.points
+        assert f.take(100.0 + 20.0 * (i + 1).to_f32(), before)
+        let _ = f.take(100.0 + 20.0 * (i + 1).to_f32(), f.points)
+    }
+    assert f.points == 1100.0
+}
+
+fn rect(x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect { x, y, w, h } }
+
+test "whole pixels, and neighbours still touch" {
+    let a = snapped(rect(10.3, 20.3, 100.4, 50.4), 1.0, 2.0)
+    assert a == rect(10.5, 20.5, 100.0, 50.0)
+    let b = snapped(rect(10.3, 70.7, 100.4, 50.4), 1.0, 2.0)
+    assert a.y + a.h == b.y
+}
+
+test "the part that is seen" {
+    let p = ui.engine.SurfacePlacement { slot_id: 1, rect: rect(0.0, 50.0, 200.0, 300.0), clip: rect(0.0, 100.0, 200.0, 100.0), radii: ui.CornerRadii.zero(), overlay: false, visible: true }
+    let at = placed(p, 1.0, 2.0)
+    assert at is .Some(q) && q.page == rect(0.0, 50.0, 200.0, 300.0) && q.shown == rect(0.0, 100.0, 200.0, 100.0)
+    let big = placed(p, 1.5, 2.0)
+    assert big is .Some(q) && q.shown == rect(0.0, 150.0, 300.0, 150.0) && q.zoom == 1.5
+}
+
+test "nothing to see" {
+    let p = ui.engine.SurfacePlacement { slot_id: 1, rect: rect(0.0, 500.0, 200.0, 300.0), clip: rect(0.0, 100.0, 200.0, 100.0), radii: ui.CornerRadii.zero(), overlay: false, visible: true }
+    assert placed(p, 1.0, 2.0) is .None
+    assert placed(ui.engine.SurfacePlacement { visible: false, ..p }, 1.0, 2.0) is .None
+}

@@ -46,12 +46,11 @@ pub struct Bench {
     shown: bool = false
 }
 
-
 fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 107u32 }, ui.Mods { cmd: true }, .Search)
     for letter in "acvxz".chars() { v.key(ui.KeyIn.Char { ch: letter }, ui.Mods { cmd: true }, .Edit { letter }) }
     v.stack("root", ui.Box.fill()) { mut v =>
-        v.scroll("page", ui.Box { w: .Fixed { pt: p.width }, h: .Fill, gap: 12.0 }) { mut v =>
+        v.scroll("page", ui.Box { w: .Fixed { pt: p.width }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.button("press", "Blood button", .Press)
             for id in p.show { web.draw(mut v, "w${id.number()}", id) }
             for i in 0..p.lines { v.text("l$i", "Blood line $i", ui.StyleId.none()) }

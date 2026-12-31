@@ -8,12 +8,14 @@ const TALK: str = "<input id=i value=one><script>webferatu.onmessage=v=>webferat
 const WIDE: str = "<div style='width:2000px;height:200px;background:linear-gradient(90deg,red,blue)'>wide</div>"
 const LIST: str = "<input id=s type=range min=0 max=100 value=10 style='width:300px;display:block;margin:20px 0'><button id=b1>one</button><p id=t>Text to select</p><a id=a href='https://example.com/page'>link</a>"
 
+const EMBED: str = "<iframe width=560 height=315 style='border:0' src='https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ'></iframe>"
+
 const AWAY: str = r#"<img id=p src="file:///System/Library/CoreServices/DefaultDesktop.heic"><iframe src="file:///etc/hosts"></iframe><a id=a href="https://example.com/">x</a><a id=j href=#here>y</a>
 <script>
 const out=[];
 const t=(k,f)=>{try{const r=f();if(r&&r.then)r.then(()=>out.push(k+' WORKS'),e=>out.push(k+' '+e.name));else out.push(k+' '+r)}catch(e){out.push(k+' '+e.name)}};
 t('fetch file',()=>fetch('file:///etc/hosts').then(r=>r.text()));
-t('store',()=>localStorage.x=1);
+t('store',()=>localStorage.x?'KEPT':(localStorage.x=1,'empty'));t('cookie',()=>document.cookie?'KEPT':(document.cookie='x=1;max-age=9999','empty'));
 t('open',()=>String(open('https://example.com/')));
 setTimeout(()=>a.click(),100);setTimeout(()=>j.click(),200);setTimeout(()=>location='https://example.com/2',300);setTimeout(()=>location.reload(),400);
 setTimeout(()=>{out.push('picture '+p.naturalWidth);webferatu.send(out)},900);

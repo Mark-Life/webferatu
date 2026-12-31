@@ -1,0 +1,56 @@
+name: Gate
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            blood: blood-0.0.28-macos-arm64.tar.gz
+            sha256: 67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1
+          - os: ubuntu-latest
+            blood: blood-0.0.28-linux-x86_64.tar.gz
+            sha256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+          - os: windows-latest
+            blood: blood-0.0.28-windows-x86_64.zip
+            sha256: 096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Blood 0.0.28
+        env:
+          FILE: ${{ matrix.blood }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/anomalyco/blood/releases/download/v0.0.28/$FILE"
+          echo "$SHA256  $FILE" | shasum -a 256 -c
+          mkdir blood
+          case "$FILE" in *.zip) 7z x -y -bso0 -oblood "$FILE" ;; *) tar xzf "$FILE" -C blood ;; esac
+          bin=$(dirname "$(find "$PWD/blood" -type f \( -name blood -o -name blood.exe \) | head -1)")
+          if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$bin" >>"$GITHUB_PATH"; else echo "$bin" >>"$GITHUB_PATH"; fi
+      - run: sh tools/gate.sh
+      - name: The check says "not supported"
+        if: runner.os == 'Windows'
+        run: .deps/build/webferatu-check

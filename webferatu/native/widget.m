@@ -108,10 +108,14 @@ static NSMutableArray<WFSlot *> *slots;
         if ([s hasPrefix:[level stringByAppendingString:@":"]]) { wf_note(self, LINE, 0, 0, 0, s); return; }
 }
 
+// Sites with videos refuse a page without an address, and scripts expect a store. Nobody can own a name in `.invalid`.
+// Not https: then the page could not reach a server on this computer.
+static NSString *const ADDRESS = @"http://webferatu.invalid/";
+
 - (void)link:(NSURL *)u {
     // A script can click too. Only a key or a click of a person a moment ago counts.
     bool person = CACurrentMediaTime() - self.touched < 1;
-    bool plain = [@[@"http", @"https", @"mailto"] containsObject:u.scheme.lowercaseString ?: @""];
+    bool plain = [@[@"http", @"https", @"mailto"] containsObject:u.scheme.lowercaseString ?: @""] && ![u.absoluteString hasPrefix:ADDRESS];
     if (person && plain) { self.touched = 0; wf_note(self, LINK, 0, 0, 0, u.absoluteString); }
     else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: not opened: %@", u.absoluteString]);
 }
@@ -126,7 +130,7 @@ static NSMutableArray<WFSlot *> *slots;
         return [@[@"http", @"https"] containsObject:s] && self.online && (self.local || !wf_is_local(u));
     }
     if (!self.started) { self.started = true; return true; }
-    if (u.fragment && [u.absoluteString hasPrefix:@"about:blank#"] && a.navigationType != WKNavigationTypeReload) return true;
+    if (u.fragment && [u.absoluteString hasPrefix:[ADDRESS stringByAppendingString:@"#"]] && a.navigationType != WKNavigationTypeReload) return true;
     if (a.navigationType == WKNavigationTypeLinkActivated) [self link:u];
     else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: a widget stays where it is, not: %@", u.absoluteString]);
     return false;
@@ -178,7 +182,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     NSString *html = text(page, len); __weak WFSlot *me = s;
     wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
         if (!me || me.dead) return;
-        if (ok) [me.page loadHTMLString:html baseURL:nil]; else [me stop:UNGUARDED];
+        if (ok) [me.page loadHTMLString:html baseURL:[NSURL URLWithString:ADDRESS]]; else [me stop:UNGUARDED];
     });
     return 1;
 }
@@ -223,7 +227,7 @@ void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t le
         [me.page callAsyncJavaScript:body arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) {
             if (!me || me.dead) return;
             id value = r ?: NSNull.null;
-            NSData *json = !e && [NSJSONSerialization isValidJSONObject:@[value]] ? [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:nil] : nil;
+            NSData *json = !e && [NSJSONSerialization isValidJSONObject:@[value]] ? [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed | NSJSONWritingWithoutEscapingSlashes error:nil] : nil;
             wf_note(me, ANSWER, ticket, json != nil, 0, json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : e ? problem(e) : @"the answer is no JSON");
         }];
     }];

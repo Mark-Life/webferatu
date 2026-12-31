@@ -59,11 +59,14 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let id = b.show(mut r, AWAY, webferatu.Options {})
     let told = b.until(mut r, id, 5.0) { w => w is .Message { .. } }
     let text = match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
-    for want in ["fetch file TypeError", "store SecurityError", "open null", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
-    b.is("the widget stays", "[\"about:blank#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
-    b.is("no cookie", "\"\"", b.ask(mut r, id, "document.cookie='a=1';return document.cookie"))
+    for want in ["fetch file TypeError", "store empty", "cookie empty", "open null", "picture 0"] { b.yes("refused: $want in $text", text.contains(want)) }
+    b.is("the widget stays", "[\"http://webferatu.invalid/#here\",1]", b.ask(mut r, id, "return [location.href, document.querySelectorAll('iframe').length]"))
     let links = b.seen.filter { e => e.what is .Link { .. } }.len()
     b.is("a script cannot send the person away", "0", "$links")
+    b.seen.clear()
+    b.web.reload(id)
+    let again = b.until(mut r, id, 5.0) { w => if w is .Message { json } { json.contains("store empty") && json.contains("cookie empty") } else { false } }
+    b.yes("nothing is kept for the next load", again is .Some(_))
     b.end(mut r, id)
 }
 
@@ -181,6 +184,11 @@ pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, webferatu.System, Probe } {
         let args = std.os.args()
         let mac = Probe.mac() == 1
+        if mac && args.len() > 0 && args[0] == "--demo" {
+            let b = Bench {}
+            in_demo(mut b, if args.len() > 1 { args[1] } else { "." })
+            return if b.wrong == 0 { 0 } else { 1 }
+        }
         let b = Bench { shown: args.len() > 0 && args[0] == "--window" }
         let r = if mac { ui.app.Runner.open<ui.app.Main, Msg>() } else { ui.app.Runner.open_headless<ui.app.Main, Msg>() }
         defer r.close()

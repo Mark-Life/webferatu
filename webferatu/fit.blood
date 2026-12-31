@@ -20,7 +20,9 @@ fn Fit.take(mut f: Fit, content: f32, frame: f32) -> bool {
     let step = next - f.content
     let follows = f.frame > 0.0 && frame != f.frame
     f.frame = frame
-    f.same = if follows && step > 0.0 && (step - f.step).abs() < 1.0 { f.same + 1 } else if follows && f.same > STEPS { f.same } else { 0 }
+    let again = step > 0.0 && (step - f.step).abs() < 1.0
+    let braked = f.same > STEPS
+    f.same = if again && (follows || braked) { f.same + 1 } else if follows && braked { f.same } else { 0 }
     if f.same > STEPS { f.same = STEPS + 1; return false }
     f.step = step
     if next == f.content { return false }
