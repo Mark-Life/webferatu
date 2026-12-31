@@ -45,6 +45,8 @@ refresh                                                      refresh
 2. **At a safe time.** The transaction ends after two thirds of a refresh, by the clock of the screen the window is on. Not twice in one refresh, or a picture would be lost. Nothing waits when no widget moved.
 3. **While the edge is dragged** `ui` draws inside its wait for input, where no code of an app runs, and only a page without a surface. So `leave` takes our places out of the page before the wait and `back` puts them in again. In between, the places come from the accessibility tree, which `ui` renews before each of these frames.
 
+![The corner of the window is held while it is dragged: without `leave` and `back`, and with them](docs/drag.png)
+
 Measured on an Apple M4 at 60 pictures a second: the picture and the view part when the transaction ends 0.5 to 6 ms after a refresh. When a refresh of macOS itself is late, that time grows to more than 8 ms. We saw this mostly at the first frames of a scroll and where new parts of a widget appear. That was the error in the first 100 ms: 8 ms were not enough, 10 and 12 were. To wait until the graphics processor is done did not cure it.
 
 Above 100 pictures a second a refresh is as short as the unsafe part, so a wait would only cost pictures. There the first point stays and the second is left out. An error lasts half as long there. Not tried.

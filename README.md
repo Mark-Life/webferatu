@@ -111,7 +111,7 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 
 ## Limits
 
-- Widgets move together with the text around them, also while you drag the edge of the window. For that the main thread waits up to two thirds of a refresh in each frame that moves a widget: about 11 ms at 60 pictures a second. A widget that scrolls into view can come one frame late.
+- Widgets move together with the text around them, also while you drag the edge of the window. For that the main thread waits in each frame that moves a widget. On an Apple M4 at 60 pictures a second half of these frames take under 4.4 ms and 99 of 100 under 14 ms, wait included: before it was 1.0 and 3.8. The page lost no picture by that. A widget that scrolls into view can come one frame late.
 - While you drag the edge, a widget keeps its height and gets a new one when you let go. If you have a `View.surface` of your own in the page, or the page still scrolls when you begin, nothing is drawn until you let go: `ui` does so with each surface.
 - Above 100 pictures a second there is no time for that wait. The widget and the text are still sent together, but can be shown one refresh apart. Not tried on such a screen.
 - `ui` has room for one function in each frame of a window, and a widget on the screen needs it. If your app calls `blood_mac_set_post_pass` in C, call `webferatu_set_post_pass` with the same arguments instead: then both work.
