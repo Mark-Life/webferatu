@@ -1,0 +1,19 @@
+/// A page that stores a key must not make WebKit write into the keychain of the person.
+namespace webferatu.check
+
+/// Stores a key, reads it back, and opens with it what the first one locked.
+const STORES_KEY: str = "const wait=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)});const r=indexedDB.open('d',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');const d=await wait(r);const k=await crypto.subtle.generateKey({name:'AES-GCM',length:128},false,['encrypt','decrypt']);await wait(d.transaction('s','readwrite').objectStore('s').put(k,1));const b=await wait(d.transaction('s').objectStore('s').get(1)),how={name:'AES-GCM',iv:new Uint8Array(12)};return new TextDecoder().decode(await crypto.subtle.decrypt(how,b,await crypto.subtle.encrypt(how,k,new TextEncoder().encode('open'))))"
+
+fn keychain(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.is("a widget has its own answer", "1", "${Probe.guard_keychain()}")
+    let id = b.show(mut r, "<p>x", webferatu.Options {})
+    b.is("a key that is not stored asks for nothing", "true 0", "${b.ask(mut r, id, "return !!await crypto.subtle.generateKey({name:'AES-GCM',length:128},false,['encrypt'])")} ${Probe.keys_given()}")
+    b.is("a stored key works", "\"open\"", b.ask(mut r, id, STORES_KEY))
+    let one = Probe.keys_given()
+    b.yes("  and WebKit took the answer", one > 0)
+    b.end(mut r, id)
+    let photo = b.web.picture("<p id=p>x<script>(async()=>{$STORES_KEY})().then(x=>console.log(x))</script>", webferatu.Options {}, webferatu.Shot {})
+    let what = b.until(mut r, photo, LONG) { w => w is .Picture { .. } }
+    b.yes("the same in a picture", if what is .Some(w) && w is .Picture { picture } { picture.console.len() > 0 && picture.console[0].contains("open") } else { false })
+    b.yes("  and WebKit took the answer", Probe.keys_given() > one)
+}
