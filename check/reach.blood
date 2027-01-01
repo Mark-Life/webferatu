@@ -30,8 +30,8 @@ fn refusals(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     b.is("store and cookies work", "\"1 x=1\"", b.ask(mut r, id, "return localStorage.x+' '+document.cookie"))
     b.web.reload(id)
     b.is("and nothing is kept for the next load", "true", b.ask(mut r, id, "return await new Promise(done=>{const f=()=>self.first?done(first==='empty empty'):setTimeout(f,20);f()})"))
-    // The page itself jumps to `#here`, on a slow machine later than we would.
-    let _ = b.ask(mut r, id, "while(location.hash!=='#here')await new Promise(r=>setTimeout(r,20));history.replaceState(0,'','/x');location='/x#two'")
+    // The page tries to go elsewhere by itself. A try after our jump would replace it.
+    let _ = b.ask(mut r, id, "while(!self.done)await new Promise(r=>setTimeout(r,20));history.replaceState(0,'','/x');location='/x#two'")
     b.becomes(mut r, "a jump inside the page works, also from an address it gave itself", "\"http://webferatu.localhost/x#two\"", id, "return location.href")
     if b.wrong > wrong { std.sys.Stdio.eprintln("the console of the page:\n$warned${lines(b, id)}") }
     b.end(mut r, id)
