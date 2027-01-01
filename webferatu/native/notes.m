@@ -17,11 +17,15 @@ static void wake(void) {
     [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:NO];
 }
 
+// A picture is asked for, so it is no talk of the page.
+static uint64_t weight(WFNote *x) { return x.head.kind == PICTURE ? 0 : x.head.len; }
+
 static void put(WFSlot *s, uint32_t kind, double a, double b, double c, NSData *bytes) {
+    if (!notes) notes = [NSMutableArray new];
     WFNote *note = [WFNote new];
     note.window = s.window_id; note.slot = s; note.text = bytes;
     note.head = (Head){ s.n, kind, bytes.length, a, b, c };
-    s.unread++; s.heavy += bytes.length;
+    s.unread++; s.heavy += weight(note);
     [notes addObject:note];
     wake();
 }
@@ -34,7 +38,6 @@ static void drop(WFSlot *s) {
 }
 
 void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, NSString *text) {
-    if (!notes) notes = [NSMutableArray new];
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     if (talk && s.unread >= MOST) { drop(s); return; }
     NSData *bytes = [text ?: @"" dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES];
@@ -47,6 +50,8 @@ void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, NSString *t
 }
 
 void wf_line(WFSlot *s, NSString *level, NSString *text) { wf_note(s, LINE, 0, 0, 0, [NSString stringWithFormat:@"%@:%@", level, text]); }
+
+void wf_picture(WFSlot *s, double width, double height, int why, NSData *png) { put(s, PICTURE, width, height, why, png); }
 
 void wf_forget(uint64_t window, uint32_t n) {
     [notes filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(WFNote *x, id _) { return x.window != window || x.head.n != n; }]];
@@ -67,6 +72,6 @@ void webferatu_text(uint64_t window, uint8_t *out, size_t len) { @autoreleasepoo
     NSUInteger i = first(window);
     if (i == NSNotFound) return;
     [notes[i].text getBytes:out length:len];
-    notes[i].slot.unread--; notes[i].slot.heavy -= len;
+    notes[i].slot.unread--; notes[i].slot.heavy -= weight(notes[i]);
     [notes removeObjectAtIndex:i];
 } }

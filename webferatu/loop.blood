@@ -4,8 +4,11 @@ namespace webferatu
 /// Puts the widgets where the last frame has their places, and sends what the app asked for. Call it right after a frame.
 pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) needs { Engine, ui.WindowHost } {
     w.move_to(r.window_handle(id))
-    if w.window == 0 { return }
-    w.send()
+    if w.window == 0 {
+        if w.home != 0 { w.send(true) }
+        return
+    }
+    w.send(false)
     let scale = match r.window(id) { .Some(info) => std.num.max(info.scale, 1.0), .None => 1.0 }
     let zoom = ui.WindowHost.ui_scale(w.window)
     if zoom <= 0.0 { zoom = 1.0 }
@@ -84,7 +87,7 @@ pub fn Widgets.back<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app
 
 /// Takes what the widgets told: then `events` has it. Call it after the input was read.
 pub fn Widgets.read<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) needs { Engine, ui.WindowHost } {
-    if w.window != 0 && w.listen() { r.invalidate(id) }
+    if w.listen() { r.invalidate(id) }
 }
 
 /// `ui.app.Runner.next` with the widgets of the window `id` in it. `draw` and `update` get them too.

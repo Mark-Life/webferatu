@@ -8,6 +8,8 @@
 
 extern void *blood_mac_nswindow(uint64_t host);
 uint32_t check_proxy_port(void);
+// Those of the pictures: nobody sees them.
+extern NSArray<NSView *> *wf_slots(uint64_t window);
 
 @interface CKPlain : NSObject <WKScriptMessageHandler> @end
 static NSMutableString *said;
@@ -56,6 +58,7 @@ static void watch(NSView *v) {
 void check_watch(uint64_t window) { @autoreleasepool {
     if (!watched) watched = [NSHashTable weakObjectsHashTable];
     watch(((__bridge NSWindow *)blood_mac_nswindow(window)).contentView);
+    for (NSView *v in wf_slots(window ^ 1ull << 63)) watch(v);
 } }
 uint32_t check_living(void) { @autoreleasepool { return (uint32_t)watched.allObjects.count; } }
 

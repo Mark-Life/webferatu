@@ -45,6 +45,7 @@ static NSMutableArray<WFSlot *> *slots;
 // Off the screen it still gets its width, so it has its height before it is seen.
 - (void)stand:(NSRect)all shown:(NSRect)show {
     self.stands = all;
+    if (self.room && !NSEqualSizes(self.superview.frame.size, all.size)) [self.room setContentSize:all.size];
     NSRect at = show;
     if (!self.superview.isFlipped) at.origin.y = NSHeight(self.superview.bounds) - NSMaxY(show);
     bool seen = !NSIsEmptyRect(show);
@@ -134,13 +135,14 @@ static NSMutableArray<WFSlot *> *slots;
             self.wide = a[1].doubleValue;
             // A page has no height while its scripts still load. One that asks for the height of its window then must get the whole frame.
             if (a[0].doubleValue > 0) self.sized = true;
-            wf_note(self, SIZE, a[0].doubleValue, 0, 0, nil);
+            wf_note(self, SIZE, a[0].doubleValue, self.wide, 0, nil);
         }
         return;
     }
     if (![m.body isKindOfClass:NSString.class]) return;
     NSString *s = m.body;
     if ([s hasPrefix:@"message:"]) { wf_note(self, MESSAGE, 0, 0, 0, [s substringFromIndex:8]); return; }
+    if ([s hasPrefix:@"error:not loaded: "]) { wf_missing(self, [s substringFromIndex:18]); return; }
     for (NSString *level in @[@"log", @"info", @"warn", @"error", @"debug"])
         if ([s hasPrefix:[level stringByAppendingString:@":"]]) { wf_note(self, LINE, 0, 0, 0, s); return; }
 }
@@ -192,7 +194,7 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { if (!self.dead) [self stop:CRASHED]; }
 @end
 
-static WFSlot *find(uint64_t window, uint32_t n) {
+WFSlot *wf_find(uint64_t window, uint32_t n) {
     for (WFSlot *s in slots) if (s.window_id == window && s.n == n) return s;
     return nil;
 }
@@ -208,15 +210,15 @@ static NSAppearance *look(uint32_t dark) { return [NSAppearance appearanceNamed:
 static bool can_end(WKWebView *page) { return [page respondsToSelector:NSSelectorFromString(@"_webProcessIdentifier")]; }
 
 // Blood has no autorelease pool around its calls: without these a closed widget would stay in memory.
-uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark) { @autoreleasepool {
-    NSWindow *w = (__bridge NSWindow *)blood_mac_nswindow(window);
+uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) { @autoreleasepool {
+    NSWindow *w = room > 0 ? wf_room(room, scale) : (__bridge NSWindow *)blood_mac_nswindow(window);
     NSView *blood = nil;
     for (NSView *v in w.contentView.subviews) if ([v.className isEqual:@"UiMetalView"]) blood = v;
-    if (!blood) return 0;
+    if (!blood && room <= 0) return 0;
     if (!slots) slots = [NSMutableArray new];
     WFSlot *s = [WFSlot new];
     clipped(s).hidden = YES;
-    s.window_id = window; s.n = n; s.blood = blood; s.online = network; s.local = localhost; s.waiting = [NSMutableArray new];
+    s.window_id = window; s.n = n; s.blood = blood; s.room = room > 0 ? (WFRoom *)w : nil; s.online = network; s.local = localhost; s.waiting = [NSMutableArray new];
     WKWebViewConfiguration *c = wf_configuration(s);
     s.box = clipped([WFFlipped new]);
     s.page = [[WFPage alloc] initWithFrame:NSMakeRect(0, 0, 640, FIRST) configuration:c];
@@ -230,8 +232,9 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     [s.box addSubview:before]; [s.box addSubview:s.page]; [s.box addSubview:after];
     before.nextKeyView = s.page; s.page.nextKeyView = after;
     [s addSubview:s.box];
-    [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood];
+    if (blood) [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood]; else [w.contentView addSubview:s];
     [slots addObject:s];
+    if (s.room) wf_follow_loads(s);
     NSString *html = text(page, len); __weak WFSlot *me = s;
     NSArray *left = wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
         if (!me || me.dead) return;
@@ -250,18 +253,19 @@ static void end_process(WKWebView *page) {
 
 void webferatu_close(uint64_t window, uint32_t n) { @autoreleasepool {
     wf_forget(window, n);
-    WFSlot *s = find(window, n);
+    WFSlot *s = wf_find(window, n);
     if (!s) return;
     s.dead = true;
     [s unfocus];
     end_process(s.page);
     [s.page.configuration.userContentController removeAllScriptMessageHandlers];
     [s removeFromSuperview];
+    [s.room close];
     [slots removeObjectIdenticalTo:s];
 } }
 
 void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len, uint32_t dark) { @autoreleasepool {
-    WFSlot *s = find(window, n); NSString *sheet = text(css, len); __weak WFSlot *me = s;
+    WFSlot *s = wf_find(window, n); NSString *sheet = text(css, len); __weak WFSlot *me = s;
     s.page.appearance = look(dark);
     [s when_ready:^{ [me.page callAsyncJavaScript:@"let s=document.getElementById('webferatu-theme');if(!s){s=document.createElement('style');s.id='webferatu-theme';document.head.prepend(s)}s.textContent=css" arguments:@{ @"css": sheet } inFrame:nil inContentWorld:wf_world() completionHandler:nil]; }];
 } }
@@ -269,14 +273,14 @@ void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len
 static NSString *problem(NSError *e) { return e.userInfo[@"WKJavaScriptExceptionMessage"] ?: e.localizedDescription; }
 
 void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len) { @autoreleasepool {
-    WFSlot *s = find(window, n); NSString *value = text(json, len); __weak WFSlot *me = s;
+    WFSlot *s = wf_find(window, n); NSString *value = text(json, len); __weak WFSlot *me = s;
     [s when_ready:^{
         [me.page callAsyncJavaScript:@"webferatu.onmessage?.(JSON.parse(value))" arguments:@{ @"value": value } inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) { if (e && me && !me.dead) wf_line(me, @"error", problem(e)); }];
     }];
 } }
 
 void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) { @autoreleasepool {
-    WFSlot *s = find(window, n); NSString *body = text(script, len); __weak WFSlot *me = s;
+    WFSlot *s = wf_find(window, n); NSString *body = text(script, len); __weak WFSlot *me = s;
     [s when_ready:^{
         [me.page callAsyncJavaScript:body arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) {
             if (!me || me.dead) return;
@@ -296,7 +300,7 @@ static void set_view(WKWebView *page, NSSize view) {
 static NSRect rect(const Rect4 *r) { return NSMakeRect(r->x, r->y, r->w, r->h); }
 
 void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) { @autoreleasepool {
-    WFSlot *s = find(window, n);
+    WFSlot *s = wf_find(window, n);
     if (!s.superview) return;
     [CATransaction setDisableActions:YES];
     [s stand:rect(page) shown:rect(shown)];
@@ -306,6 +310,6 @@ void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4
     if (s.box.layer.cornerRadius != radius) s.box.layer.cornerRadius = radius;
 } }
 
-void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { [find(window, n) hide]; } }
+void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { [wf_find(window, n) hide]; } }
 
 void webferatu_unfocus(uint64_t window) { @autoreleasepool { for (WFSlot *s in slots) if (s.window_id == window) [s unfocus]; } }

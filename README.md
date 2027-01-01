@@ -76,6 +76,8 @@ blood build webferatu.demo.main -o demo-app && ./demo-app
 | `web.close(id)`, `web.reload(id)` | Ends it, starts it again |
 | `web.resize`, `web.restyle`, `web.restyle_all` | Another height, other colors, without a new load |
 | `web.tell(id, json)` | Calls the function the page has set as `webferatu.onmessage` |
+| `web.picture(html, options, shot)` | Takes a [picture](#pictures) of HTML that is not on the screen |
+| `web.picture_of(id)` | Takes one of an open widget as it is now |
 | `web.run(id, script)` | Runs a script. One answer comes for each ticket, as an error when the page ended before. Only a widget you closed tells nothing more |
 
 Nothing waits for a page. Each call returns at once.
@@ -97,10 +99,70 @@ Nothing waits for a page. Each call returns at once.
 | `Console` | A line of the console, an error, or that texts were dropped because the page sent too many |
 | `Answer` | What a script gave |
 | `Stopped`, `Awake` | It crashed, hangs, could not be guarded, or this system has no engine. It answers again. See [Limits](#limits) for how soon a page that hangs is found |
+| `Picture` | A [picture](#pictures) that you asked for |
 
 Height: `100vh` in a page is 480 points, or the height you fixed. It does not follow the content, so a page with `min-height: 100vh` is 480 points high, or higher if its content is. What still follows the window, such as `dvh` or a canvas that a script makes as high as the window, gets a few changes and then stays.
 
 Keys: a shortcut of your app such as Command and K works while a widget has the keys. Copy, cut, paste, select all and undo stay in the widget. Escape gives the keys back, Tab goes out at the end.
+
+## Pictures
+
+A model that writes a widget can see it before the person does. The picture comes from the same engine, with the same rules, heights and colors as the widget.
+
+![A picture that the command made: a chart of Chart.js in a card of Tailwind, dark](docs/picture.png)
+
+```blood
+let id = web.picture(html, webferatu.Options {}, webferatu.Shot { width: 640.0, scale: 2.0 })
+// later, in your events
+.Picture { picture } => std.sys.Stdio.eprintln("${picture.end}: ${picture.png.len()} bytes, errors: ${picture.errors}")
+```
+
+| Field of `Shot` | Default | |
+|---|---|---|
+| `width` | 720 | Points, 1 to 4000. Give it the width your widget will have |
+| `scale` | 1 | Pixels for one point, 1 to 3. A Mac shows 2 |
+| `within` | 10 | The most seconds for the page to come to rest, 0.1 to 120 |
+
+Theme, network and the most height come from `Options`. Nothing is higher than 16000 pixels or larger than 25 million pixels. A value out of range becomes the nearest one in it; the command refuses it.
+
+| Field of `Picture` | |
+|---|---|
+| `png`, `width`, `height` | The picture, and its size in points |
+| `content`, `wide`, `cut()` | The height and the width of the whole page, and if the picture shows less. `content` 0: there is nothing in the page |
+| `end` | How it ended, see below |
+| `console`, `errors` | The first 200 lines of each |
+| `missing` | Addresses and fonts that did not load, also those that a server answered with an error |
+| `open` | Addresses without an answer yet, when `end` is `Waiting` or `TimeUp`. One that the page gave up itself can be among them. They are complete, also with a `?token=`: think of that before you log them |
+
+| `end` | |
+|---|---|
+| `Ready` | All was loaded and it stood still |
+| `Moving` | All was loaded, but it still moved when the time was over |
+| `Waiting` | It still asked the web for something when the time was over. The picture may not be done, and `open` says what had no answer |
+| `TimeUp` | The time was over before the page had loaded and stood still for 0.5 seconds |
+| `Now` | An open widget, as it is |
+| `Stopped` | No picture, and why |
+
+One answer comes for each picture, also when the page crashes or hangs or your window closes, but not after `web.close(id)`. After it the page and its process are gone.
+
+A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. WebKit does not tell the end of such a request, only that of a frame that was there for about 0.1 seconds or longer and then removed.
+
+On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page takes about 0.8 seconds, one with Chart.js from the web 1.8 to 1.9. The first of all takes 0.1 more. Their processes have 16 and 30 MB.
+
+### From the command line
+
+For an agent in any app. It opens no window, is not in the Dock and does not take the keys.
+
+```sh
+blood build webferatu.picture.main -o webferatu-picture
+./webferatu-picture page.html --width 640 --dark
+```
+
+```json
+{"png":"page.png","end":"ready","width":640.0,"height":266.0,"content":266.0,"wide":640.0,"cut":false,"console":["hello {\"a\":1}"],"errors":[],"missing":[],"open":[]}
+```
+
+Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` tells the options. It never writes over the page itself. It took 0.9 to 1.2 seconds for the simple page, 2.0 for the chart, and 21 MB beside the process of the page: 5 runs each.
 
 ## Always
 
@@ -125,6 +187,7 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 - In a frame inside the page, `100vh` and `100vw` are those of the widget, not of the frame. `height: 100%` follows the frame.
 - After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
 - A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
+- Pictures: a page that looks still can have more to come. Not seen are a timer of more than 0.5 seconds, a part that only blinks, a WebSocket, and a worker that still counts: such a page is called `Ready` too early. The cursor in a field is not shown. Pictures stand on the `background` of the theme: give it that of your app. On macOS 26 a part that CSS moves without end is shown as if it stood still. When 20 pictures begin together, the app can stand still for about 0.4 seconds.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
 - Tab goes out of a widget, but not from `ui` into one: click it.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
@@ -133,13 +196,15 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 - All widgets stay loaded, also far from the screen. Ten small ones on an Apple M4: 109 MB in their ten processes. More than ten, or large ones: not measured.
 - VoiceOver: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- It uses five names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), and `vh` follows the window for a few changes. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
+- It uses eight names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests
 
 ```sh
 sh tools/gate.sh                             # all that needs no person, no visible window
 .deps/build/webferatu-check --window .       # mouse, wheel, dialog above: a window on the screen for 15 seconds
+.deps/build/webferatu-check --alike          # are pictures what the screen shows, also with Chart.js, three.js, D3 and Tailwind: a window for 25 seconds
+.deps/build/webferatu-check --times          # how long pictures take. No visible window
 .deps/build/webferatu-check --demo .         # the demo, and pictures of it
 .deps/build/webferatu-check --lag stream     # are widgets beside their place: scroll, stream, list, drag or list-drag. macOS 14.4
 sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 20 minutes

@@ -21,7 +21,7 @@ static NSString *const SIZE_JS =
 // What a page may use: `webferatu.send(value)` and `webferatu.onmessage = value => {}`. And its console.
 static NSString *const PAGE_JS =
     @"(()=>{const port=webkit.messageHandlers.webferatu,post=port.postMessage.bind(port),text=JSON.stringify;"
-     "const say=(level,s)=>post(level+':'+String(s).slice(0,8192));"
+     "const say=(level,s)=>post(level+':'+String(s).slice(0,8192).replace(/[\\0\\p{Surrogate}]/gu,'\\ufffd'));"
      "const show=v=>{if(typeof v==='string')return v;if(v instanceof Error)return v.name+': '+v.message;try{return text(v)??String(v)}catch{return String(v)}};"
      "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}"
      "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);"
@@ -42,6 +42,7 @@ WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:WKContentWorld.pageWorld name:@"webferatu"];
     [all addUserScript:[[WKUserScript alloc] initWithSource:SIZE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     [all addUserScript:[[WKUserScript alloc] initWithSource:PAGE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:WKContentWorld.pageWorld]];
+    if (slot.room) [all addUserScript:[[WKUserScript alloc] initWithSource:WF_NO_CURSOR injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:wf_world()]];
     return c;
 }
 

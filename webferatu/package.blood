@@ -6,10 +6,10 @@ Package {
     ffi: .Some { value: Ffi {
         symbols: ["webferatu_*"]
         macos: Link {
-            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m"]
+            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m", "native/picture.m"]
             include_dirs: ["native"]
             c_flags: ["-std=c23", "-fobjc-arc"]
-            frameworks: ["AppKit", "WebKit", "QuartzCore", "Network"]
+            frameworks: ["AppKit", "WebKit", "QuartzCore", "Network", "ImageIO"]
         }
         linux: Link { c_sources: ["native/none.c"] }
         windows: Link { c_sources: ["native/none.c"] }

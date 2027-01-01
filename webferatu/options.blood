@@ -26,6 +26,61 @@ pub struct Options {
     pub theme: Theme = Theme.light()
 }
 
+/// How to take a picture of a page that is not on the screen. The rest is in its `Options`: with those of the live widget it looks the same.
+@derive(Copy, Eq, Show)
+pub struct Shot {
+    /// In points. Give it the width that the widget will have.
+    pub width: f32 = 720.0
+    /// Pixels for one point, 1 to 3. 2 is as sharp as the screen of a Mac.
+    pub scale: f32 = 1.0
+    /// The most seconds to wait until the page is at rest.
+    pub within: f32 = 10.0
+}
+
+@derive(Copy, Eq, Show)
+pub enum End {
+    /// All was loaded and it stood still.
+    Ready
+    /// All was loaded, but it still moved when the time was over.
+    Moving
+    /// The page was loaded, but still asked the web for something in the last 0.5 seconds: `open` says what had no answer. Its picture may not be done.
+    Waiting
+    /// The time was over before the page had loaded and stood still for 0.5 seconds: the picture shows what was there. `open` says what it waited for.
+    TimeUp
+    /// An open widget as it was at this moment.
+    Now
+    /// There is no picture.
+    Stopped { why: Why }
+}
+
+@derive(Copy, Eq)
+enum Sort { Console, Error, Missing, Open }
+
+struct Line { sort: Sort, text: str }
+
+@derive(Eq, Show)
+pub struct Picture {
+    /// Empty only when `end` is `Stopped`.
+    pub png: Vec<u8>
+    /// Of the picture, in points.
+    pub width: f32
+    pub height: f32
+    /// The height and the width of the whole page, with its scroll bars. 0 high: there is nothing in it. See `cut`.
+    pub content: f32
+    pub wide: f32
+    pub end: End
+    /// The console, without errors. This and the lists below go back to the load. Each holds the first 200, cut to about 2000 letters.
+    pub console: Vec<str>
+    pub errors: Vec<str>
+    /// Addresses that did not load.
+    pub missing: Vec<str>
+    /// Addresses that had no answer yet, when `end` is `Waiting` or `TimeUp`. One that the page gave up itself can be among them.
+    pub open: Vec<str>
+}
+
+/// The page is higher or wider than the picture shows.
+pub fn Picture.cut(p: Picture) -> bool { p.content > p.height || p.wide >= p.width + 1.0 }
+
 @derive(Copy, Eq, Show)
 pub enum Why {
     /// The process of the page ended.
@@ -53,6 +108,8 @@ pub enum What {
     /// Show a button that calls `Widgets.reload`.
     Stopped { why: Why }
     Awake
+    /// What `Widgets.picture` or `Widgets.picture_of` asked for.
+    Picture { picture: Picture }
 }
 
 @derive(Eq, Show)

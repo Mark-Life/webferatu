@@ -55,6 +55,12 @@ fn hex(c: ui.Color) -> str {
     if c.a >= 1.0 { s[0..7].clone() } else { s }
 }
 
+/// What the app has behind its widgets.
+fn Theme.background(t: Theme) -> str {
+    for v in t.vars { if v.name == "background" { return v.value.clone() } }
+    ""
+}
+
 /// The sheet stands before the page's own styles, so these win.
 fn Theme.css(t: Theme) -> str {
     let s = ":root{color-scheme:"

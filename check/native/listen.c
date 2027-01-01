@@ -25,9 +25,16 @@ static void *answer(void *arg) {
     char path[512] = "(nothing-sent)";
     if (n) { b[n] = 0; sscanf(b, "%*s %511s", path); }
     note(path);
-    const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : "text/plain";
-    const char *body = strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*');try{webkit.messageHandlers.webferatu.postMessage('message:\"from the frame\"')}catch{}</script>" : "";
-    if (n) dprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", type, strlen(body), body);
+    const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : strstr(path, "svg") ? "image/svg+xml" : "text/plain";
+    const char *body = strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*');try{webkit.messageHandlers.webferatu.postMessage('message:\"from the frame\"')}catch{}</script>"
+        : strstr(path, "step") ? "step()" : strstr(path, "svg") ? "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='100'><rect width='600' height='100' fill='#0f0'/></svg>" : "";
+    const char *wait = strstr(path, "wait=");
+    if (wait) usleep((useconds_t)(atof(wait + 5) * 1e6));
+    // Two that take their time, one that never ends, and one that is not there.
+    if (strstr(path, "slow")) sleep(1);
+    if (strstr(path, "later")) sleep(3);
+    if (strstr(path, "never")) sleep(60);
+    if (n) dprintf(c, "HTTP/1.1 %s\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strstr(path, "gone") ? "404 Not Found" : "200 OK", type, strlen(body), body);
     close(c);
     return NULL;
 }
