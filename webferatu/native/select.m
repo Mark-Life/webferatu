@@ -13,10 +13,10 @@ NSString *const WF_SELECT_JS =
      "for(const what of ['selectionchange','scroll','resize'])addEventListener(what,look,true)})()";
 
 @implementation WFSlot (Select)
-// A script can select too, but it must not take the selection of the person away somewhere else. So a new one counts only while a person does something here, or just after.
+// A script can select too, but it must not take the selection of the person away somewhere else. So a new one counts only while a person does something here, or just after. A busy page gets a click later: for it the time begins with its first answer.
 - (void)selected:(NSArray *)a {
     bool some = [a[0] length] > 0;
-    if (some && !self.selecting && !self.pressed && CACurrentMediaTime() - self.touched > 1) {
+    if (some && !self.selecting && !self.pressed && (!self.touched || (self.answered && CACurrentMediaTime() - self.answered > 1))) {
         [self.page evaluateJavaScript:@"refused()" inFrame:nil inContentWorld:wf_world() completionHandler:nil];
         return;
     }

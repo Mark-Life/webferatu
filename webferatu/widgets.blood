@@ -127,6 +127,7 @@ pub fn Widgets.resize(mut w: Widgets, id: Id, height: Height) {
 pub fn Widgets.restyle(mut w: Widgets, id: Id, theme: Theme) {
     let .Some(i) = w.at(id) else { return }
     w.list[i].options.theme = theme.clone()
+    w.asks.retain({ a => if a is .Style { n } { n != id.n } else { true } })
     w.asks.push(.Style { n: id.n })
 }
 
@@ -169,7 +170,13 @@ fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
 fn Widgets.send(mut w: Widgets, only_unseen: bool) needs { Engine } {
     if w.home == 0 { w.home = hidden(w.window) }
     for at in std.mem.take(mut w.closes) { Engine.close(at) }
-    for i in 0..w.list.len() { if !only_unseen || w.list[i].shot is .Some(_) { w.turn(i) } }
+    let i: u64 = 0
+    while i < w.list.len() {
+        let id = w.list[i].id
+        if !only_unseen || w.list[i].shot is .Some(_) { w.turn(i) }
+        // A picture that cannot begin is no longer there.
+        if i < w.list.len() && w.list[i].id == id { i += 1 }
+    }
     for ask in move std.mem.take(mut w.asks) {
         let .Some(i) = w.at(Id { n: ask.of() }) else { continue }
         if (only_unseen && w.list[i].shot is .None) || w.held(i, ask) { w.asks.push(move ask); continue }
@@ -210,6 +217,8 @@ fn Widgets.move_to(mut w: Widgets, window: u64) needs { Engine } {
     w.window = window
 }
 
+fn Widgets.ends_now(w: Widgets, n: u32) -> bool { for at in w.closes { if at.n == n { return true } }; false }
+
 /// Takes the notes of the engine. True when a height or a place without a page changed.
 fn Widgets.listen(mut w: Widgets) -> bool needs { Engine, ui.WindowHost } {
     let changed = w.listen_to(w.window)
@@ -223,6 +232,9 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
         let (n, note) = pair
         let .Some(i) = w.at(Id { n }) else { continue }
         let id = Id { n }
+        // The page before a `reload` ends with the next turn. Only what it saved is still of use.
+        let over = w.ends_now(n)
+        if over && !(note is .Told { what: .Saved { .. } }) { continue }
         if w.list[i].shot is .Some(_) { w.hear(i, move note); continue }
         match move note {
             .Size { content, wide } => {
@@ -251,7 +263,7 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
                     other => {
                         if other is .Awake { w.list[i].stopped = .None }
                         if other is .Console { level, text } { w.keep(i, level, text) }
-                        if other is .Saved { json } { w.list[i].saves = true; w.list[i].options.saved = .Some(json.clone()) }
+                        if other is .Saved { json } { w.list[i].saves = !over; w.list[i].options.saved = .Some(json.clone()) }
                         if other is .Selected { text, .. } && !w.selects(i, !text.is_empty()) { continue }
                         w.told.push(Event { id, what: move other })
                     }

@@ -14,6 +14,7 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @interface WFPage : WKWebView
 @property (nonatomic, weak) WFSlot *slot;
+- (void)take:(NSEvent *)e;
 @end
 
 // A window that is never on the screen, for pictures.
@@ -27,6 +28,13 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) NSArray *ground;
 @property (nonatomic) bool near, busy;
 - (void)show:(bool)near now:(bool)seen;
+@end
+
+// A click or a key that waits for the page. `at`: where in the widget.
+@interface WFHeld : NSObject
+@property (nonatomic) NSEvent *event;
+@property (nonatomic) NSPoint at;
+@property (nonatomic) double since;
 @end
 
 // Shows the part that the scroll areas leave. In it `box`, the whole widget with its round corners, and in that the page.
@@ -47,9 +55,19 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) bool eager;
 // A mouse button is down in it. `selecting`: a person has selected text in it, and it is still there.
 @property (nonatomic) bool pressed, selecting;
+@property (nonatomic) NSMutableArray<WFHeld *> *held;
+// What waited was too much or too old. So nothing more waits until the next click.
+@property (nonatomic) bool late;
+// It is given to the page now, one by one. `giving`: just this moment.
+@property (nonatomic) bool passing, giving;
+// What the page got last.
+@property (nonatomic) NSEvent *given;
+// What had the keys when that began.
+@property (nonatomic, weak) NSResponder *other;
 @property (nonatomic) WFPage *page;
 @property (nonatomic) bool online, local, started, loaded, ready, dead, sized, sideways;
-@property (nonatomic) double wide, touched, asked, watched;
+// `answered`: when it first answered after the last touch, 0 until then.
+@property (nonatomic) double wide, touched, answered, asked, watched;
 @property (nonatomic) bool asking, hung, still;
 @property (nonatomic) NSMutableArray<void (^)(void)> *waiting;
 @property (nonatomic) uint64_t turn, unread, heavy;
@@ -76,6 +94,13 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 - (void)not_saved:(NSString *)why;
 - (void)tell_size:(NSArray<NSNumber *> *)a;
 - (void)used_by_person;
+@end
+@interface WFSlot (Hold)
+- (bool)hold:(NSEvent *)e;
+- (bool)hold_command:(NSEvent *)e;
+- (bool)not_for_page:(NSEvent *)e;
+- (void)pass_on;
+- (void)forget_held;
 @end
 @interface WFSlot (Select)
 - (void)selected:(NSArray *)a;

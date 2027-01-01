@@ -74,9 +74,10 @@ fn quote(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     for _ in 0..3u64 { Probe.key(window, 63234, 123, 2); b.wait(mut r, 0.1) }
     b.yes("text is selected in a field of Blood", field_selects(mut r))
     b.yes("  the widget has none any more, and the app hears it", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("")) } is .Some(_))
+    Probe.does(window, c.number(), "{const x=new XMLHttpRequest;x.open('GET','http://127.0.0.1:${Probe.listen()}/x?wait=1.5',false);x.send()}")
     Probe.press(window, c.number(), 2)
-    let _ = b.ask(mut r, c, SELECT)
-    b.yes("text is selected in the widget again", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("Some words")) } is .Some(_))
+    Probe.does(window, c.number(), SELECT)
+    b.yes("text is selected in the widget again, in a page that was busy for longer than a second", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("Some words")) } is .Some(_))
     b.wait(mut r, 0.2)
     b.yes("  the field has none any more", !field_selects(mut r))
 

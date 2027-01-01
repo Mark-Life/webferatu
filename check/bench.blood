@@ -23,6 +23,8 @@ pub extern service Probe {
     fn color(window: u64, x: f32, y: f32) -> u32 = "check_color"
     /// By the number of the widget. kind 0: a key, 1: the right button, 2: the middle one.
     fn press(window: u64, n: u32, kind: u32) = "check_press"
+    /// What the window does with a left button: on top of what stands at this place. kind as for `mouse`. A hidden window gets none.
+    fn button(window: u64, x: f32, y: f32, kind: u32) = "check_button"
     /// A script in the page that the library does not know of.
     fn does(window: u64, n: u32, script: [u8]) = "check_does"
     /// 1 when the page can be seen through what is on it.
@@ -96,6 +98,7 @@ pub struct Page {
     searched: u64 = 0
     edited: u64 = 0
     pressed: u64 = 0
+    typed: u64 = 0
 }
 
 pub struct Bench {
@@ -133,7 +136,7 @@ fn update(mut p: Page, m: Msg) {
         .Edit { .. } => p.edited += 1
         .Press => p.pressed += 1
         .Close => p.dialog = false
-        .Typed => ()
+        .Typed => p.typed += 1
     }
 }
 
@@ -236,6 +239,8 @@ fn Bench.is(mut b: Bench, what: str, want: str, found: str) needs { std.sys.Stdi
     if want == found { b.right += 1 } else { b.wrong += 1 }
     std.sys.Stdio.eprintln(if want == found { "ok     $what" } else { "WRONG  $what: wanted $want, found $found" })
 }
+
+fn Bench.say(_b: Bench, what: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("       $what") }
 
 fn Bench.yes(mut b: Bench, what: str, found: bool) needs { std.sys.Stdio } { b.is(what, "true", "$found") }
 

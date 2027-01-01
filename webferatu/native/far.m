@@ -51,7 +51,7 @@ WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size) {
 }
 - (void)used_by_person {
     [self stay];
-    [self uncover];
+    if (self.page) [self uncover];
     if (self.used) return;
     self.used = true;
     wf_note(self, TOUCHED, 0, 0, 0, 0, nil);
@@ -68,7 +68,7 @@ WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size) {
     wf_line(self, @"error", [@"webferatu: not saved, so this page does not end far from the screen: " stringByAppendingString:why]);
 }
 - (void)leave:(WFCover *)c {
-    self.leaving = false;
+    self.leaving = self.used = self.pressed = false;
     self.cover = c;
     if (c) [self.box addSubview:c];
     self.dead = true;

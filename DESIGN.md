@@ -110,7 +110,7 @@ A widget off the screen has its width too, so it has its height before it is see
 After each frame `far.blood` knows how far each widget is from the window, in heights of it. Two rules keep what was done:
 
 1. That a page begins or ends is a state of its widget, not a request in the list. All closes are sent before a new page begins, so a close cannot hit the next page.
-2. The engine answers each `drop` once: `Dropped` or `Stays`. Until the page is really gone, any use calls the drop off: by a person in the engine, by the app or a return to the screen in Blood. What the app asks in between waits for that answer.
+2. The engine answers each `drop` once: `Dropped` or `Stays`, or `Stopped` when the page crashes just then. Until the page is really gone, any use calls the drop off: by a person in the engine, by the app or a return to the screen in Blood. What the app asks in between waits for that answer.
 
 ```
 Waits ──> Live ──> Goes ──> Leaves ──> Gone ──> Live
@@ -153,15 +153,17 @@ A virtual list shows a widget beside its place mostly in the first 0.1 seconds o
 |---|---|---|---|
 | The Mac at rest | 15 | 81 of 6633 (1.2 %) | 94 of 6628 (1.4 %) |
 | Four programs that only count, beside it | 11 | 4 of 4905 (0.1 %) | 11 of 4895 (0.2 %) |
-| The Mac at rest, by another person on another day | 29 | 141 of 12851 (1.1 %) | 176 of 12822 (1.4 %) |
+| The Mac at rest, measured again by the review | 29 | 141 of 12851 (1.1 %) | 176 of 12822 (1.4 %) |
 
 So most of it comes from a Mac that was at rest: its processor likely needs a moment to get fast. We did not measure its clock. It is not heat (macOS told of none), not the charger, not the screen, not the start position, which is the same in each run, and not a lack of processor time. A small part may be ours: each time there were a few more than before.
 
 The last picture is that of `picture_of`, but with its clear parts. It is kept as a PNG, and unpacked only within one window of the screen. A snapshot that takes longer than 2 seconds is given up: then the page ends without one.
 
-The new page stands under the picture until it was loaded for 1.2 seconds and asked the web for nothing in that time, at most 3 seconds after it was there. The page is clear until then: two pictures over each other would show double. That is time for a chart to grow in. To compare pictures, as below, would be exact, but WebKit would draw each new page ten times a second more, and that while the person scrolls. A new height is told only then. A click or a key ends it at once.
+The new page stands under the picture until it was loaded for 1.2 seconds and asked the web for nothing in that time, at most 3 seconds after it was there. The page is clear until then: two pictures over each other would show double. That is time for a chart to grow in. To compare pictures, as below, would be exact, but WebKit would draw each new page ten times a second more, and that while the person scrolls. A new height is told only then. A click or a key ends it as soon as the page is there.
 
-WebKit takes the selection away when another view gets the keys, also for a click on the button that wants to quote it. So our script puts it back when it went together with the keys. A script can select too. Such a selection counts only within a second after a person did something in that widget: else a page could take the selection away somewhere else.
+What a person does on the picture waits in `native/hold.m`: clicks with their place in the widget, as that may move, and keys. The page gets them one by one, each after it has answered: WebKit sends a mouse event only when the page is done with the one before, but a key at once. It cannot take the keys back from where the person is by then. Shortcuts of the app, Escape and its own fields never wait. All of it is dropped after 5 seconds or 200 events, and when the page hangs, crashes or closes: half a word would be worse than none.
+
+WebKit takes the selection away when another view gets the keys, also for a click on the button that wants to quote it. So our script puts it back when it went together with the keys. A script can select too. Such a selection counts only within a second after a person did something in that widget, in a busy page after its next answer: else a page could take the selection away somewhere else.
 
 ## Pictures
 

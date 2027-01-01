@@ -1,0 +1,148 @@
+/// A click and keys on the last picture reach the page when it is there, in their order.
+namespace webferatu.check
+
+/// Only the page that comes back waits for a script. It tells what came: presses with their place, letters, the text in the field.
+const FIELD: str = "<input id=i style='position:absolute;left:0;top:0;width:300px;height:40px'><div style='height:60px'></div><script>let all='';onmousedown=e=>{all+='['+e.clientX+','+e.clientY+']'};onmouseup=()=>{all+='^'};onkeydown=e=>{all+=e.key};if(webferatu.saved)document.write('@LATE@');else webferatu.save(1);webferatu.send(1)</script>"
+const TOLD: str = "return [all,i.value]"
+
+fn slow_page(port: u32, seconds: str) -> str { FIELD.replace("@LATE@", "<script src=\"http://127.0.0.1:$port/js?wait=$seconds\"></'+'script>") }
+
+fn letters(window: u64, text: str) needs { Probe } { for c in text.chars() { Probe.key(window, c, 0, 0) } }
+
+/// The place of the widget that was opened as number `which`, and a click in its field.
+fn press_at(window: u64, at: (f32, f32)) needs { Probe } {
+    Probe.button(window, at.0 + 100.0, at.1 + 20.0, 0)
+    Probe.button(window, at.0 + 100.0, at.1 + 20.0, 2)
+}
+
+/// Opened, ended, and then back with only its picture.
+fn Bench.picture_of(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, html: str) -> (webferatu.Id, (f32, f32)) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.page.above = 0
+    let id = b.show(mut r, html, webferatu.Options {})
+    let _ = b.first_message(mut r, id)
+    let _ = b.until_true(mut r) { Probe.ready(window, id.number()) == 1 }
+    b.wait(mut r, 0.2)
+    let at = (Probe.where_is(window, 0, 0), Probe.where_is(window, 0, 1))
+    b.yes("  it ends", b.ends(mut r, id))
+    b.seen.clear()
+    // In a fast scroll no page begins. So it comes back from one.
+    for i in 0..15u64 { b.page.above = DOWN + 20 * i; r.invalidate(ui.app.MAIN); b.turn(mut r) }
+    b.page.above = 0
+    r.invalidate(ui.app.MAIN)
+    b.turn(mut r)
+    (id, at)
+}
+
+fn hold(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.ghost(window)
+    b.web.keep_loaded(0)
+    let port = Probe.listen()
+
+    b.say("a click before the next page has begun, then keys")
+    let (a, at) = b.picture_of(mut r, window, slow_page(port, "1"))
+    b.is("  a picture, and no page", "1 0", "${Probe.covers(window)} ${Probe.pages(window)}")
+    press_at(window, at)
+    letters(window, "ab")
+    b.yes("  the page begins", b.until_true(mut r) { Probe.pages(window) == 1 })
+    b.yes("  it has the keys, but is not ready", Probe.focused(window) == 1 && Probe.ready(window, a.number()) == 0)
+    letters(window, "c")
+    Probe.key(window, 107, 40, 1)
+    b.yes("  a shortcut of the app does not wait", b.till(mut r) { b => b.page.searched == 1 } && Probe.ready(window, a.number()) == 0)
+    b.page.above = 2
+    r.invalidate(ui.app.MAIN)
+    b.yes("  then it is ready", b.until_true(mut r) { Probe.ready(window, a.number()) == 1 })
+    letters(window, "d")
+    b.becomes(mut r, "  all came once, in order, at their place in the widget, though it has moved", "[\"[100,20]^abcd\",\"abcd\"]", a, TOLD)
+    b.end(mut r, a)
+
+    b.say("a click into another widget while the first waits")
+    let (c, place) = b.picture_of(mut r, window, slow_page(port, "2"))
+    let d = b.web.open(slow_page(port, "0"), webferatu.Options {})
+    b.page.show = [c, d]
+    r.invalidate(ui.app.MAIN)
+    b.yes("  the other is there", b.until_true(mut r) { Probe.ready(window, d.number()) == 1 })
+    b.wait(mut r, 0.1)
+    b.yes("  the first is not", Probe.pages(window) == 2 && Probe.ready(window, c.number()) == 0)
+    press_at(window, place)
+    letters(window, "ab")
+    b.wait(mut r, 0.1)
+    press_at(window, (Probe.where_is(window, 1, 0), Probe.where_is(window, 1, 1)))
+    b.wait(mut r, 0.1)
+    letters(window, "xy")
+    b.becomes(mut r, "  the other has its keys at once", "[\"[100,20]^xy\",\"xy\"]", d, TOLD)
+    b.yes("  the first still waits", Probe.ready(window, c.number()) == 0)
+    b.becomes(mut r, "  then it has its own", "[\"[100,20]^ab\",\"ab\"]", c, TOLD)
+    letters(window, "z")
+    b.becomes(mut r, "  and the keys stay with the other", "[\"[100,20]^xyz\",\"xyz\"]", d, TOLD)
+    b.is("  not with the first", "[\"[100,20]^ab\",\"ab\"]", b.ask(mut r, c, TOLD))
+    b.web.close(d)
+    b.end(mut r, c)
+
+    b.say("a field of the app, while a widget waits")
+    b.page.field = true
+    let (m, middle) = b.picture_of(mut r, window, slow_page(port, "2"))
+    press_at(window, middle)
+    letters(window, "a")
+    b.wait(mut r, 0.1)
+    Probe.key(window, 27, 53, 0)
+    b.yes("  Escape gives the keys back", b.until_true(mut r) { Probe.focused(window) == 0 })
+    for _ in 0..2u64 { Probe.key(window, 9, 48, 0); b.wait(mut r, 0.05) }
+    letters(window, "b")
+    b.yes("  the field has its letter at once", b.till(mut r) { b => b.page.typed == 1 } && Probe.ready(window, m.number()) == 0)
+    b.becomes(mut r, "  the widget has only its own", "[\"[100,20]^a\",\"a\"]", m, TOLD)
+    b.is("  and the field", "1", "${b.page.typed}")
+    b.page.field = false
+    b.end(mut r, m)
+
+    for elsewhere in [false, true] {
+        b.say(if elsewhere { "keys that the page does not use, while another widget has the keys by now" } else { "keys that the page does not use" })
+        let (f, corner) = b.picture_of(mut r, window, slow_page(port, "1.5"))
+        let g = b.web.open(slow_page(port, "0"), webferatu.Options {})
+        b.page.show = [f, g]
+        r.invalidate(ui.app.MAIN)
+        b.yes("  the other is there", b.until_true(mut r) { Probe.ready(window, g.number()) == 1 })
+        b.wait(mut r, 0.1)
+        press_at(window, (corner.0 + 300.0, corner.1))
+        letters(window, "ab")
+        b.wait(mut r, 0.1)
+        if elsewhere { press_at(window, (Probe.where_is(window, 1, 0), Probe.where_is(window, 1, 1))) }
+        b.yes("  the first waits", Probe.ready(window, f.number()) == 0)
+        b.becomes(mut r, "  it hears each once", "[\"[400,20]^ab\",\"\"]", f, TOLD)
+        b.wait(mut r, 0.3)
+        b.is("  still", "[\"[400,20]^ab\",\"\"]", b.ask(mut r, f, TOLD))
+        b.is("  the other hears none of it", if elsewhere { "[\"[100,20]^\",\"\"]" } else { "[\"\",\"\"]" }, b.ask(mut r, g, TOLD))
+        b.web.close(g)
+        b.end(mut r, f)
+    }
+
+    for (what, seconds, keys) in [("a page that needs too long", "6", "ab"), ("too many keys", "1", "a".repeat(250))] {
+        b.say(what)
+        let (e, there) = b.picture_of(mut r, window, slow_page(port, seconds))
+        press_at(window, there)
+        letters(window, keys)
+        b.yes("  it is ready at last", b.until_true(mut r) { Probe.ready(window, e.number()) == 1 })
+        b.wait(mut r, 0.3)
+        b.is("  nothing came, also no part of it", "[\"\",\"\"]", b.ask(mut r, e, TOLD))
+        press_at(window, there)
+        b.wait(mut r, 0.1)
+        letters(window, "k")
+        b.becomes(mut r, "  a new click works", "[\"[100,20]^k\",\"k\"]", e, TOLD)
+        b.end(mut r, e)
+    }
+
+    b.say("a page that hangs")
+    let (h, spot) = b.picture_of(mut r, window, FIELD.replace("@LATE@", "<script>if(webferatu.saved===1)for(;;);</'+'script>"))
+    press_at(window, spot)
+    letters(window, "ab")
+    b.yes("  it has the keys", b.until_true(mut r) { Probe.focused(window) == 1 && Probe.pages(window) == 1 })
+    b.yes("  the app hears that it hangs", b.until(mut r, h, LONG) { w => w is .Stopped { .. } } is .Some(_))
+    b.is("  and has the keys again", "0", "${Probe.focused(window)}")
+    b.web.close(h)
+    let n = b.web.open(slow_page(port, "0"), webferatu.Options {})
+    b.page.show = [n]
+    r.invalidate(ui.app.MAIN)
+    b.is("  the next widget in its place gets nothing of it", "[\"\",\"\"]", b.ask(mut r, n, TOLD))
+    b.end(mut r, n)
+    b.web.keep_loaded(10)
+}

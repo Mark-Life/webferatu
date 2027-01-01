@@ -49,3 +49,11 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) { @autoreleasepool {
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) { @autoreleasepool { [page_of(h, n) evaluateJavaScript:[[NSString alloc] initWithBytes:script length:len encoding:NSUTF8StringEncoding] completionHandler:nil]; } }
 uint32_t check_clear(uint64_t h, uint32_t n) { return page_of(h, n).alphaValue > 0; }
 uint32_t check_ready(uint64_t h, uint32_t n) { return [[(id)wf_find(h, n) valueForKey:@"ready"] boolValue]; }
+void check_button(uint64_t h, float x, float y, uint32_t kind) { @autoreleasepool {
+    static NSView *held;
+    NSWindow *w = (__bridge NSWindow *)blood_mac_nswindow(h);
+    NSEventType t = kind == 0 ? NSEventTypeLeftMouseDown : kind == 1 ? NSEventTypeLeftMouseDragged : NSEventTypeLeftMouseUp;
+    NSEvent *e = [NSEvent mouseEventWithType:t location:NSMakePoint(x, NSHeight(w.contentView.frame) - y) modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:1 pressure:kind != 2];
+    if (kind == 0) { held = [w.contentView hitTest:[w.contentView.superview convertPoint:e.locationInWindow fromView:nil]]; if (held.acceptsFirstResponder) [w makeFirstResponder:held]; }
+    if (kind == 0) [held mouseDown:e]; else if (kind == 1) [held mouseDragged:e]; else { [held mouseUp:e]; held = nil; }
+} }

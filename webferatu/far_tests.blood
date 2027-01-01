@@ -242,3 +242,30 @@ test "a high window runs all pages that it shows, and not more around it than on
         assert begin_in(2600.0) == (22, 13)
     }
 }
+
+test "what the page before a reload still tells is not of the new one, but for what it saved" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        for why in [Why.Crashed, Why.Hung] {
+            let w = some_loaded(1)
+            let a = w.list[0].id
+            w.reload(a)
+            Book.give(1, .Told { what: .Stopped { why } })
+            Book.give(1, .Touched)
+            Book.give(1, .Told { what: .Saved { json: "7" } })
+            let _ = w.listen()
+            assert w.step([HERE]) == "close1@5 open1@5 "
+            assert w.stopped(a) is .None && !w.list[0].used && !w.list[0].saves
+            assert w.list[0].options.saved == (Option<str>.Some("7")) && w.events() == [Event { id: a, what: .Saved { json: "7" } }]
+        }
+    }
+}
+
+test "new colors for widgets that were never near do not pile up" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        for _ in 0..3u64 { let _ = w.open("x", Options {}) }
+        w.move_to(5)
+        for _ in 0..20u64 { w.restyle_all(Theme.dark()); let _ = w.step([FAR, FAR, FAR]) }
+        assert w.asks.len() == 3
+    }
+}

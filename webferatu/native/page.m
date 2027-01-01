@@ -28,7 +28,7 @@ static NSString *const PAGE_JS =
      "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
      "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},save(value){let s;try{s=text(value)??'null'}catch(e){post('unsaved:'+show(e));return}s.length>1048576?post('unsaved:the value is longer than 1 MB'):post('saved:'+s)},saved:null,onmessage:null})})})()";
 
-// A mouse and keys are seen in `WFPage`. This hears a press or a change by VoiceOver, a menu or a pinch. Only what a person did is trusted.
+// A mouse and keys are seen in `WFPage`. This hears a press or a change by VoiceOver, a menu or a pinch. A `click` of a script is not trusted, but a text that it puts in with `execCommand` is: such a page stays for nothing.
 static NSString *const USED_JS = @"for(const what of ['click','input','gesturestart'])addEventListener(what,e=>{if(e.isTrusted)webkit.messageHandlers.used.postMessage(1)},true)";
 
 WKContentWorld *wf_world(void) { return [WKContentWorld worldWithName:@"webferatu"]; }
@@ -78,29 +78,38 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 }
 
 @implementation WFPage
-- (void)touch { self.slot.touched = CACurrentMediaTime(); [self.slot used_by_person]; [self.slot watch]; }
+- (void)touch { self.slot.touched = CACurrentMediaTime(); self.slot.answered = 0; [self.slot used_by_person]; [self.slot watch]; }
 // It is asked before the page and before the menu bar. NO sends the key on: to the menu bar, then to `keyDown:`.
 // Nothing here may send an event to the window or the app again: WebKit does that itself for each key the page left, and it would never end.
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     uint32_t letter;
     if (self.window.firstResponder != self || wf_app_shortcut(e, &letter)) return NO;
     [self touch];
-    return [super performKeyEquivalent:e];
+    return [self.slot hold_command:e] || [super performKeyEquivalent:e];
 }
 - (void)keyDown:(NSEvent *)e {
-    uint32_t letter;
     [self touch];
-    if (e.keyCode == 53) { [self.slot unfocus]; return; }
-    if (wf_app_shortcut(e, &letter)) {
-        NSEventModifierFlags f = e.modifierFlags;
-        unsigned mods = 1 | (f & NSEventModifierFlagShift ? 2 : 0) | (f & NSEventModifierFlagOption ? 4 : 0) | (f & NSEventModifierFlagControl ? 8 : 0) | (e.isARepeat ? 16 : 0);
-        wf_note(self.slot, KEY, letter, e.keyCode, mods, 0, nil);
-        return;
-    }
-    [super keyDown:e];
+    if (![self.slot not_for_page:e] && ![self.slot hold:e]) [super keyDown:e];
 }
-- (void)mouseDown:(NSEvent *)e { self.slot.pressed = true; [self touch]; [super mouseDown:e]; }
-- (void)mouseUp:(NSEvent *)e { self.slot.pressed = false; [self touch]; [super mouseUp:e]; }
+- (void)keyUp:(NSEvent *)e { if (![self.slot hold:e]) [super keyUp:e]; }
+- (void)mouseDown:(NSEvent *)e { self.slot.pressed = true; [self touch]; if (![self.slot hold:e]) [super mouseDown:e]; }
+- (void)mouseDragged:(NSEvent *)e { if (![self.slot hold:e]) [super mouseDragged:e]; }
+- (void)mouseUp:(NSEvent *)e { self.slot.pressed = false; [self touch]; if (![self.slot hold:e]) [super mouseUp:e]; }
+// What waited.
+- (void)take:(NSEvent *)e {
+    if (e.type == NSEventTypeLeftMouseDown) [self mouseDown:e];
+    else if (e.type == NSEventTypeLeftMouseUp) [self mouseUp:e];
+    else if (e.type == NSEventTypeLeftMouseDragged) [self mouseDragged:e];
+    else if (e.type == NSEventTypeKeyUp) [self keyUp:e];
+    else if (!(e.modifierFlags & NSEventModifierFlagCommand) || ![self performKeyEquivalent:e]) [self keyDown:e];
+}
+// A click that waited would take the keys back from where the person is by now.
+- (BOOL)becomeFirstResponder {
+    if (!self.slot.passing) return [super becomeFirstResponder];
+    NSWindow *w = self.window; NSResponder *other = self.slot.other;
+    dispatch_async(dispatch_get_main_queue(), ^{ if (w.firstResponder == w) [w makeFirstResponder:other]; });
+    return NO;
+}
 - (void)rightMouseDown:(NSEvent *)e { [self touch]; [super rightMouseDown:e]; }
 - (void)otherMouseDown:(NSEvent *)e { [self touch]; [super otherMouseDown:e]; }
 - (void)magnifyWithEvent:(NSEvent *)e { [self touch]; [super magnifyWithEvent:e]; }

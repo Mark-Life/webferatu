@@ -70,10 +70,11 @@ static NSMutableArray<WFSlot *> *slots;
     if (e.type == NSEventTypeScrollWheel) {
         bool begins = e.phase == NSEventPhaseBegan || e.phase == NSEventPhaseMayBegin || (e.phase == NSEventPhaseNone && e.momentumPhase == NSEventPhaseNone);
         if (begins) self.sideways = self.wide > NSWidth(self.box.frame) + 1 && fabs(e.scrollingDeltaX) > fabs(e.scrollingDeltaY);
-        if (!self.sideways) return nil;
+        if (!self.sideways || !self.page) return nil;
         [self used_by_person];
     }
-    return [super hitTest:p];
+    NSView *to = [super hitTest:p];
+    return to && !self.page && self.cover ? self : to;
 }
 
 - (void)when_ready:(void (^)(void))f {
@@ -83,6 +84,7 @@ static NSMutableArray<WFSlot *> *slots;
 
 - (void)stop:(int)why {
     self.dead = true;
+    [self forget_held];
     [self uncover];
     [self unfocus];
     self.page.hidden = YES;
@@ -110,6 +112,7 @@ static NSMutableArray<WFSlot *> *slots;
     [self.page evaluateJavaScript:@"1" inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) {
         WFSlot *s = me; if (!s || s.dead) return;
         s.asking = false;
+        if (!s.answered) s.answered = CACurrentMediaTime();
         if (s.hung) { s.hung = false; wf_note(s, AWAKE, 0, 0, 0, 0, nil); }
         double quiet = CACurrentMediaTime() - s.watched;
         s.still = quiet >= STILL_AFTER;
@@ -119,7 +122,7 @@ static NSMutableArray<WFSlot *> *slots;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ANSWERS_WITHIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         WFSlot *s = me;
         if (!s || s.dead || s.hung || !s.asking || s.asked != at) return;
-        s.hung = true; [s unfocus];
+        s.hung = true; [s forget_held]; [s unfocus];
         wf_note(s, STOPPED, HUNG, 0, 0, 0, nil);
     });
 }
@@ -134,6 +137,7 @@ static NSMutableArray<WFSlot *> *slots;
             NSArray *all = self.waiting.copy; [self.waiting removeAllObjects];
             for (void (^f)(void) in all) f();
             if (self.eager) [self uncover];
+            [self pass_on];
             [self watch];
         } else {
             NSArray<NSNumber *> *a = m.body;
@@ -247,6 +251,10 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     [s addSubview:s.box];
     if (blood) [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood]; else [w.contentView addSubview:s];
     if (gone.cover) { s.cover = gone.cover; [s.box addSubview:s.cover]; s.page.alphaValue = 0; }
+    // What was done on the picture goes on with the new page.
+    if (gone.held.count) { s.held = gone.held; s.used = s.eager = true; }
+    s.late = gone.late; s.pressed = gone.pressed;
+    if (gone && w.firstResponder == gone) [w makeFirstResponder:s.page];
     [gone removeFromSuperview];
     [slots removeObjectIdenticalTo:gone];
     [slots addObject:s];
