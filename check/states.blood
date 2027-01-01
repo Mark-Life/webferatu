@@ -34,7 +34,7 @@ fn states(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     for when in 0..WHEN.len() {
         b.page.above = 0
         b.seen.clear()
-        let page = COUNTS.replace("@BUSY@", if when == 1 { "http://127.0.0.1:$port/x?wait=1.5" } else { "" }).replace("@LOADS@", if when == 3 { "setInterval(()=>fetch('http://127.0.0.1:$port/x'),300);" } else { "" })
+        let page = COUNTS.replace("@BUSY@", if when == 1 { "http://127.0.0.1:$port/hold" } else { "" }).replace("@LOADS@", if when == 3 { "setInterval(()=>fetch('http://127.0.0.1:$port/x'),300);" } else { "" })
         let ids: Vec<webferatu.Id> = [b.web.open(page, webferatu.Options { height: .Fixed { points: 40.0 } }) for _ in 0..DOES.len()]
         b.page.show = ids.clone()
         r.invalidate(ui.app.MAIN)
@@ -48,7 +48,8 @@ fn states(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
         b.seen.clear()
         // Without a page there is nothing to press.
         for i in 0..ids.len() { if when != 2 || i == 0 || i == 4 || i == 5 || i > 7 { b.done(window, ids[i], i) } }
-        b.wait(mut r, if when == 1 { 2.5 } else { 0.4 })
+        if when == 1 { Probe.let_go() }
+        b.wait(mut r, 0.4)
         b.move_by(mut r, DOWN)
         b.yes("  the one that nobody used ends", when == 2 || b.until(mut r, ids[0], LONG) { w => w == .Dropped } is .Some(_))
         b.wait(mut r, 0.6)

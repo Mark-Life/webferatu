@@ -4,6 +4,8 @@ namespace webferatu.check
 pub extern service Probe {
     fn mac() -> u32 = "check_mac"
     fn listen() -> u32 = "check_listen"
+    /// Answers what waits for `/hold`.
+    fn let_go() = "check_let_go"
     fn hits(mut out: [u8]) -> u32 = "check_hits"
     fn quiet() = "check_quiet"
     fn ghost(window: u64) = "check_ghost"

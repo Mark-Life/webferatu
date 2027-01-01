@@ -36,6 +36,7 @@ uint32_t check_color(uint64_t h, float x, float y) { return 0; }
 void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
+void check_let_go(void) {}
 uint32_t check_ready(uint64_t h, uint32_t n) { return 0; }
 uint32_t check_focus_on(uint64_t h, uint32_t i) { return 0; }
 float check_where_is(uint64_t h, uint32_t i, uint32_t what) { return 0; }
