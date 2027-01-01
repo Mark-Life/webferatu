@@ -13,6 +13,8 @@ extern void *blood_mac_nswindow(uint64_t window);
 
 // Parts of a refresh, but `SAFE_UNTIL` and `SHORTEST` are seconds. Measured at 60 pictures a second. Above 100 no time is left to wait.
 static const double SAFE_AFTER = 0.66, SAFE_UNTIL = 0.0005, SHORTEST = 0.0099, CLOCK_RESTS_AFTER = 1;
+// Seconds. After a rest the window server comes late to its first pictures. Then it takes a moved view this much sooner than a picture sent with it.
+static const double REST = 0.1, AWAKE_AFTER = 0.3, VIEW_IS_FASTER = 0.0035;
 
 @interface WFFrame : NSObject
 @property (nonatomic) uint64_t window;
@@ -21,7 +23,8 @@ static const double SAFE_AFTER = 0.66, SAFE_UNTIL = 0.0005, SHORTEST = 0.0099, C
 @property (nonatomic) Pass pass;
 @property (nonatomic) void *ctx;
 @property (nonatomic) CADisplayLink *clock;
-@property (nonatomic) double first, refreshed, every, moved_at, shown_in;
+@property (nonatomic) double first, refreshed, every, moved_at, shown_in, began;
+@property (nonatomic) NSMutableArray<dispatch_block_t> *moves;
 @end
 
 static NSMutableDictionary<NSNumber *, WFFrame *> *frames;
@@ -91,7 +94,9 @@ static void sleep_for(double seconds) {
     if (CACurrentMediaTime() - self.moved_at > CLOCK_RESTS_AFTER) l.paused = YES;
 }
 - (void)wake {
-    self.moved_at = CACurrentMediaTime();
+    double t = CACurrentMediaTime();
+    if (t - self.moved_at > REST) self.began = t;
+    self.moved_at = t;
     if (!self.clock.paused) return;
     self.first = 0;
     self.clock.paused = NO;
@@ -112,8 +117,22 @@ static void sleep_for(double seconds) {
     if (!self.held) return;
     if (moved) [self wait_until_safe];
     self.held = false;
+    bool apart = self.moves.count && self.every >= SHORTEST && self.moved_at - self.began < AWAKE_AFTER;
+    if (!apart) [self move];
     [CATransaction commit];
     [CATransaction flush];
+    if (!apart) return;
+    sleep_for(VIEW_IS_FASTER);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    [self move];
+    [CATransaction commit];
+    [CATransaction flush];
+}
+- (void)move {
+    for (dispatch_block_t f in self.moves) f();
+    self.moves = nil;
+    self.moved = false;
 }
 // Without a widget on the screen or near it nothing of this is left in the window.
 - (void)turn:(bool)on pass:(Pass)pass ctx:(void *)ctx {
@@ -170,6 +189,15 @@ static WFFrame *frame_of(uint64_t window) {
     if (f) return f;
     f = [WFFrame new]; f.window = window; f.seen_in = (__bridge NSWindow *)blood_mac_nswindow(window);
     return frames[@(window)] = f;
+}
+
+bool wf_move_later(uint64_t window, dispatch_block_t move) {
+    WFFrame *f = frames[@(window)];
+    if (!f.held) return false;
+    if (!f.moves) f.moves = [NSMutableArray new];
+    [f.moves addObject:move];
+    f.moved = true;
+    return true;
 }
 
 void wf_moved(uint64_t window) { frames[@(window)].moved = true; }

@@ -1,10 +1,10 @@
 #!/bin/sh
 # tools/lag.sh [REVISION [RUNS]]: how far widgets stand from their place, here and in REVISION (main), in turns.
-# Needs a Mac with macOS 14.4 and a free screen: a window is open for about 90 seconds in each run. RUN: what starts each part. PARTS: only these.
+# Needs a Mac with macOS 14.4 and a free screen: a window is open for about two minutes in each run. RUN: what starts each part. PARTS: only these.
 set -eu
 cd "$(dirname "$0")/.."
 rev="${1:-main}" runs="${2:-6}"
-parts="${PARTS:-scroll stream list drag list-drag bare}"
+parts="${PARTS:-starts scroll stream list drag list-drag bare}"
 . tools/both.sh
 bad=0 n=1
 while [ "$n" -le "$runs" ]; do
@@ -21,13 +21,15 @@ for part in $parts; do for side in then now; do
             n++; a += $3; b += $4; if ($5 > c) c = $5; d += $6; e += $7; f += $8; g += $9; h += $10; i += $11; if ($12 > j) j = $12; k += $13; l += $14; m += $17
             if (n == 1 || $15 < p0) p0 = $15; if ($15 > p1) p1 = $15; if (n == 1 || $16 < q0) q0 = $16; if ($16 > q1) q1 = $16
         }
+        $1 == "DELAY" { half += $2; most += $3; step += $4 }
         END {
             printf "%-10s %-5s %d runs: ", part, name, n
             if (part != "bare") printf "beside its place in %d of %d pictures, at most %.0f points", a, b, c
             if (e && part != "bare") printf "; in the first 100 ms of a scroll %d of %d", d, e
-            if (part == "list") printf "; not there yet in %d", m
+            if (part ~ /^list/ && part !~ /drag/) printf "; not there yet in %d", m
             if (part ~ /drag/) printf "; right edge %d of %d while it gets narrower, %d of %d while it gets wider, at most %.0f points", f, g, h, i, j
             else { if (l) printf "; %d of %d steps missed", k, l; printf "; main thread for a frame: p50 %.2f to %.2f ms, p99 %.2f to %.2f ms", p0, p1, q0, q1 }
+            if (half) printf "; from the wheel to the picture %.1f ms, 95 of 100 under %.1f, the first step of a scroll %.1f", half / n, most / n, step / n
             printf "\n"
         }'
 done; done

@@ -80,6 +80,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) NSSize view;
 // Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
 @property (nonatomic) NSRect stands;
+// What the last frame asked for.
+@property (nonatomic) NSRect asked_page, asked_part;
 @property (nonatomic, weak) id element;
 - (void)stand:(NSRect)all shown:(NSRect)show;
 - (void)unfocus;
@@ -130,6 +132,8 @@ void wf_missing(WFSlot *s, NSString *what);
 
 // frame.m
 void wf_moved(uint64_t window);
+// False when no frame waits: then the move is for the caller to do.
+bool wf_move_later(uint64_t window, dispatch_block_t move);
 
 // page.m
 WKWebViewConfiguration *wf_configuration(WFSlot *slot);
