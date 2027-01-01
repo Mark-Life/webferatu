@@ -1,8 +1,8 @@
 namespace webferatu.check
 
-const PARTS: [str; 24] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point"]
+const PARTS: [str; 25] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "asks"]
 
-/// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
+/// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | ask | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, webferatu.System, Probe } {
         let args = std.os.args()
@@ -10,7 +10,7 @@ pub fn main() -> u8 {
         if mac && args.len() > 0 && args[0] == "--demo" {
             let b = Bench {}
             let folder = if args.len() > 1 { args[1].clone() } else { "." }
-            if args.len() > 2 && args[2] == "point" { point_in_demo(mut b, folder, if args.len() > 3 { args[3] } else { "" }) } else if args.len() > 2 && args[2] == "panel" { panel_in_demo(mut b, folder) } else { in_demo(mut b, folder) }
+            if args.len() > 2 && args[2] == "point" { point_in_demo(mut b, folder, if args.len() > 3 { args[3] } else { "" }) } else if args.len() > 2 && args[2] == "ask" { asks_in_demo(mut b, folder) } else if args.len() > 2 && args[2] == "panel" { panel_in_demo(mut b, folder) } else { in_demo(mut b, folder) }
             return if b.wrong == 0 { 0 } else { 1 }
         }
         if mac && args.len() == 4 && args[0] == "--stored" { stored(args[1], args[2], args[3]); return 1 }
@@ -62,6 +62,7 @@ pub fn main() -> u8 {
                     "memory" => memory(mut b, mut r)
                     "panels" => panels(mut b, mut r)
                     "point" => point(mut b, mut r)
+                    "asks" => asks(mut b, mut r)
                     "astray" => astray(mut b, mut r)
                     "stores" => stores(mut b, mut r)
                     "panel-keys" => panel_keys(mut b, mut r)

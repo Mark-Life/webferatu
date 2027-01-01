@@ -134,7 +134,7 @@ fn Widgets.opens(w: Widgets) -> bool {
 }
 
 /// It waits for a page.
-fn Widgets.held(w: Widgets, i: u64, ask: Ask) -> bool {
+fn Widgets.held(w: Widgets, i: u64, ask: Errand) -> bool {
     match w.list[i].stage {
         .Live => false
         .Gone { drawn } => !(ask is .Style { .. }) && !(drawn && ask is .Picture { .. })

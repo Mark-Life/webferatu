@@ -1,0 +1,97 @@
+/// What a page asks, in the look of this app. One question at a time, above everything.
+namespace webferatu.chat
+
+/// `words` and `second`: what the person has typed so far.
+pub struct Asked { pub question: webferatu.Question, by: str, ask: webferatu.Ask, words: str = "", second: str = "" }
+
+/// A download that goes on, or how it ended.
+struct File { question: webferatu.Question, path: str, load: webferatu.Load }
+
+fn Browser.asked(mut b: Browser, question: webferatu.Question, by: str, ask: webferatu.Ask) {
+    let words = match ask {
+        .Prompt { given, .. } => given.clone()
+        .Save { name, .. } => "${b.folder}/$name"
+        _ => ""
+    }
+    b.asks.push(Asked { question, by: by.clone(), ask: ask.clone(), words: move words })
+}
+
+fn Browser.loads(mut b: Browser, question: webferatu.Question, load: webferatu.Load) {
+    for i in 0..b.files.len() { if b.files[i].question == question { b.files[i].load = load.clone() } }
+}
+
+/// What the button of this question says to the page.
+fn yes(a: Asked) -> webferatu.Reply {
+    match a.ask {
+        .Prompt { .. } => .Text { text: a.words.clone() }
+        .Files { .. } => .Paths { paths: a.words.split(",").map({ p => p.trim().clone() }) }
+        .Save { .. } => .Paths { paths: [a.words.clone()] }
+        .SignIn { .. } => .Login { name: a.words.clone(), password: a.second.clone() }
+        _ => .Yes
+    }
+}
+
+fn Browser.answer(mut b: Browser, mut web: webferatu.Widgets, move how: Answer) {
+    if b.asks.is_empty() { return }
+    let a = b.asks.remove(0) ?? { return }
+    if a.ask is .Save { .. } && how == .Yes { b.files.push(File { question: a.question, path: a.words.clone(), load: .Loading { done: 0, of: 0 } }) }
+    web.reply(a.question, match how { .Yes => yes(a), .No => .No, .NoMore => .NoMore })
+}
+
+/// Its title, its words and the two buttons. No second button: there is nothing to choose.
+fn told(a: Asked) -> (str, str, str, str) {
+    let by = a.by
+    match a.ask {
+        .Alert { text } => ("$by says", text.clone(), "OK", "")
+        .Confirm { text } => ("$by asks", text.clone(), "Yes", "No")
+        .Prompt { text, .. } => ("$by asks", text.clone(), "OK", "Cancel")
+        .Leave => ("Leave this page?", "Something in it is not saved.", "Leave", "Stay")
+        .Files { many, .. } => ("$by wants ${if many { "files" } else { "a file" }}", if many { "The page can read the files that you name here, and no others. Put a comma between them." } else { "The page can read the file that you name here, and no other." }, "Give", "Cancel")
+        .Save { name, size, .. } => ("Save $name?", "From $by${if size > 0 { ", ${bytes(size)}" } else { "" }}", "Save", "Cancel")
+        .SignIn { realm, again, open } => ("$by wants a name and a password", "${if again { "These were not right. " } else { "" }}It says: $realm${if open { ". Others on the way can read what you type." } else { "" }}", "Sign in", "Cancel")
+        .Certificate { why } => ("$by cannot prove who it is", "$why. Somebody may stand between you and it.", "Go there", "Stay away")
+        .Capture { camera, microphone } => ("$by wants to use the ${if camera && microphone { "camera and the microphone" } else if camera { "camera" } else { "microphone" }}", "It can use it until you leave the page.", "Allow", "No")
+        .Place => ("$by wants to know where you are", "It gets the place of this computer.", "Allow", "No")
+    }
+}
+
+fn bytes(n: u64) -> str { if n < 1000 { "$n bytes" } else if n < 1000000 { "${n / 1000} KB" } else { "${n / 1000000}.${n / 100000 % 10} MB" } }
+
+fn asking(b: Browser, dark: bool, mut v: ui.View<Msg>) {
+    if b.asks.is_empty() { return }
+    let (t, theme) = (colors(dark), tokens(dark))
+    let a = b.asks[0]
+    let typing = v.style(ui.Style { pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, bg: .Some(t.bg), color: .Some(t.text) })
+    let (title, words, yes, no) = told(a)
+    let (first, second) = match a.ask { .Prompt { .. } => ("Your answer", ""), .Files { .. } | .Save { .. } => ("Where it is, from /", ""), .SignIn { .. } => ("Name", "Password"), _ => ("", "") }
+    ui.kit.dialog(mut v, "asked", true, title, theme, .Browser { step: .Answer { how: .No } }) { mut v =>
+        if !words.is_empty() { v.text("words", words, ui.StyleId.none()) }
+        if !first.is_empty() { v.field("first", first, a.words, ui.FieldSpec { style: typing }, { move text => Msg.Browser { step: .Words { text: move text } } }) }
+        if !second.is_empty() { v.field("second", second, a.second, ui.FieldSpec { style: typing }, { move text => Msg.Browser { step: .Second { text: move text } } }) }
+        v.row("buttons", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            ui.kit.button(mut v, "yes", yes, ui.kit.ButtonStyle { kind: if a.ask is .Certificate { .. } { .Secondary } else { .Primary } }, theme, .Browser { step: .Answer { how: .Yes } })
+            if !no.is_empty() { ui.kit.button(mut v, "no", no, ui.kit.ButtonStyle { kind: .Secondary }, theme, .Browser { step: .Answer { how: .No } }) }
+            if a.ask is .Alert { .. } || a.ask is .Confirm { .. } || a.ask is .Prompt { .. } { ui.kit.button(mut v, "enough", "No more questions", ui.kit.ButtonStyle { kind: .Secondary }, theme, .Browser { step: .Answer { how: .NoMore } }) }
+        }
+    }
+}
+
+/// A line for each download, above the page.
+fn files(b: Browser, dark: bool, mut v: ui.View<Msg>) {
+    let quiet = v.style(ui.Style { color: .Some(colors(dark).muted) })
+    for i in 0..b.files.len() {
+        let f = b.files[i]
+        let parts = f.path.split("/")
+        let name = parts[parts.len() - 1].clone()
+        let (words, button) = match f.load {
+            .Loading { done, of } => (if of > 0 { "$name: ${bytes(done)} of ${bytes(of)}" } else { "$name: ${bytes(done)}" }, "Stop")
+            .Done { path } => ("$path is there", "OK")
+            .Failed { why } => ("$name: $why", "OK")
+            .Stopped => ("$name: stopped", "OK")
+        }
+        v.row("file$i", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            v.text_box("words", words, .Fill, .Hug, quiet)
+            ui.kit.button(mut v, "button", button, ui.kit.ButtonStyle { kind: .Secondary }, tokens(dark), .Browser { step: .File { at: i } })
+        }
+    }
+}

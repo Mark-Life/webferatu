@@ -82,11 +82,12 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     if (self.hidden) { self.hidden = NO; wf_moved(self.window_id); [self watch]; }
 }
 
+- (bool)loads_now { return self.page.loading && !self.stays; }
 // WebKit names the address that is coming before its page is there. Only one that the app asked for may stand over the page of another.
 - (NSString *)address {
     WKWebView *p = self.page; WKBackForwardListItem *here = p.backForwardList.currentItem;
     if (self.lost) return self.lost;
-    if (p.loading && self.coming && self.own == self.now) return self.coming;
+    if (self.loads_now && self.coming && self.own == self.now) return self.coming;
     return (p.loading ? here.URL : here ? p.URL : nil).absoluteString ?: self.child ? @"about:blank" : @"";
 }
 // A jump inside the page that is hidden is no load: only the end of `loading` tells of it.
@@ -105,10 +106,10 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)tell {
     WKWebView *p = self.page;
     if (!p || self.dead) return;
-    if (!p.loading) self.coming = nil;
+    if (!self.loads_now) self.coming = nil;
     [self show_after_jump];
     bool back = p.canGoBack || (self.trouble && p.backForwardList.currentItem);
-    uint32_t can = (p.loading ? 1 : 0) | (back ? 2 : 0) | (p.canGoForward ? 4 : 0);
+    uint32_t can = (self.loads_now ? 1 : 0) | (back ? 2 : 0) | (p.canGoForward ? 4 : 0);
     NSString *title = self.trouble ? @"" : [p.title ?: @"" stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
     NSString *text = [NSString stringWithFormat:@"%@\n%@\n%@", self.address, title, self.why ?: @""];
     NSString *all = [NSString stringWithFormat:@"%u %d %@", can, self.trouble, text];
@@ -122,6 +123,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     [self.pointer stop];
     self.trouble = trouble; self.lost = address; self.why = why;
     self.led = false; self.jump = nil;
+    [self page_began];
     [self unfocus];
     self.page.hidden = YES;
     [self run_later];
@@ -139,12 +141,14 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)go:(uint32_t)how to:(NSString *)address {
     WKWebView *p = self.page; __weak WFPanel *me = self;
     self.spent = true; self.halt = false; self.asked_web = CACurrentMediaTime();
+    [self goes_away:how == STOP];
+    if (how != STOP) self.stays = false;
     if (self.hung && how != STOP && wf_kill(p)) { self.then = ^{ [me go:how to:address]; }; return; }
     WKNavigation *before = self.now, *next = nil;
     if (how != STOP) { self.led = true; self.coming = nil; }
     if (how == LOAD) [self load:address];
     // Stopped before it has begun, a load would count as loading for ever. So that waits for its begin.
-    else if (how == STOP) { self.halt = p.loading && self.now != self.begun; if (!self.halt) [p stopLoading]; }
+    else if (how == STOP) { self.halt = self.loads_now && self.now != self.begun; if (!self.halt) [p stopLoading]; }
     else if (how == RELOAD && self.lost) [self load:self.lost];
     else if (how == RELOAD) next = [p reload];
     else if (how == FORWARD) next = [p goForward];
@@ -176,19 +180,28 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     NSURL *u = a.request.URL;
     // The page that is hidden behind a trouble may not come back by itself.
     bool alone = self.trouble && !self.led && a.targetFrame.mainFrame;
-    bool page = for_pages(u) && !self.gone && !alone, file = a.shouldPerformDownload;
-    answer(page && !file ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
-    if (file) wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: downloads are not possible yet: %@", u.absoluteString]);
-    else if (alone) return;
+    bool page = for_pages(u) && !self.gone && !alone;
+    if (a.targetFrame.mainFrame && CACurrentMediaTime() - self.touched < CLICK) [self listens_again];
+    if (page && a.shouldPerformDownload) { answer([self takes_file:u] ? 2 : WKNavigationActionPolicyCancel); return; }
+    answer(page ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+    if (alone) return;
     else if (!page && self.by_person) { self.spent = true; wf_note(self, LINK, 0, 0, 0, 0, u.absoluteString); }
     else if (!page) wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: not opened: %@", u.absoluteString]);
 }
 - (void)webView:(WKWebView *)w decidePolicyForNavigationResponse:(WKNavigationResponse *)r decisionHandler:(void (^)(WKNavigationResponsePolicy))answer {
-    answer(r.canShowMIMEType ? WKNavigationResponsePolicyAllow : WKNavigationResponsePolicyCancel);
-    if (!r.canShowMIMEType) wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: downloads are not possible yet: %@", r.response.URL.absoluteString]);
+    NSHTTPURLResponse *h = [r.response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)r.response : nil;
+    bool file = !r.canShowMIMEType || [[h valueForHTTPHeaderField:@"Content-Disposition"].lowercaseString hasPrefix:@"attachment"];
+    answer(!file ? WKNavigationResponsePolicyAllow : [self takes_file:r.response.URL] ? 2 : WKNavigationResponsePolicyCancel);
+}
+// The policy "download" is 2 in both lists.
+- (bool)takes_file:(NSURL *)u {
+    if (self.muted || self.gone) return false;
+    if (@available(macOS 11.3, *)) return true;
+    wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: downloads need macOS 11.3: %@", u.absoluteString]);
+    return false;
 }
 - (void)webView:(WKWebView *)w didStartProvisionalNavigation:(WKNavigation *)n {
-    self.now = self.begun = n;
+    self.now = self.begun = n; self.stays = false;
     [self changed];
     if (self.halt) { self.halt = false; [w stopLoading]; }
 }
@@ -196,6 +209,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     self.ended = false; self.jump = nil; self.coming = nil;
     self.missing = nil;
     wf_note(self, BEGAN, 0, 0, 0, 0, nil);
+    [self page_began];
     [self clear];
     w.hidden = NO;
     [self run_later];
@@ -204,6 +218,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)n { [self run_later]; flush(w.configuration.websiteDataStore); [self watch]; }
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e {
     int trouble = trouble_of(e);
+    if (n == self.now) [self load_failed];
     // Where a page is, a load that was stopped or became a download changes nothing.
     bool stays = w.backForwardList.currentItem && !w.hidden;
     if (n != self.now || ((trouble == HALTED || trouble == NO_PAGE) && stays)) return;
@@ -215,6 +230,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     [self unfocus];
     [self.pointer stop];
     w.hidden = YES;
+    [self page_began];
     wf_note(self, STOPPED, CRASHED, 0, 0, 0, nil);
     [self run_later];
 }
@@ -233,16 +249,6 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 }
 - (void)webViewDidClose:(WKWebView *)w { wf_note(self, CLOSED, 0, 0, 0, 0, nil); }
 
-// Each of these would show something of macOS, or look into the keychain. Until the app can be asked, the answer is no.
-- (void)webView:(WKWebView *)w requestMediaCapturePermissionForOrigin:(WKSecurityOrigin *)o initiatedByFrame:(WKFrameInfo *)f type:(WKMediaCaptureType)t decisionHandler:(void (^)(WKPermissionDecision))answer { answer(WKPermissionDecisionDeny); }
-- (void)_webView:(WKWebView *)w requestGeolocationPermissionForOrigin:(WKSecurityOrigin *)o initiatedByFrame:(WKFrameInfo *)f decisionHandler:(void (^)(WKPermissionDecision))answer { answer(WKPermissionDecisionDeny); }
-- (void)_webView:(WKWebView *)w requestStorageAccessPanelForDomain:(NSString *)d underCurrentDomain:(NSString *)c completionHandler:(void (^)(BOOL))answer { answer(NO); }
-- (void)_webView:(WKWebView *)w requestStorageAccessPanelForDomain:(NSString *)d underCurrentDomain:(NSString *)c forQuirkDomains:(NSDictionary *)q completionHandler:(void (^)(BOOL))answer { answer(NO); }
-- (void)webView:(WKWebView *)w runOpenPanelWithParameters:(WKOpenPanelParameters *)p initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(NSArray<NSURL *> *))answer { answer(nil); }
-- (void)webView:(WKWebView *)w didReceiveAuthenticationChallenge:(NSURLAuthenticationChallenge *)c completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))answer {
-    bool server = [c.protectionSpace.authenticationMethod isEqual:NSURLAuthenticationMethodServerTrust];
-    answer(server ? NSURLSessionAuthChallengePerformDefaultHandling : NSURLSessionAuthChallengeRejectProtectionSpace, nil);
-}
 // For the crypto keys that a page stores. Without an answer WebKit makes one and puts it into the keychain. This one is no secret: who can read the store on disk could read a file with a key too.
 - (void)_webCryptoMasterKeyForWebView:(WKWebView *)w completionHandler:(void (^)(NSData *))answer { answer(key_of(self.store)); }
 
@@ -251,6 +257,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     WKWebView *p = self.page; __block WKWebView *kept = p;
     for (NSString *k in self.watched_names) [p removeObserver:self forKeyPath:k];
     self.spent = true; self.later = nil;
+    [self ends_asking];
     [self.pointer stop];
     [p stopLoading];
     [p pauseAllMediaPlaybackWithCompletionHandler:nil];

@@ -130,6 +130,7 @@ NSArray *wf_slots(uint64_t window) {
 bool wf_can_end(WKWebView *page) { return [page respondsToSelector:NSSelectorFromString(@"_webProcessIdentifier")]; }
 static pid_t process_of(WKWebView *page) { return wf_can_end(page) ? [[page valueForKey:@"_webProcessIdentifier"] intValue] : 0; }
 
+bool wf_share_process(WKWebView *a, WKWebView *b) { return a && b && (a == b || (process_of(a) && process_of(a) == process_of(b))); }
 bool wf_kill(WKWebView *page) { pid_t p = process_of(page); return p > 1 && !kill(p, SIGKILL); }
 
 // WebKit leaves an endless page running after its view is gone, with a processor busy.

@@ -35,6 +35,10 @@ pub enum Note {
     Began
     Saw { ticket: u32, png: Vec<u8>, width: f32, height: f32, text: str, cut: bool }
     Picked { found: Option<Spotted> }
+    /// The page asks. It gets a `Do.Reply` with this number, or `Settled` comes.
+    Asks { n: u32, by: str, ask: Ask }
+    Settled { n: u32 }
+    File { n: u32, load: Load }
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
@@ -86,6 +90,8 @@ pub extern service Native {
     fn go(window: u64, n: u32, how: u32, address: [u8]) = "webferatu_go"
     fn see(window: u64, n: u32, ticket: u32) = "webferatu_see"
     fn pick(window: u64, n: u32, on: u32) = "webferatu_pick"
+    fn reply(window: u64, n: u32, question: u32, how: u32, text: [u8]) = "webferatu_reply"
+    fn stop_file(window: u64, n: u32, question: u32) = "webferatu_stop_file"
     fn forget(store: [u8]) = "webferatu_forget"
     fn drop(window: u64, n: u32, color: [u8]) = "webferatu_drop"
     fn stay(window: u64, n: u32) = "webferatu_stay"
@@ -121,7 +127,7 @@ pub layer Engine.System: Engine needs { Native } {
         Native.browse(at.window, at.n, match panel.store { .Named { name } => name.clone(), .Memory => "" }, panel.browser ?? "", address) == 1
     }
     fn ask(at: Spot, what: Do) -> () {
-        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Go { how } => match how {
+        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Reply { n, with } => { let (how, text) = coded(with); Native.reply(at.window, at.n, n, how, text) }, .StopFile { n } => Native.stop_file(at.window, at.n, n), .Go { how } => match how {
             .To { address } => Native.go(at.window, at.n, 0, address)
             .Back => Native.go(at.window, at.n, 1, "")
             .Forward => Native.go(at.window, at.n, 2, "")
@@ -182,6 +188,9 @@ fn note(h: Head, move text: str) -> Note {
         17 => .Opened { by: h.a.to_u32() }
         18 => .Closed
         19 => .Began
+        22 => { let (by, ask) = ask_of(h.b.to_u64(), h.c.to_u64(), h.d, text); .Asks { n: h.a.to_u32(), by: move by, ask: move ask } }
+        23 => .Settled { n: h.a.to_u32() }
+        24 => .File { n: h.a.to_u32(), load: load_of(h.b.to_u64(), h.c, h.d, move text) }
         _ => .Told { what: line(move text) }
     }
 }

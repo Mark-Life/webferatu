@@ -30,7 +30,7 @@ fn places(p: webferatu.Page) -> str { "${if p.back { "back" } else { "-" }} ${if
 
 fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let window = r.window_handle(ui.app.MAIN)
-    b.yes("questions and file windows can be caught", Probe.catch_questions() == 1 && Probe.catch_file_windows() == 1)
+    b.yes("questions can be caught", Probe.catch_questions() == 1)
     let port = Probe.site_port()
     let at = "http://127.0.0.1:$port"
     b.page.width = 360.0
@@ -89,18 +89,8 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "and on", "page b", id)
 
-    b.web.go(id, .To { address: "$at/zip" })
-    b.yes("a file is not loaded, and the page stays", b.until(mut r, id, LONG) { w => if w is .Console { text, .. } { text.contains("downloads") } else { false } } is .Some(_) && b.web.page(id).title == "page b")
-    b.web.go(id, .To { address: "$at/secret" })
-    b.titled(mut r, "a server that wants a password: its own page", "secret", id)
     b.web.go(id, .To { address: "$at/asks" })
-    b.titled(mut r, "alert, confirm, prompt, screen and speech: no, and the page goes on", "false,,no,false", id)
-    b.is("camera and microphone: no, without a question", "3", "${Probe.camera(window)}")
-    b.web.go(id, .To { address: "$at/file" })
-    b.titled(mut r, "a page with a field for files", "file", id)
-    b.press(mut r)
-    b.titled(mut r, "a click on it gives no file", "no file", id)
-    b.is("no question and no window of macOS", "0 0", "${Probe.questions()} ${Probe.file_windows()}")
+    b.titled(mut r, "screen and speech: no, without a question", "no,false", id)
 
     b.web.go(id, .To { address: "$at/mails-alone" })
     b.titled(mut r, "a page that opens a mail by itself", "alone", id)
@@ -118,6 +108,7 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     r.invalidate(ui.app.MAIN)
     b.becomes(mut r, "zoom", "190", id, "return innerWidth")
     b.yes("the page sees the name of Safari", b.ask(mut r, id, "return /Version\\/[0-9.]+ Safari\\/605/.test(navigator.userAgent)") == "true")
+    b.is("no question of macOS", "0", "${Probe.questions()}")
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
     b.wait(mut r, 0.2)

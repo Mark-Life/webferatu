@@ -1,0 +1,66 @@
+/// The demo, where a page asks: a picture of each dialog.
+namespace webferatu.check
+
+fn asks_in_demo(mut b: Bench, out: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let own = folder()
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let safe = Probe.catch_questions() == 1 && Probe.catch_file_windows() == 1 && !own.is_empty() && Probe.site_open() == 1
+    b.yes("no window of macOS can open", safe)
+    if !safe { return }
+    let web = webferatu.Widgets.new()
+    let chat = webferatu.chat.Chat.new(mut web)
+    chat.browser = webferatu.chat.Browser.new(mut web, "$at/shop", webferatu.Panel { store: .Memory })
+    chat.browser.folder = own.clone()
+    let s = Show { chat: move chat, web: move web, r: ui.app.Runner.open<ui.app.Main, webferatu.chat.Msg>() }
+    s.r.set_idle_wait_ms(10)
+    s.wait(0.1)
+    let window = s.r.window_handle(ui.app.MAIN)
+    Probe.front(window)
+    let id = s.chat.browser.tabs[0]
+    s.until({ s => s.web.page(id).title == "Tea shop" && !s.web.page(id).loading })
+    s.wait(1.0)
+    let scripts: Vec<(str, str)> = [("alert", "alert('Your basket is empty.')"), ("confirm", "self.said=confirm('Remove both teas from your basket?')"), ("prompt", "self.named=prompt('What name should be on the parcel?','Ann')")]
+    for (name, script) in scripts {
+        let _ = s.web.run(id, script)
+        s.asked(mut b, window, name, out, .Yes)
+    }
+    s.does(.Theme)
+    let _ = s.web.run(id, "confirm('Remove both teas from your basket?')")
+    s.asked(mut b, window, "dark", out, .NoMore)
+    s.does(.Theme)
+    for (name, path) in [("save", "/slow"), ("sign-in", "/secret")] {
+        s.web.go(id, .To { address: "$at$path" })
+        s.asked(mut b, window, name, out, if name == "save" { .Yes } else { .No })
+        if name == "save" { s.wait(1.0); b.yes("  how far it is", Probe.picture(window, "$out/ask-loads.png") == 1); s.does(.Browser { step: .File { at: 0 } }); s.does(.Browser { step: .File { at: 0 } }) }
+    }
+    s.web.go(id, .To { address: "https://127.0.0.1:${Probe.safe_site()}/" })
+    s.asked(mut b, window, "certificate", out, .No)
+    s.web.go(id, .To { address: "$at/unsaved" })
+    s.until({ s => s.web.page(id).title == "unsaved" && !s.web.page(id).loading })
+    s.click(window)
+    s.web.go(id, .To { address: "$at/file" })
+    s.asked(mut b, window, "leave", out, .Yes)
+    s.until({ s => s.web.page(id).title == "file" && !s.web.page(id).loading })
+    s.click(window)
+    s.asked(mut b, window, "files", out, .No)
+    let _ = Probe.camera(window)
+    s.asked(mut b, window, "camera", out, .No)
+    s.web.go(id, .To { address: "$at/where" })
+    s.asked(mut b, window, "place", out, .No)
+    b.is("no window of macOS", "0 0", "${Probe.questions()} ${Probe.file_windows()}")
+    let _ = Probe.folder_ends()
+    s.r.close()
+}
+
+fn Show.click(mut s: Show, window: u64) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    for kind in [0u32, 2] { Probe.button(window, Probe.where(window, 0) + 200.0, Probe.where(window, 1) + 400.0, kind); s.wait(0.1) }
+}
+
+fn Show.asked(mut s: Show, mut b: Bench, window: u64, name: str, out: str, how: webferatu.chat.Answer) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    s.until({ s => !s.chat.browser.asks.is_empty() })
+    b.yes("the demo asks: $name", !s.chat.browser.asks.is_empty())
+    s.wait(0.5)
+    let _ = Probe.picture(window, "$out/ask-$name.png")
+    s.does(.Browser { step: .Answer { how } })
+    s.wait(0.2)
+}

@@ -58,6 +58,13 @@ pub extern service Probe {
     fn on_screen() -> u32 = "check_on_screen"
     fn dvorak(command: u32) -> u32 = "check_dvorak"
     fn camera(window: u64) -> u32 = "check_camera"
+    /// A panel answers later.
+    fn camera_said() -> u32 = "check_camera_said"
+    fn patience(seconds: f32) = "check_patience"
+    fn folder(mut out: [u8]) -> u32 = "check_folder"
+    fn file(path: [u8]) -> f32 = "check_file"
+    fn safe_site() -> u32 = "check_safe_site"
+    fn folder_ends() -> u32 = "check_folder_ends"
     fn second_answer(window: u64, whole: u32) -> u32 = "check_second_answer"
     fn catch_questions() -> u32 = "check_catch_questions"
     fn guard_keychain() -> u32 = "check_guard_keychain"

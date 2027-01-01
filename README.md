@@ -187,7 +187,7 @@ web.go(id, .To { address: s.typed.clone() })       // or .Back, .Forward, .Reloa
 .Page => { s.typed = web.page(id).address; r.invalidate(ui.app.MAIN) }
 ```
 
-Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/browser.blood) has them in 100 lines, to copy.
+Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/browser.blood) has them, to copy.
 
 | You call | It does |
 |---|---|
@@ -197,6 +197,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `web.page(id)` | `address`: of the page that is there, or the one you asked for. `title`, `loading`, `back`, `forward`, and `trouble`: why there is no page |
 | `web.see(id)` | What an agent needs to know of the page: see below. Gives a ticket |
 | `web.pick(id, true)`, `web.picking(id)` | The person points at something in the page: see below |
+| `web.reply(question, answer)`, `web.stop_file(question)` | Answers what the page asks, and stops a download: see below |
 | `web.zoom(id, 1.25)` | 0.25 to 5 |
 | `web.forget("panels")` | Takes all that sites stored under this name off the disk. Its folder goes too, but for an empty one when a panel or a service worker still uses it |
 | `run`, `close`, `reload`, `stopped`, `events` | As for a widget. `tell`, `resize`, `restyle`, `unselect` and the pictures do nothing for a panel |
@@ -226,7 +227,9 @@ Three limits. Before macOS 15 a service worker that stores a crypto key still ma
 | `Opened { by }` | A click in the panel `by` opened a window. This event has the id of a new panel: draw it, or close it |
 | `Closed` | The page closed itself, as a sign-in does when it is done. Its id is gone |
 | `Link` | A click on an address that is not of the web, such as `mailto:` |
-| `Console` | The console of the page and its errors, also of its frames. And what was refused: a download, a window or a `mailto:` without a click |
+| `Console` | The console of the page and its errors, also of its frames. And what was refused: a window or a `mailto:` without a click, a file that is not there |
+| `Asks { question, by, ask }`, `Settled { question }` | The page asks, and needs no answer any more: see below |
+| `File { question, load }` | How a download goes |
 | `Saw { ticket, sight }`, `Picked { found }` | The answers to `see` and `pick` |
 | `Answer`, `Stopped`, `Awake` | As for a widget |
 
@@ -275,14 +278,55 @@ All of this is what the page says of itself. A page can show one thing and say a
 - `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`.
 - Not yet: find in page, tools for developers.
 
-Not yet: questions of a page (alert, confirm, password of a server, a certificate) get a no, and so do file fields, downloads, camera and microphone. No window of macOS opens. Later parts bring these to the app, and acts of an agent.
+### Questions and files
+
+![Four dialogs of the demo: a question of a page, a sign-in, a certificate, a file](docs/ask.png)
+
+A page never opens a window of macOS. It asks your app, and your app shows a dialog of its own or answers by itself:
+
+```blood
+.Asks { question, by, ask } => s.asked = .Some((question, by, ask))       // `by`: who asks, such as `https://a.b`
+// when the person has pressed a button
+web.reply(question, .Yes)
+```
+
+| `ask` | Answer | |
+|---|---|---|
+| `Alert { text }` | any | The page waits until then |
+| `Confirm { text }` | `Yes` | |
+| `Prompt { text, given }` | `Text { text }` | `Yes` gives the text that is `given` |
+| `Leave` | `Yes` | Something in the page is not saved. `No`: it stays. `close` does not ask |
+| `Files { many, folders }` | `Paths { paths }` | A field for files. The page can read these and no others |
+| `Save { name, address, size }` | `Paths { paths }` | A download: one whole path, where no file is yet. Nothing is ever written over. `name` is a wish of the server |
+| `SignIn { realm, again, open }` | `Login { name, password }` | A server wants it. Kept until your app ends, not in the keychain. `open`: not encrypted |
+| `Certificate { why }` | `Yes` | The server cannot prove who it is. `Yes` counts for this certificate, host and store until your app ends |
+| `Capture { camera, microphone }`, `Place` | `Yes` | Then macOS asks the person too, once. Without the text for it in your `Info.plist` it stays a no, and a console line says so |
+
+Everything else is a no: `No` itself, an answer that does not fit, and no answer. Each question gets one answer, and only your first one counts. `Settled` comes when it ended without you: after 5 minutes, or when the page or the panel is gone. Take your dialog away then. At most 8 questions wait at a time in one panel.
+
+**A page that asks without end.** Answer `NoMore`: that is a no, also to all that this page asks from then on, and its downloads stop too. It may ask again after a `go`, or when the person clicks a link.
+
+**Downloads.** After a path comes `File` with `Loading { done, of }`, and once at the end `Done { path }`, `Failed { why }` or `Stopped`. What is half done is removed. A file from the web gets the mark that lets macOS warn before it is opened. A download ends with its panel.
+
+[chat/ask.blood](chat/ask.blood) has a dialog for each, to copy. The fields of `ui` have no kind for passwords, so this demo shows what is typed.
 
 Limits:
+
+- `run` and `see` wait while an `Alert`, `Confirm`, `Prompt` or `Leave` has no answer. A page that waits so is not told as `Hung`.
+- You do not hear which types of files a field wants.
+- A download cannot go on where it was stopped.
+- After a no to a sign-in or a certificate you are not asked for it again until the next `go` or click on a link.
+- Cookies of another site in a frame stay off, without a question.
+- Tried here: the question and the no for the camera, the microphone and the place. Not a real camera or place after a yes.
+
+Not yet: acts of an agent.
+
+Limits of panels:
 
 - The store belongs to your app, not to Safari: a person signs in once more. Cookies without an end date are gone when the app ends.
 - Passkeys need a right that Apple gives only to browsers. Google may refuse "Sign in with Google" in a view inside an app. Not tried.
 - A panel lives in one window. When that closes, the next window loads its address again, without the pages before it.
-- No files of the disk, full screen video or print.
+- No `file:` addresses, full screen video or print.
 
 ## Quotes
 
@@ -386,7 +430,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
 - VoiceOver, and a pinch with two fingers: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- Panels use twelve names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
+- Panels use thirteen names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
 - Widgets use ten: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests

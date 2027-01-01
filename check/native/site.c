@@ -35,7 +35,10 @@ static const struct { const char *path, *more, *body; } PAGES[] = {
     { "/child", "", "<title>child</title><script>opener.postMessage('hello','*')</script>" },
     { "/endless", "", "<title>endless</title><script>setTimeout(()=>{for(;;);},300)</script>" },
     { "/file", "", "<title>file</title><input type=file id=f style='position:fixed;inset:0;width:100%;height:100%'><script>f.oncancel=()=>document.title='no file';f.onchange=()=>document.title='a file'</script>" },
-    { "/asks", "", "<title>wait</title><script>alert(1);const said=[confirm(1),prompt(1)],slow=()=>new Promise(r=>setTimeout(r,2000,'nothing'));(async()=>{for(const f of [()=>navigator.mediaDevices.getDisplayMedia()])said.push(await Promise.race([(async()=>f())().then(()=>'yes',()=>'no'),slow()]));said.push(!!(self.SpeechRecognition||self.webkitSpeechRecognition));document.title=said.join()})()</script>" },
+    { "/asks", "", "<title>wait</title><script>const said=[],slow=()=>new Promise(r=>setTimeout(r,2000,'nothing'));(async()=>{for(const f of [()=>navigator.mediaDevices.getDisplayMedia()])said.push(await Promise.race([(async()=>f())().then(()=>'yes',()=>'no'),slow()]));said.push(!!(self.SpeechRecognition||self.webkitSpeechRecognition));document.title=said.join()})()</script>" },
+    { "/nags", "", "<title>nags</title><script>var n=0;setTimeout(()=>{for(;n<500;n++)confirm('again '+n)})</script>" },
+    { "/unsaved", "", "<title>unsaved</title><body style='height:100vh;margin:0'><script>onclick=()=>used=true;onbeforeunload=e=>{e.preventDefault();return 'x'}</script>" },
+    { "/named", "Content-Disposition: attachment; filename=\"../.profile\"\r\n", "<title>named</title>" },
     { "/where", "", "<title>wait</title><script>navigator.geolocation.getCurrentPosition(()=>document.title='here',()=>document.title='no place')</script>" },
     { "/keys", "", "<title>keys</title><input id=i><script>let log='',use='';onkeydown=e=>{log+=(e.metaKey?'cmd-':'')+e.key+' ';if(e.key===use)e.preventDefault()}</script>" },
     { "/crypto", "", "<title>wait</title><script>(" STORES_KEY ")().catch(e=>'error '+e).then(x=>document.title=x)</script>" },
@@ -55,8 +58,18 @@ static void *answer(void *arg) {
     const char *state = "404 Not Found", *more = "", *body = "<title>not there</title>"; char own[64];
     for (size_t i = 0; i < sizeof PAGES / sizeof *PAGES; i++) if (!strcmp(path, PAGES[i].path)) state = "200 OK", more = PAGES[i].more, body = PAGES[i].body;
     if (!strcmp(path, "/count")) { snprintf(own, sizeof own, "<title>count %d</title>", ++times); state = "200 OK"; body = own; }
-    if (!strcmp(path, "/secret")) { state = "401 Unauthorized"; more = "WWW-Authenticate: Basic realm=\"check\"\r\n"; body = "<title>secret</title>"; }
+    bool knows = strstr(b, "Basic YW5uOnfDtnJk");
+    if (!strcmp(path, "/secret") && knows) { state = "200 OK"; body = "<title>open</title>"; }
+    else if (!strcmp(path, "/secret")) { state = "401 Unauthorized"; more = "WWW-Authenticate: Basic realm=\"check\"\r\n"; body = "<title>secret</title>"; }
     if (!strcmp(path, "/held")) { state = "200 OK"; body = "<title>held</title>"; }
+    // 300000 bytes in 3 seconds, or less than it says.
+    bool broken = !strcmp(path, "/broken");
+    if (broken || !strcmp(path, "/slow")) {
+        static const char some[10000];
+        dprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 300000\r\nConnection: close\r\n\r\n");
+        for (int i = 0; i < (broken ? 5 : 30) && write(c, some, sizeof some) > 0; i++) usleep(100000);
+        n = 0;
+    }
     if (n) dprintf(c, "HTTP/1.1 %s\r\n%s%sCache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", state, strstr(more, "Content-Type") ? "" : "Content-Type: text/html\r\n", more, strlen(body), body);
     close(c);
     return NULL;

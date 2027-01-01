@@ -44,6 +44,7 @@ pub fn draw(c: Chat, web: webferatu.Widgets, mut v: ui.View<Msg>) {
             half(c, web, mut v)
             beside(c.browser, web, c.dark, mut v)
         }
+        asking(c.browser, c.dark, mut v)
         ui.kit.dialog(mut v, "above", c.dialog, "A Blood dialog", tokens(c.dark), .Dialog) { mut v =>
             v.text("words", "It stands above the widgets. Escape closes it.", ui.StyleId.none())
             ui.kit.button(mut v, "ok", "OK", ui.kit.ButtonStyle { kind: .Primary }, tokens(c.dark), .Dialog)

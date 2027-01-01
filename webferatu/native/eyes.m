@@ -111,7 +111,7 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
 }
 - (bool)rests {
     WFPanel *s = self.panel; double now = CACurrentMediaTime(), waited = now - self.began;
-    if (s.page.loading || s.trouble) return waited > LOADS || (s.trouble && !s.page.loading);
+    if (s.loads_now || s.trouble) return waited > LOADS || (s.trouble && !s.loads_now);
     bool open = false;
     for (NSNumber *t in s.loads.allValues) open |= now - t.doubleValue < AT_MOST;
     return waited > AT_MOST || (!open && now - s.asked_web > QUIET);
