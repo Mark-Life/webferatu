@@ -101,31 +101,35 @@ static void sleep_for(double seconds) {
     self.first = 0;
     self.clock.paused = NO;
 }
-// Two moves in one refresh would lose a picture, so the second waits for the next.
-- (void)wait_until_safe {
-    if (self.every < SHORTEST) return;
+// Two moves in one refresh would lose a picture, so the second waits for the next. False when it was too late to wait.
+- (bool)wait_until_safe {
+    if (self.every < SHORTEST) return false;
     double t = CACurrentMediaTime(), in = fmod(t - self.refreshed, self.every), safe = self.every * SAFE_AFTER;
     bool next = self.every - in < SAFE_UNTIL || fabs(t - in - self.shown_in) < self.every / 2;
     double at = t - in + (next ? self.every : 0);
-    if (at + safe > t) sleep_for(at + safe - t);
     self.shown_in = at;
+    if (at + safe <= t) return false;
+    sleep_for(at + safe - t);
+    return true;
 }
 - (void)show {
     bool moved = self.moved;
     self.moved = false;
     if (moved) [self wake];
     if (!self.held) return;
-    if (moved) [self wait_until_safe];
+    bool waited = moved && [self wait_until_safe];
     self.held = false;
-    bool apart = self.moves.count && self.every >= SHORTEST && self.moved_at - self.began < AWAKE_AFTER;
+    bool apart = waited && self.moves.count && self.moved_at - self.began < AWAKE_AFTER;
     if (!apart) [self move];
     [CATransaction commit];
     [CATransaction flush];
     if (!apart) return;
-    sleep_for(VIEW_IS_FASTER);
+    double sent = CACurrentMediaTime();
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     [self move];
+    double left = sent + VIEW_IS_FASTER - CACurrentMediaTime();
+    if (left > 0) sleep_for(left);
     [CATransaction commit];
     [CATransaction flush];
 }
