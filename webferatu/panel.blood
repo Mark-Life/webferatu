@@ -195,7 +195,7 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
         .Page { page } => { w.tabs[i].page = move page; w.told.push(Event { id, what: .Page }) }
         .Key { letter, code, mods } => w.key(letter, code, mods)
         .Began => w.tabs[i].lines.clear()
-        .Saw { ticket, png, width, height, text, cut } => w.saw(i, ticket, move png, width, height, move text, cut)
+        .Saw { ticket, png, width, height, text, cut, silent } => w.saw(i, ticket, move png, width, height, move text, cut, silent)
         .Picked { found } => if w.tabs[i].picking || found is .Some(_) { w.picked(i, move found) }
         .Closed => { w.close_tab(i); w.told.push(Event { id, what: .Closed }) }
         .Told { what } => match move what {

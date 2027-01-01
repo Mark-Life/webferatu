@@ -23,6 +23,8 @@ uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; 
 void check_own_clipboard(void) {}
 void check_wide_scroll_bars(void) {}
 uint32_t check_copied(uint8_t *out, size_t len) { return 0; }
+uint32_t check_pointers(uint64_t h) { return 0; }
+void check_magnify(uint64_t h, float by) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
 uint32_t check_catch_questions(void) { return 0; }
 uint32_t check_questions(void) { return 0; }

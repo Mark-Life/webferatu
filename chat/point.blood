@@ -33,6 +33,7 @@ fn whole(v: f32) -> i64 { v.round().to_i64() }
 pub fn seen(s: webferatu.Sight) -> str {
     let all = s.text.split("\n")
     let lines: Vec<str> = ["Page: ${s.page.address}", "Picture: PNG, ${s.png.len()} bytes, ${whole(s.width)} x ${whole(s.height)} points", "Errors: ${s.errors.len()}, not loaded: ${s.missing.len()}", ""]
+    if s.silent { lines.push("The page did not answer.") }
     for i in 0..std.num.min(all.len(), 24) { lines.push(all[i].clone()) }
     if all.len() > 24 { lines.push("... and ${all.len() - 24} lines more") }
     lined(lines)

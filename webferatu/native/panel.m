@@ -170,6 +170,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     if (!all) return;
     [self.page callAsyncJavaScript:@"if(document.readyState==='loading')await new Promise(r=>addEventListener('DOMContentLoaded',r,{once:true}))" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) { for (void (^f)(void) in all) [self when_ready:f]; }];
 }
+- (void)hangs { [self.pointer stop]; [super hangs]; }
 - (bool)by_person { return !self.spent && CACurrentMediaTime() - self.touched < CLICK; }
 
 - (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))answer {
