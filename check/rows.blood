@@ -16,6 +16,8 @@ fn rows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     b.titled(mut r, "a page", "page b", id)
     other_row(mut b, mut r, id)
     numbers(mut b, mut r, id)
+    forgotten(mut b, mut r, id, window)
+    long_ago(mut b, mut r, id)
     inside(mut b, mut r, id)
     answers(mut b, mut r, id, at)
     b.web.close(id)
@@ -83,6 +85,35 @@ fn numbers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     let _ = b.ask(mut r, id, "x.textContent='Order 18';y.parentNode.remove();return 1")
     b.acts(mut r, "the order of the next row moved up: no clock", gone("it says \"Cancel\" in \"Order 18\" now"), id, .Click { on: on(list, "\"Cancel\"") })
     b.is("  not clicked", "\"none\"", b.ask(mut r, id, "return hit"))
+}
+
+/// The row whose words moved up is gone, and WebKit has forgotten it too.
+fn forgotten(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let list = b.put(mut r, id, "<ul><li><b id=x>Order 17</b> <button onclick='hit=x.textContent'>Cancel</button><li><b id=y>Order 18</b> <button>Cancel</button></ul>")
+    let _ = b.ask(mut r, id, "self.row=new WeakRef(y.parentNode);x.textContent='Order 18';y.parentNode.remove();return 1")
+    let there = true
+    for _ in 0..30u64 {
+        if Probe.collect(window) == 0 { let _ = b.ask(mut r, id, "for(let i=0;i<100;i++)new Array(100000).fill(i);return 1") }
+        b.wait(mut r, 0.1)
+        if !there { break }
+        there = b.ask(mut r, id, "return !!row.deref()") == "true"
+    }
+    b.yes("the other row is gone and forgotten", !there)
+    b.acts(mut r, "  its order is not taken for a clock", gone("it says \"Cancel\" in \"Order 18\" now"), id, .Click { on: on(list, "\"Cancel\"") })
+    b.is("  not clicked", "\"none\"", b.ask(mut r, id, "return hit"))
+}
+
+/// Each key gives the button another word, more often than words are kept.
+fn long_ago(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let t = b.put(mut r, id, "<button id=x onclick='hit=1'>Keep</button><button onclick='n++'>Same</button>")
+    let _ = b.ask(mut r, id, "self.k=0;onkeydown=()=>{k++;x.textContent='Delete '+String.fromCharCode(65+k%26)};return 1")
+    for _ in 0..55u64 { let _ = b.web.act(id, .Key { key: "Escape" }) }
+    let one = b.web.act(id, .Click { on: on(t, "\"Keep\"") })
+    let two = b.web.act(id, .Click { on: on(t, "\"Same\"") })
+    let got = b.until(mut r, id, 60.0) { w => if w is .Did { ticket, .. } { ticket == one } else { false } }
+    b.is("55 acts later the button has other words", gone("it says \"Delete D\" now"), if got is .Some(w) && w is .Did { did: d, .. } { did(d) } else { "nothing" })
+    b.is("  one that is as before is clicked", "done", b.came(mut r, id, two))
+    b.is("  only that", "\"none 1\"", b.ask(mut r, id, "onkeydown=null;return hit+' '+n"))
 }
 
 /// What stands in an element, and what it does not say.

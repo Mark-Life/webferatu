@@ -7,7 +7,7 @@
     "const all=(r,s)=>(type(r)===9?P(Document,'querySelectorAll'):type(r)===11?P(DocumentFragment,'querySelectorAll'):P(Element,'querySelectorAll'))(r,s);" \
     "const clean=(s,n)=>{s=String(s??'').slice(0,n*4).replace(/[\\s\\p{Cc}\\p{Cs}]+/gu,' ').trim();return s.length>n?s.slice(0,n).replace(/\\p{Cs}$/u,'')+'...':s};" \
     "const words=(e,n)=>clean(inner(e)??raw(e),n),q=s=>JSON.stringify(s);" \
-    "const names=globalThis[Symbol.for('webferatu')]??=new WeakMap,back=globalThis[Symbol.for('webferatu.back')]??=new Map,said=globalThis[Symbol.for('webferatu.said')]??=new WeakMap;let next=from;const name=e=>{let n=names.get(e);if(!n){names.set(e,n='e'+ ++next);back.set(n,new WeakRef(e))}return n};" \
+    "const names=globalThis[Symbol.for('webferatu')]??=new WeakMap,back=globalThis[Symbol.for('webferatu.back')]??=new Map,said=globalThis[Symbol.for('webferatu.said')]??=new Map;let next=from;const name=e=>{let n=names.get(e);if(!n){names.set(e,n='e'+ ++next);back.set(n,new WeakRef(e))}return n};" \
     /* The role of an element that a person can use, or nothing. */ \
     "const INPUTS={checkbox:'checkbox',radio:'radio',range:'slider',file:'file',submit:'button',button:'button',reset:'button',image:'button',color:'color',password:'password',hidden:''},ROLES=['button','link','tab','menuitem','menuitemcheckbox','menuitemradio','checkbox','radio','switch','option','combobox','textbox','searchbox','slider','spinbutton','treeitem'];" \
     "const pointer=e=>e&&type(e)===1&&getComputedStyle(e).cursor==='pointer';" \
@@ -31,4 +31,9 @@
      "if(FIELDS.includes(role(e))&&own_of(e))return '';let some='';for(let n=up(e);n;n=up(n)){if(type(n)===11)continue;if(type(n)!==1||fits(n,'html,body,main,nav,header,footer,table,ul,ol')||raw(n).length>1000)break;const s=less(n);if(s.length>200)break;if(s&&plain(n,e))return s;if(!fits(e,'a')&&all(n,'a[href]').length)some||=s}return some};" \
     "const says=e=>[own_of(e),around(e),local(e)==='a'?attr(e,'href')??'':''];" \
     /* 0: the same. 1: only numbers are others. */ \
-    "const bare=s=>s.replace(/\\d[\\d.,:]*/g,'0'),differ=(a,b)=>a.every((x,i)=>x===b[i])?0:a[2]===b[2]&&bare(a[0])===bare(b[0])&&bare(a[1])===bare(b[1])?1:2,with_row=(s,row)=>s+(row?' in '+q(clean(row,120)):'');"
+    "const bare=s=>s.replace(/\\d[\\d.,:]*/g,'0'),differ=(a,b)=>a.every((x,i)=>x===b[i])?0:a[2]===b[2]&&bare(a[0])===bare(b[0])&&bare(a[1])===bare(b[1])?1:2,with_row=(s,row)=>s+(row?' in '+q(clean(row,120)):'');" \
+    /* `said`, by name: the last look with this element, and its words with the look that first had them. An element that is gone still counts, as another one may say its words now. */ \
+    /* What is older than `KEPT` looks goes, but never the last words of an element in the page. `lost`: who read only this look or an older one cannot be told what it read. */ \
+    "const KEPT=50,lose=n=>said.lost=Math.max(said.lost??-1,n),words_at=(id,look)=>said.get(id)?.all.filter(s=>s[0]<=look).at(-1)?.[1];" \
+    "const keep_words=(id,w,look)=>{let s=said.get(id);if(!s)said.set(id,s={seen:0,all:[]});s.seen=look;if(!s.all.length||differ(s.all.at(-1)[1],w))s.all.push([look,w]);while(s.all[1]?.[0]<look-KEPT){lose(s.all[1][0]-1);s.all.shift()}};" \
+    "const forget=look=>{for(const [id,s] of said){if(s.seen>=look-KEPT)continue;const e=back.get(id)?.deref();if(e&&P(Node,'isConnected')(e))continue;lose(s.seen);said.delete(id)}};"
