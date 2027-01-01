@@ -64,17 +64,18 @@ static NSString *const LAST_JS =
     return [p respondsToSelector:NSSelectorFromString(@"_networkRequestsInProgress")] && [[p valueForKey:@"_networkRequestsInProgress"] boolValue];
 }
 
-// Two frames between two looks: a page that had no time to move is not one at rest.
+// Two frames between two looks: a page that had no time to move is not one at rest. Older systems do not show an animation of CSS in such a look, so the page is asked too.
 - (void)watch {
     if (!self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
-    [self.slot.page callAsyncJavaScript:@"await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));return document.readyState==='complete'&&document.fonts.status==='loaded'" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id ready, NSError *e) {
+    [self.slot.page callAsyncJavaScript:@"await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
+     "return document.readyState!=='complete'||document.fonts.status!=='loaded'?0:document.getAnimations().some(a=>a.playState==='running'&&a.timeline===document.timeline)?1:2" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(NSNumber *now, NSError *e) {
         if (self.last || self.done || !self.slot || self.slot.dead) return;
-        if (![ready isEqual:@YES]) { [self in:EVERY do:^{ [self watch]; }]; return; }
+        if (!now.intValue) { [self in:EVERY do:^{ [self watch]; }]; return; }
         if (!self.loaded) self.loaded = CACurrentMediaTime();
-        [self snapshot:@(MIN(LOOK, NSWidth(self.slot.box.bounds))) then:^(CGImageRef i) { [self compare:i]; }];
+        [self snapshot:@(MIN(LOOK, NSWidth(self.slot.box.bounds))) then:^(CGImageRef i) { [self compare:i moves:now.intValue == 1]; }];
     }];
 }
-- (void)compare:(CGImageRef)i {
+- (void)compare:(CGImageRef)i moves:(bool)moves {
     if (self.last) return;
     NSMutableData *look = [NSMutableData dataWithLength:CC_SHA256_DIGEST_LENGTH];
     NSData *bits = i ? CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(i))) : nil;
@@ -84,7 +85,7 @@ static NSString *const LAST_JS =
     double t = CACurrentMediaTime();
     bool busy = self.busy;
     if (busy) self.loaded = t;
-    if (![look isEqual:self.look]) { self.look = look; self.same_since = t; self.same = 0; }
+    if (moves || ![look isEqual:self.look]) { self.look = look; self.same_since = t; self.same = 0; }
     self.same++;
     if (self.same >= LOOKS && t - self.same_since >= (busy ? OPEN_REQUEST : STILL)) { [self take:READY]; return; }
     if (t - self.loaded >= MOVING) { [self take:IS_MOVING]; return; }
