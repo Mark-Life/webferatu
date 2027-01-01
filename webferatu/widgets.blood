@@ -12,7 +12,9 @@ enum Ask { Unselect { n: u32 }, Style { n: u32 }, Tell { n: u32, json: str }, Ru
 
 pub struct Widgets {
     priv list: Vec<Widget> = []
+    priv tabs: Vec<Tab> = []
     priv asks: Vec<Ask> = []
+    priv forgets: Vec<str> = []
     /// Pages to end. They go before any page begins, so a new one is never among them.
     priv closes: Vec<Spot> = []
     priv told: Vec<Event> = []
@@ -22,6 +24,8 @@ pub struct Widgets {
     /// The queue of the widgets that nobody sees.
     priv home: u64 = 0
     priv focus: ui.Id = ui.Id.none()
+    /// How many dialogs of the app lie above each other.
+    priv dialogs: u32 = 0
     priv away: Away = Away {}
     priv most: u64 = 10
     priv turns: u64 = 0
@@ -55,7 +59,9 @@ pub fn Widgets.open(mut w: Widgets, html: str, move options: Options) -> Id {
 }
 
 /// Loads the page again, in a new process. Its state is lost, but for what it gave to `webferatu.save`.
+/// For a panel it is `go` with `Reload`.
 pub fn Widgets.reload(mut w: Widgets, id: Id) {
+    w.go(id, .Reload)
     let .Some(i) = w.at(id) else { return }
     w.end(i)
     w.again(i)
@@ -95,6 +101,7 @@ fn Widgets.no_answers(mut w: Widgets, i: u64, why: str) {
 }
 
 pub fn Widgets.close(mut w: Widgets, id: Id) {
+    if w.tab(id) is .Some(i) { w.close_tab(i); return }
     let .Some(i) = w.at(id) else { return }
     w.end(i)
     let _ = w.list.remove(i) ?? { return }
@@ -114,7 +121,7 @@ pub fn Widgets.draw<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
 pub fn Widgets.height(w: Widgets, id: Id) -> f32 { if w.at(id) is .Some(i) { w.list[i].fit.points } else { 0.0 } }
 
 /// Why it does not run, if it does not.
-pub fn Widgets.stopped(w: Widgets, id: Id) -> Option<Why> { if w.at(id) is .Some(i) { w.list[i].stopped } else { .None } }
+pub fn Widgets.stopped(w: Widgets, id: Id) -> Option<Why> { if w.at(id) is .Some(i) { w.list[i].stopped } else if w.tab(id) is .Some(i) { w.tabs[i].stopped } else { .None } }
 
 /// Another rule for the height. The width is that of the place in the page.
 pub fn Widgets.resize(mut w: Widgets, id: Id, height: Height) {
@@ -147,6 +154,7 @@ pub fn Widgets.tell(mut w: Widgets, id: Id, json: str) {
 /// It comes once for each ticket, as an error when the page ended before. Only a closed widget tells nothing.
 pub fn Widgets.run(mut w: Widgets, id: Id, script: str) -> u32 {
     w.tickets += 1
+    if w.tab(id) is .Some(i) { w.run_in_tab(i, script); return w.tickets }
     let .Some(i) = w.at(id) else { return w.tickets }
     w.list[i].runs.push(w.tickets)
     w.list[i].used = true
@@ -170,6 +178,8 @@ fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
 fn Widgets.send(mut w: Widgets, only_unseen: bool) needs { Engine } {
     if w.home == 0 { w.home = hidden(w.window) }
     for at in std.mem.take(mut w.closes) { Engine.close(at) }
+    for name in move std.mem.take(mut w.forgets) { Engine.forget(name) }
+    if !only_unseen { for i in 0..w.tabs.len() { w.turn_tab(i) } }
     let i: u64 = 0
     while i < w.list.len() {
         let id = w.list[i].id
@@ -213,11 +223,14 @@ fn Widgets.move_to(mut w: Widgets, window: u64) needs { Engine } {
         w.end(i)
         w.again(i)
     }
+    w.leave_window()
     for at in std.mem.take(mut w.closes) { Engine.close(at) }
     w.window = window
 }
 
 fn Widgets.ends_now(w: Widgets, n: u32) -> bool { for at in w.closes { if at.n == n { return true } }; false }
+
+fn Widgets.key(w: Widgets, letter: i64, code: i64, mods: u64) needs { ui.WindowHost } { let _ = ui.WindowHost.post_event(w.window, ui.engine.EV_KEY.to_u64(), mods, letter, code) }
 
 /// Takes the notes of the engine. True when a height or a place without a page changed.
 fn Widgets.listen(mut w: Widgets) -> bool needs { Engine, ui.WindowHost } {
@@ -230,7 +243,7 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
     let changed = false
     while Engine.next(window) is .Some(pair) {
         let (n, note) = pair
-        let .Some(i) = w.at(Id { n }) else { continue }
+        let .Some(i) = w.at(Id { n }) else { if !w.ends_now(n) { w.hear_tab(n, move note) }; continue }
         let id = Id { n }
         // The page before a `reload` ends with the next turn. Only what it saved is still of use.
         let over = w.ends_now(n)
@@ -246,10 +259,11 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
                     w.told.push(Event { id, what: .Height { points: f.points, content: f.content } })
                 }
             }
-            .Key { letter, code, mods } => { let _ = ui.WindowHost.post_event(w.window, ui.engine.EV_KEY.to_u64(), mods, letter, code) }
+            .Key { letter, code, mods } => w.key(letter, code, mods)
             .Picture { png, width, height, end } => w.taken(i, move png, width, height, end)
             .Touched => w.list[i].used = true
             .Dropped { drawn } => { w.gone(i, drawn); if !drawn { changed = true } }
+            .Page { .. } | .Opened { .. } | .Closed => ()
             .Stays => if w.list[i].stage == .Leaves || w.list[i].stage == .Returns { w.list[i].stage = .Live }
             .Unsaved => { w.list[i].used = true; w.list[i].saves = false }
             .Told { what } => {

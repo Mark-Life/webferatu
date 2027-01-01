@@ -1,0 +1,69 @@
+// A small site on 127.0.0.1 for panels. Until `check_site_open` nobody answers at its port.
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static int site;
+static struct sockaddr_in place;
+static _Atomic int times, go_on;
+void check_site_go_on(void) { go_on = 1; }
+
+// A crypto key that no script can read, kept in a store: WebKit wants a secret of the app for that.
+#define STORES_KEY "async()=>{const d=await new Promise((y,n)=>{const r=indexedDB.open('k',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>y(r.result);r.onerror=n}),q=f=>new Promise((y,n)=>{const r=f(d.transaction('k','readwrite').objectStore('k'));r.onsuccess=()=>y(r.result);r.onerror=n}),way={name:'AES-GCM',iv:new Uint8Array(12)};let have=await q(s=>s.get('all'));if(!have){const key=await crypto.subtle.generateKey({name:'AES-GCM',length:128},false,['encrypt','decrypt']);have={key,text:await crypto.subtle.encrypt(way,key,new TextEncoder().encode('words'))};await q(s=>s.put(have,'all'));return 'made'}else return 'read '+new TextDecoder().decode(await crypto.subtle.decrypt(way,have.key,have.text))}"
+
+static const struct { const char *path, *more, *body; } PAGES[] = {
+    { "/a", "", "<title>page a</title>a" },
+    { "/b", "", "<title>page b</title>b" },
+    { "/gray", "", "<title>gray</title><body style='background:#123456'>" },
+    { "/tall", "", "<title>tall</title><meta name=color-scheme content='light dark'><body style='margin:0'><input id=i style='position:fixed;left:20px;top:20px;width:200px'><div style='height:5000px'></div>" },
+    { "/shop", "", "<!doctype html><title>Tea shop</title><meta name=color-scheme content='light dark'><style>body{font:15px system-ui;margin:0;background:light-dark(#faf7f2,#1b1a18);color:light-dark(#2c2620,#eee6da)}header{padding:22px 28px;display:flex;justify-content:space-between;border-bottom:1px solid #8884}h1{font-size:26px;margin:28px 28px 4px}p{margin:0 28px 22px;opacity:.7}main{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:0 28px}div{border-radius:14px;background:light-dark(#fff,#282622);padding:16px;box-shadow:0 1px 3px #0003}i{display:block;height:110px;border-radius:9px;margin-bottom:12px}b{float:right}a{display:inline-block;margin-top:12px;padding:7px 14px;border-radius:8px;background:#3a7d5c;color:#fff;text-decoration:none}</style><header><strong>Leaf and Cup</strong><span>Basket (2)</span></header><h1>New this week</h1><p>Small farms, picked in spring.</p><main></main><script>for(const [n,p,c] of [['Sencha','12','#9fc08a'],['Oolong','16','#c9a26b'],['Assam','9','#a8583a'],['White Peony','21','#d9d2b8'],['Genmaicha','11','#b7b06a'],['Earl Grey','10','#6f7f9c']])document.querySelector('main').insertAdjacentHTML('beforeend',`<div><i style='background:linear-gradient(135deg,${c},${c}88)'></i><b>${p} EUR</b>${n}<br><a href='/a'>Add</a></div>`)</script>" },
+    { "/zip", "Content-Type: application/zip\r\n", "PK" },
+    { "/set", "Set-Cookie: kept=yes; Max-Age=86400\r\n", "<title>wait</title><script>localStorage.kept='yes';document.title='set'</script>" },
+    { "/get", "", "<title>wait</title><script>document.title=document.cookie+'|'+localStorage.kept</script>" },
+    { "/mail", "", "<title>mail</title><a href='mailto:a@b.c' style='position:fixed;inset:0'>mail</a>" },
+    { "/mails-alone", "", "<title>alone</title><script>location='mailto:a@b.c'</script>" },
+    { "/opens", "", "<title>opens</title><a onclick=\"w=window.open('/child');return false\" href='#' style='position:fixed;inset:0'>open</a><script>onmessage=e=>document.title='heard '+e.data</script>" },
+    { "/opens-alone", "", "<title>wait</title><script>document.title=window.open('/child')?'opened':'refused'</script>" },
+    { "/child", "", "<title>child</title><script>opener.postMessage('hello','*')</script>" },
+    { "/endless", "", "<title>endless</title><script>setTimeout(()=>{for(;;);},300)</script>" },
+    { "/file", "", "<title>file</title><input type=file id=f style='position:fixed;inset:0;width:100%;height:100%'><script>f.oncancel=()=>document.title='no file';f.onchange=()=>document.title='a file'</script>" },
+    { "/asks", "", "<title>wait</title><script>alert(1);const said=[confirm(1),prompt(1)],slow=()=>new Promise(r=>setTimeout(r,2000,'nothing'));(async()=>{for(const f of [()=>navigator.mediaDevices.getDisplayMedia()])said.push(await Promise.race([(async()=>f())().then(()=>'yes',()=>'no'),slow()]));said.push(!!(self.SpeechRecognition||self.webkitSpeechRecognition));document.title=said.join()})()</script>" },
+    { "/where", "", "<title>wait</title><script>navigator.geolocation.getCurrentPosition(()=>document.title='here',()=>document.title='no place')</script>" },
+    { "/keys", "", "<title>keys</title><input id=i><script>let log='',use='';onkeydown=e=>{log+=(e.metaKey?'cmd-':'')+e.key+' ';if(e.key===use)e.preventDefault()}</script>" },
+    { "/crypto", "", "<title>wait</title><script>(" STORES_KEY ")().catch(e=>'error '+e).then(x=>document.title=x)</script>" },
+    { "/worker", "", "<title>wait</title><script>(async()=>{navigator.serviceWorker.onmessage=e=>document.title=e.data;await navigator.serviceWorker.register('/worker.js');(await navigator.serviceWorker.ready).active.postMessage(1)})().catch(e=>document.title='error '+e)</script>" },
+    { "/worker.js", "Content-Type: text/javascript\r\n", "onmessage=e=>(" STORES_KEY ")().catch(x=>'error '+x).then(x=>e.source.postMessage(x))" },
+    { "/framed", "", "<title>wait</title><script>onmessage=e=>document.title=e.data;const f=document.createElement('iframe');f.style='position:fixed;inset:0;width:100%;height:100%;border:0';f.src='http://localhost:'+location.search.slice(1)+'/wants';document.documentElement.append(f)</script>" },
+    { "/wants", "", "<body style='height:100vh;margin:0'><script>onclick=()=>document.requestStorageAccess().then(()=>parent.postMessage('access yes','*'),()=>parent.postMessage('access no','*'));parent.postMessage('ready','*')</script>" },
+};
+
+static void *answer(void *arg) {
+    int c = (int)(intptr_t)arg, yes = 1; char b[8192], path[256] = ""; size_t n = 0; ssize_t got;
+    struct timeval t = { 2, 0 }; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
+    while (n < sizeof b - 1 && (got = read(c, b + n, sizeof b - 1 - n)) > 0) { n += (size_t)got; b[n] = 0; if (strstr(b, "\r\n\r\n")) break; }
+    if (n) sscanf(b, "%*s %255s", path);
+    path[strcspn(path, "?")] = 0;
+    if (!strcmp(path, "/held")) for (int i = 0; i < 3000 && !go_on; i++) usleep(10000);
+    const char *state = "404 Not Found", *more = "", *body = "<title>not there</title>"; char own[64];
+    for (size_t i = 0; i < sizeof PAGES / sizeof *PAGES; i++) if (!strcmp(path, PAGES[i].path)) state = "200 OK", more = PAGES[i].more, body = PAGES[i].body;
+    if (!strcmp(path, "/count")) { snprintf(own, sizeof own, "<title>count %d</title>", ++times); state = "200 OK"; body = own; }
+    if (!strcmp(path, "/secret")) { state = "401 Unauthorized"; more = "WWW-Authenticate: Basic realm=\"check\"\r\n"; body = "<title>secret</title>"; }
+    if (!strcmp(path, "/held")) { state = "200 OK"; body = "<title>held</title>"; }
+    if (n) dprintf(c, "HTTP/1.1 %s\r\n%s%sCache-Control: no-store\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", state, strstr(more, "Content-Type") ? "" : "Content-Type: text/html\r\n", more, strlen(body), body);
+    close(c);
+    return NULL;
+}
+static void *serve(void *arg) { for (;;) { int c = accept(site, NULL, NULL); if (c < 0) continue; pthread_t t; pthread_create(&t, NULL, answer, (void *)(intptr_t)c); pthread_detach(t); } }
+
+uint32_t check_site_port(void) {
+    place = (struct sockaddr_in){ .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; socklen_t l = sizeof place;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    bool wrong = bind(s, (void *)&place, sizeof place) || getsockname(s, (void *)&place, &l);
+    close(s);
+    return wrong ? 0 : ntohs(place.sin_port);
+}
+uint32_t check_site_open(void) { pthread_t t; site = socket(AF_INET, SOCK_STREAM, 0); return !bind(site, (void *)&place, sizeof place) && !listen(site, 64) && !pthread_create(&t, NULL, serve, NULL); }

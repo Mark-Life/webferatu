@@ -112,6 +112,9 @@ layer Modelled: Engine needs { Table } {
     fn picture(at: Spot, _within: f32, _color: str) -> () { Table.ask(at.n, "picture", .Some(.Picture { png: [1u8], width: 1.0, height: 1.0, end: .Now })) }
     fn wait(_seconds: f64) -> () { () }
     fn close(at: Spot) -> () { Table.close(at.n) }
+    fn browse(_at: Spot, _address: str, _panel: Panel) -> bool { false }
+    fn ask(_at: Spot, _what: Do) -> () { () }
+    fn forget(_store: str) -> () { () }
     fn drop(at: Spot, _color: str) -> () { Table.drop(at.n) }
     fn stay(at: Spot) -> () { Table.stay(at.n) }
     fn unselect(at: Spot) -> () { Table.ask(at.n, "unselect", .None) }

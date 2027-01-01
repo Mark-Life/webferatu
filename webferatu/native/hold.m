@@ -25,7 +25,7 @@ enum { AT_MOST = 200 };
     if (!self.held.count) {
         __weak WFHeld *first = h; uint64_t window = self.window_id; uint32_t n = self.n;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(WAITS * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            WFSlot *s = wf_find(window, n);
+            WFSlot *s = wf_widget(window, n);
             if (first && s.held.firstObject == first) [s forget_held];
         });
     }
@@ -73,7 +73,7 @@ enum { AT_MOST = 200 };
 - (void)mouseUp:(NSEvent *)e { self.pressed = false; [self press:e]; }
 - (void)keyUp:(NSEvent *)e { [self press:e]; }
 - (BOOL)performKeyEquivalent:(NSEvent *)e { return self.window.firstResponder == self && [self hold_command:e]; }
-- (void)keyDown:(NSEvent *)e { if (![self not_for_page:e]) [self press:e]; }
+- (void)keyDown:(NSEvent *)e { if (![self gives_back:e]) [self press:e]; }
 
 // Command and a letter that stays in the widget. The menu bar must not get it while the page cannot.
 - (bool)hold_command:(NSEvent *)e {
@@ -81,15 +81,5 @@ enum { AT_MOST = 200 };
     if (self.giving || !self.waits_for_page || !(e.modifierFlags & NSEventModifierFlagCommand) || wf_app_shortcut(e, &letter)) return false;
     [self used_by_person];
     return [self hold:e];
-}
-// Escape gives the keys back, and a shortcut of the app goes there. Neither ever waits.
-- (bool)not_for_page:(NSEvent *)e {
-    uint32_t letter;
-    if (e.keyCode == 53) { [self unfocus]; return true; }
-    if (!wf_app_shortcut(e, &letter)) return false;
-    NSEventModifierFlags f = e.modifierFlags;
-    unsigned mods = 1 | (f & NSEventModifierFlagShift ? 2 : 0) | (f & NSEventModifierFlagOption ? 4 : 0) | (f & NSEventModifierFlagControl ? 8 : 0) | (e.isARepeat ? 16 : 0);
-    wf_note(self, KEY, letter, e.keyCode, mods, 0, nil);
-    return true;
 }
 @end

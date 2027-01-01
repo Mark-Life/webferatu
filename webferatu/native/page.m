@@ -105,7 +105,7 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 }
 - (void)keyDown:(NSEvent *)e {
     [self touch];
-    if (![self.slot not_for_page:e] && ![self.slot hold:e]) [super keyDown:e];
+    if (![self.slot gives_back:e] && ![self.slot hold:e]) [super keyDown:e];
 }
 - (void)keyUp:(NSEvent *)e { if (![self.slot hold:e]) [super keyUp:e]; }
 - (void)mouseDown:(NSEvent *)e { self.slot.pressed = true; [self touch]; if (![self.slot hold:e]) [super mouseDown:e]; }

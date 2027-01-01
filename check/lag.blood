@@ -9,13 +9,17 @@ const EDGE: f32 = 8.0
 const LONG_RULER: u64 = 100
 const SHORT_RULER: u64 = 6
 const LINES: u64 = 80
+/// So narrow that the widget can still be read when the window is at its smallest.
+const PANEL: f32 = 240.0
 const RULER: str = "<style>body{margin:0;font:13px system-ui;background:#eee}i{position:absolute;width:4px;height:40px;background:#fff}p{position:absolute;margin:0;left:50px;line-height:40px}</style><div id=d style='position:relative;background:linear-gradient(90deg,#000 32px,#eee 32px)'></div><script>const add=(tag,x,y,s)=>{let e=document.createElement(tag);e.style.left=x+'px';e.style.top=y+'px';e.textContent=s;d.append(e)};d.style.height=rows*40+'px';for(let j=0;j<rows;j++){let k=j+from;for(let b=0;b<8;b++)if((k&1|k<<1)>>b&1)add('i',b*4,j*40,'');add('p',50,j*40,'Row '+k+' of the ruler')}webferatu.send(1)</script>"
+/// A page that never rests, for a panel.
+const MOVES: str = "data:text/html,<canvas id=c width=600 height=900 style='width:300px'></canvas><p id=p></p><script>const x=c.getContext('2d');let n=0;(function f(){n++;x.clearRect(0,0,600,900);for(let i=0;i<200;i++){x.fillStyle='hsl('+(i*2+n)+' 80 50)';x.fillRect(300+Math.sin(n/30+i)*250,450+Math.cos(n/40+i*2)*400,20,20)}p.textContent=('words '+n+' ').repeat(40);requestAnimationFrame(f)})()</script>"
 const WORDS: str = "The answer comes word by word and the text gets longer until it fills many lines. "
 
 @derive(Copy)
 enum Move { Wheel { down: f32 } }
 
-struct Sheet { part: str, ids: Vec<webferatu.Id> = [], above: u64 = 200, below: u64 = 20, list: ui.VList }
+struct Sheet { part: str, ids: Vec<webferatu.Id> = [], above: u64 = 200, below: u64 = 20, list: ui.VList, panel: Option<webferatu.Id> = .None }
 
 fn gray(s: u8) -> ui.Color { ui.Color.srgb(s, s, s, 1.0) }
 
@@ -45,6 +49,15 @@ fn beside(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>, i: u64, rows: 
 fn some(n: u64) -> str { "${WORDS.repeat(n / WORDS.len())}${WORDS[0..n % WORDS.len()]}" }
 
 fn draw_lag(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>) {
+    let .Some(id) = s.panel else { draw_part(s, web, mut v); return }
+    let red = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 0u8, 0u8, 1.0)) })
+    v.row("both", ui.Box { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+        v.stack("chat", ui.Box.fill()) { mut v => draw_part(s, web, mut v) }
+        v.col("side", ui.Box { w: .Fixed { pt: PANEL }, h: .Fill, pad: ui.Insets.all(EDGE), style: red }) { mut v => web.fill(mut v, "panel", id) }
+    }
+}
+
+fn draw_part(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>) {
     let page = v.style(ui.Style { bg: .Some(gray(128u8)), pad: ui.Insets.all(20.0) })
     if s.part.starts_with("list") {
         let at = s.list.shown()
@@ -91,8 +104,8 @@ fn lag_turn(mut s: Sheet, mut web: webferatu.Widgets, mut r: ui.app.Runner<ui.ap
     if changed { r.invalidate(ui.app.MAIN) }
 }
 
-/// 0 when the part was measured. `late`: each move of a widget comes one step late, to see that this is found.
-fn lag(part: str, late: bool) -> u8 needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+/// 0 when the part was measured. `panel`: a live one stands beside the page. `late`: each move of a widget comes one step late, to see that this is found.
+fn lag(part: str, how: Vec<str>) -> u8 needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let heights: Vec<i64> = [ui.engine.units(if r % 4 == 2 { ROW * SHORT_RULER.to_f32() + 2.0 * EDGE + 12.0 } else { 60.0 }) for r in 0..LINES]
     let heads: Vec<bool> = [false for _ in 0..LINES]
     let s = Sheet { part: part.clone(), list: ui.VList.from(LINES, 0, heights, heads, 700.0, 300.0) }
@@ -100,6 +113,7 @@ fn lag(part: str, late: bool) -> u8 needs { std.sys.Stdio, ui.WindowHost, webfer
     let r = ui.app.Runner.open<ui.app.Main, Move>()
     defer r.close()
     lag_turn(mut s, mut web, mut r)
+    if how.contains("panel") { s.panel = .Some(web.browse(MOVES, webferatu.Panel { store: .Memory })) }
     let window = r.window_handle(ui.app.MAIN)
     let from = ui.WindowHost.now_ns()
     if part == "many" { s.ids = open_many(mut web) }
@@ -124,7 +138,7 @@ fn lag(part: str, late: bool) -> u8 needs { std.sys.Stdio, ui.WindowHost, webfer
     }
     let stream = part == "stream"
     if stream { r.set_idle_wait_ms(5) }
-    Probe.lag(window, part, if late { 1 } else { 0 })
+    Probe.lag(window, part, if how.contains("late") { 1 } else { 0 }, if s.panel is .Some(_) { 1 } else { 0 })
     let last = ui.WindowHost.now_ns()
     while Probe.lag_done() == 0 {
         lag_turn(mut s, mut web, mut r)

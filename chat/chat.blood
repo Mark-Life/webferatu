@@ -1,15 +1,14 @@
 /// The chat: texts and widgets in one page of `ui`.
 namespace webferatu.chat
 
-@derive(Copy)
-pub enum Msg { Theme, Dialog, Quote, NoQuote, Reload { id: webferatu.Id } }
+pub enum Msg { Theme, Dialog, Quote, NoQuote, Reload { id: webferatu.Id }, Browser { step: Step } }
 
 enum Part { Person { text: str }, Model { text: str }, Widget { id: webferatu.Id } }
 
 /// Text that is selected in a widget, and where.
 pub struct Selected { pub id: webferatu.Id, pub text: str, pub x: f32, pub below: f32 }
 
-pub struct Chat { pub dark: bool = false, pub dialog: bool = false, pub told: str = "Click a link or use the calculator", pub quoted: str = "", pub selected: Option<Selected> = .None, parts: Vec<Part> = [] }
+pub struct Chat { pub dark: bool = false, pub dialog: bool = false, pub told: str = "Click a link or use the calculator", pub quoted: str = "", pub selected: Option<Selected> = .None, pub browser: Browser = Browser {}, parts: Vec<Part> = [] }
 
 fn colors(dark: bool) -> ui.Theme { if dark { ui.Theme.dark() } else { ui.Theme.light() } }
 
@@ -39,28 +38,36 @@ pub fn Chat.widgets(c: Chat) -> Vec<webferatu.Id> {
 pub fn draw(c: Chat, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     let t = colors(c.dark)
     let ground = v.style(ui.Style { bg: .Some(t.bg), color: .Some(t.text) })
-    let quiet = v.style(ui.Style { color: .Some(t.muted) })
     v.key(ui.KeyIn.Char { ch: 107u32 }, ui.Mods { cmd: true }, .Dialog)
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v =>
-        v.col("window", ui.Box.fill()) { mut v =>
-            v.row("bar", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 90.0, top: 8.0, right: 16.0, bottom: 8.0 } }) { mut v =>
-                v.text_box("told", c.told, .Fill, .Hug, quiet)
-                ui.kit.button(mut v, "dialog", "Dialog", ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Dialog)
-                ui.kit.button(mut v, "theme", if c.dark { "Light" } else { "Dark" }, ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Theme)
-            }
-            if !c.quoted.is_empty() {
-                v.row("quoted", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 40.0, top: 0.0, right: 16.0, bottom: 8.0 } }) { mut v =>
-                    v.text_box("text", "Quoted: ${c.quoted}", .Fill, .Hug, quiet)
-                    ui.kit.button(mut v, "remove", "Remove", ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .NoQuote)
-                }
-            }
-            v.scroll("chat", ui.Box { w: .Fill, h: .Fill, gap: 14.0, pad: ui.Insets { left: 40.0, top: 12.0, right: 40.0, bottom: 40.0 } }) { mut v =>
-                for i in 0..c.parts.len() { part(c, i, web, t, mut v) }
-            }
+        v.row("halves", ui.Box.fill()) { mut v =>
+            half(c, web, mut v)
+            beside(c.browser, web, c.dark, mut v)
         }
         ui.kit.dialog(mut v, "above", c.dialog, "A Blood dialog", tokens(c.dark), .Dialog) { mut v =>
             v.text("words", "It stands above the widgets. Escape closes it.", ui.StyleId.none())
             ui.kit.button(mut v, "ok", "OK", ui.kit.ButtonStyle { kind: .Primary }, tokens(c.dark), .Dialog)
+        }
+    }
+}
+
+fn half(c: Chat, web: webferatu.Widgets, mut v: ui.View<Msg>) {
+    let t = colors(c.dark)
+    let quiet = v.style(ui.Style { color: .Some(t.muted) })
+    v.col("window", ui.Box.fill()) { mut v =>
+        v.row("bar", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 90.0, top: 8.0, right: 16.0, bottom: 8.0 } }) { mut v =>
+            v.text_box("told", c.told, .Fill, .Hug, quiet)
+            ui.kit.button(mut v, "dialog", "Dialog", ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Dialog)
+            ui.kit.button(mut v, "theme", if c.dark { "Light" } else { "Dark" }, ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Theme)
+        }
+        if !c.quoted.is_empty() {
+            v.row("quoted", ui.Box { gap: 8.0, align: .Center, pad: ui.Insets { left: 40.0, top: 0.0, right: 16.0, bottom: 8.0 } }) { mut v =>
+                v.text_box("text", "Quoted: ${c.quoted}", .Fill, .Hug, quiet)
+                ui.kit.button(mut v, "remove", "Remove", ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .NoQuote)
+            }
+        }
+        v.scroll("chat", ui.Box { w: .Fill, h: .Fill, gap: 14.0, pad: ui.Insets { left: 40.0, top: 12.0, right: 40.0, bottom: 40.0 } }) { mut v =>
+            for i in 0..c.parts.len() { part(c, i, web, t, mut v) }
         }
     }
 }
@@ -94,8 +101,8 @@ fn part(c: Chat, i: u64, web: webferatu.Widgets, t: ui.Theme, mut v: ui.View<Msg
     }
 }
 
-pub fn update(mut c: Chat, mut web: webferatu.Widgets, m: Msg) {
-    match m {
+pub fn update(mut c: Chat, mut web: webferatu.Widgets, move m: Msg) {
+    match move m {
         .Theme => {
             c.dark = !c.dark
             web.restyle_all(webferatu.Theme.of(c.dark, colors(c.dark)))
@@ -104,6 +111,7 @@ pub fn update(mut c: Chat, mut web: webferatu.Widgets, m: Msg) {
         .Quote => if c.selected is .Some(s) { c.quoted = s.text.clone(); web.unselect(s.id) }
         .NoQuote => c.quoted = ""
         .Reload { id } => web.reload(id)
+        .Browser { step } => c.browser.step(mut web, move step)
     }
 }
 
@@ -111,6 +119,7 @@ pub fn update(mut c: Chat, mut web: webferatu.Widgets, m: Msg) {
 pub fn Chat.listen(mut c: Chat, mut web: webferatu.Widgets) -> bool {
     let changed = false
     for e in move web.events() {
+        if c.browser.hear(web, e) { changed = true; continue }
         match e.what {
             .Message { json } => { c.told = "The calculator says $json"; changed = true }
             .Link { address } => { c.told = "A click on $address"; changed = true }
@@ -129,9 +138,9 @@ pub fn Chat.listen(mut c: Chat, mut web: webferatu.Widgets) -> bool {
 /// One turn of the loop of the demo.
 pub fn Chat.turn(mut c: Chat, mut web: webferatu.Widgets, mut r: ui.app.Runner<ui.app.Main, Msg>, visible: bool) -> bool needs { ui.WindowHost, webferatu.Engine } {
     let on = web.next(mut r, ui.app.MAIN, mut c,
-        { c, mut sh => sh.window_with(ui.app.MAIN, "Webferatu", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 820.0, h: 900.0 }, visible }, theme: tokens(c.dark) }) },
+        { c, mut sh => sh.window_with(ui.app.MAIN, "Webferatu", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: if c.browser.tabs.is_empty() { 820.0 } else { 1360.0 }, h: 900.0 }, visible }, theme: tokens(c.dark) }) },
         { _, c, web, mut v => draw(c, web, mut v) },
-        { mut c, mut web, move m, mut _cmds => update(mut c, mut web, m) })
+        { mut c, mut web, move m, mut _cmds => update(mut c, mut web, move m) })
     if c.listen(mut web) { r.invalidate(ui.app.MAIN) }
     on
 }

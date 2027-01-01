@@ -4,7 +4,7 @@
 @interface WFNote : NSObject
 @property (nonatomic) uint64_t window;
 @property (nonatomic) Head head;
-@property (nonatomic, weak) WFSlot *slot;
+@property (nonatomic, weak) WFPlace *slot;
 @property (nonatomic) NSData *text;
 @end
 @implementation WFNote @end
@@ -27,7 +27,8 @@ void wf_wake_in(double seconds) {
 // A picture is asked for, so it is no talk of the page.
 static uint64_t weight(WFNote *x) { return x.head.kind == PICTURE ? 0 : x.head.len; }
 
-static void put(WFSlot *s, uint32_t kind, double a, double b, double c, double d, NSData *bytes) {
+static void put(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSData *bytes) {
+    if (s.gone) return;
     if (!notes) notes = [NSMutableArray new];
     WFNote *note = [WFNote new];
     note.window = s.window_id; note.slot = s; note.text = bytes;
@@ -38,7 +39,7 @@ static void put(WFSlot *s, uint32_t kind, double a, double b, double c, double d
 }
 
 // Of these only the newest counts, so they need no limit.
-static void forget_last(WFSlot *s, uint32_t kind) {
+static void forget_last(WFPlace *s, uint32_t kind) {
     NSUInteger i = [notes indexOfObjectPassingTest:^BOOL(WFNote *x, NSUInteger i, BOOL *stop) { return x.slot == s && x.head.kind == kind; }];
     if (!notes || i == NSNotFound) return;
     s.unread--; s.heavy -= weight(notes[i]);
@@ -48,14 +49,14 @@ static void forget_last(WFSlot *s, uint32_t kind) {
 bool wf_too_long(NSString *s) { return [s lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > LONGEST; }
 
 // Said once for each load. It passes the limits itself.
-static void drop(WFSlot *s) {
+static void drop(WFPlace *s) {
     if (s.dropped) return;
     s.dropped = true;
     put(s, LINE, 0, 0, 0, 0, [@"error:webferatu: the page talks faster than the app reads, so some of it was dropped" dataUsingEncoding:NSUTF8StringEncoding]);
 }
 
-void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, double d, NSString *text) {
-    if (kind == SAVED || kind == SELECTED || kind == UNSAVED) forget_last(s, kind);
+void wf_note(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSString *text) {
+    if (kind == SAVED || kind == SELECTED || kind == UNSAVED || kind == PAGE) forget_last(s, kind);
     if (kind == SAVED) forget_last(s, UNSAVED);
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     if (talk && s.unread >= MOST) { drop(s); return; }
@@ -68,7 +69,7 @@ void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, double d, N
     put(s, kind, a, b, c, d, bytes);
 }
 
-void wf_line(WFSlot *s, NSString *level, NSString *text) { wf_note(s, LINE, 0, 0, 0, 0, [NSString stringWithFormat:@"%@:%@", level, text]); }
+void wf_line(WFPlace *s, NSString *level, NSString *text) { wf_note(s, LINE, 0, 0, 0, 0, [NSString stringWithFormat:@"%@:%@", level, text]); }
 
 void wf_picture(WFSlot *s, double width, double height, int why, NSData *png) { put(s, PICTURE, width, height, why, 0, png); }
 

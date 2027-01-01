@@ -1,0 +1,206 @@
+/// Panels: browser pages beside what `ui` draws. The place and the loop are those of the widgets, the rules are not: a panel goes to other pages and keeps its sign-ins.
+namespace webferatu
+
+@derive(Eq, Show)
+pub enum Store {
+    /// On disk, for all panels of this app with the same name. What a person signed in to is still there after the app starts again. Needs macOS 14.
+    Named { name: str }
+    /// For this panel and the windows that it opens, until they are closed.
+    Memory
+}
+
+pub struct Panel {
+    pub store: Store = .Named { name: "panels" }
+    pub zoom: f32 = 1.0
+    pub radius: f32 = 0.0
+    /// What the page sees as the name of the browser, after that of the engine. `None`: that of Safari, as some sites refuse a name they do not know.
+    pub browser: Option<str> = .None
+}
+
+/// What `Widgets.page` tells.
+@derive(Eq, Show)
+pub struct Page {
+    /// Also that of a page that did not load.
+    pub address: str = ""
+    pub title: str = ""
+    pub loading: bool = false
+    /// There is a page to go back to, or forward.
+    pub back: bool = false
+    pub forward: bool = false
+    /// Why nothing is shown at this address. `go` with `Reload` tries it again.
+    pub trouble: Option<Trouble> = .None
+}
+
+@derive(Eq, Show)
+pub enum Trouble {
+    /// Nobody answers there. For a page on this computer: the server does not run.
+    NoServer
+    /// No computer has this name.
+    NoName
+    /// This computer is not in the web.
+    Offline
+    TimeUp
+    /// The server cannot prove who it is.
+    BadCertificate
+    /// macOS lets this app load only `https`. See README.md for the lines in Info.plist.
+    NotSecure
+    /// This is no address of a page.
+    BadAddress
+    /// What is there is a file, not a page.
+    NoPage
+    /// It was told to stop before there was a page.
+    Halted
+    /// In the words of macOS.
+    Other { why: str }
+}
+
+@derive(Eq, Show)
+pub enum Go {
+    /// As a person types it: `localhost:3000`, `example.com/a` or a whole address.
+    To { address: str }
+    Back
+    Forward
+    Reload
+    Stop
+}
+
+/// What an engine is asked to do with a panel. It tells how that went in a `Note`.
+@derive(Eq, Show)
+pub enum Do { Go { how: Go } }
+
+/// The engine counts the panels that a page opens from here. Ours begin at 1.
+const OPENED: u32 = 0x4000_0000
+
+struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [] }
+
+fn Widgets.tab(w: Widgets, id: Id) -> Option<u64> {
+    for i in 0..w.tabs.len() { if w.tabs[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// A browser page beside your own. It loads with the next frame, also when nothing draws it, and goes on when nothing draws it any more.
+/// An empty address: an empty page.
+pub fn Widgets.browse(mut w: Widgets, address: str, move panel: Panel) -> Id {
+    w.made += 1
+    let id = Id { n: w.made }
+    panel.zoom = within(panel.zoom, 0.25, 5.0)
+    w.tabs.push(Tab { id, panel: move panel, page: Page { address: whole(address), loading: !address.trim().is_empty() } })
+    id
+}
+
+/// Fills the place around it with the page. Draw a panel at most once in a frame. Nothing is seen of one with a `trouble`, or that has stopped: say there what is wrong.
+pub fn Widgets.fill<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
+    let .Some(i) = w.tab(id) else { return }
+    let round = v.style(ui.Style { radius: w.tabs[i].panel.radius })
+    v.surface_styled(key, SURFACES + id.n, .Fill, .Fill, round)
+}
+
+pub fn Widgets.go(mut w: Widgets, id: Id, move how: Go) {
+    let .Some(i) = w.tab(id) else { return }
+    if w.tabs[i].stopped == .Some(Why.NotSupported) { return }
+    if how != .Stop { w.tabs[i].stopped = .None }
+    let to = match move how { .To { address } => Go.To { address: whole(address) }, other => move other }
+    w.tabs[i].asks.push(.Go { how: move to })
+}
+
+/// Empty for an id that is no panel.
+pub fn Widgets.page(w: Widgets, id: Id) -> Page { if w.tab(id) is .Some(i) { w.tabs[i].page.clone() } else { Page {} } }
+
+/// 1 is the size that the page has in Safari. At least 0.25, at most 5.
+pub fn Widgets.zoom(mut w: Widgets, id: Id, by: f32) { if w.tab(id) is .Some(i) { w.tabs[i].panel.zoom = within(by, 0.25, 5.0) } }
+
+/// Takes all that sites have stored under this name off the disk: sign-ins, `localStorage` and the rest. A page that is open keeps what it shows until it is loaded again.
+pub fn Widgets.forget(mut w: Widgets, name: str) { w.forgets.push(name.clone()) }
+
+/// An address as a person types it, made whole: `http` for this computer and for plain numbers, else `https`.
+fn whole(typed: str) -> str {
+    let s = typed.trim()
+    let end: u64 = s.len()
+    for stop in ["/", "?", "#"] { end = std.num.min(end, s.find(stop) ?? s.len()) }
+    if s.is_empty() || (s.find("://") ?? s.len()) < end || s.starts_with("about:") || s.starts_with("data:") || s.starts_with("blob:") { return s.clone() }
+    let host = s[0..end].clone()
+    let name = if host.starts_with("[") { host.clone() } else { host[0..host.find(":") ?? host.len()].clone() }
+    let number = true
+    for c in name.chars() { if c != 46 && (c < 48 || c > 57) { number = false } }
+    let plain = !name.contains(".") || name.ends_with(".localhost") || name.ends_with(".local") || number
+    "${if plain { "http" } else { "https" }}://$s"
+}
+
+/// Its next steps. Nothing waits for its place in a frame.
+fn Widgets.turn_tab(mut w: Widgets, i: u64) needs { Engine } {
+    let at = Spot { window: w.window, n: w.tabs[i].id.n }
+    if w.tabs[i].stopped == .Some(Why.NotSupported) { return }
+    if !w.tabs[i].live {
+        // What was asked before there was a page: only the last address counts.
+        let to = w.tabs[i].page.address.clone()
+        for a in std.mem.take(mut w.tabs[i].asks) { if a is .Go { how } && how is .To { address } { to = address.clone() } }
+        w.tabs[i].live = true
+        if !Engine.browse(at, to, w.tabs[i].panel) { w.stop_tab(i, .NotSupported); return }
+    }
+    for a in move std.mem.take(mut w.tabs[i].asks) { Engine.ask(at, a) }
+    for s in move std.mem.take(mut w.tabs[i].scripts) { Engine.run(at, s.1, s.0) }
+}
+
+fn Widgets.stop_tab(mut w: Widgets, i: u64, why: Why) {
+    let id = w.tabs[i].id
+    w.tabs[i].stopped = .Some(why)
+    w.tabs[i].page.loading = false
+    w.told.push(Event { id, what: .Stopped { why } })
+    if why != .Hung { w.no_runs(i, "the page has stopped") }
+}
+
+fn Widgets.no_runs(mut w: Widgets, i: u64, why: str) {
+    w.tabs[i].scripts.clear()
+    for ticket in std.mem.take(mut w.tabs[i].runs) { w.told.push(Event { id: w.tabs[i].id, what: .Answer { ticket, result: .Err(why.clone()) } }) }
+}
+
+fn Widgets.run_in_tab(mut w: Widgets, i: u64, script: str) {
+    w.tabs[i].runs.push(w.tickets)
+    w.tabs[i].scripts.push((w.tickets, script.clone()))
+    if w.tabs[i].stopped is .Some(why) && why != .Hung { w.no_runs(i, "the page has stopped") }
+}
+
+fn Widgets.close_tab(mut w: Widgets, i: u64) {
+    if w.tabs[i].live { w.closes.push(Spot { window: w.window, n: w.tabs[i].id.n }) }
+    let _ = w.tabs.remove(i) ?? { return }
+}
+
+/// The window is gone, and its pages with it. The next one loads the last address of each.
+fn Widgets.leave_window(mut w: Widgets) {
+    for i in 0..w.tabs.len() {
+        if !w.tabs[i].live { continue }
+        w.closes.push(Spot { window: w.window, n: w.tabs[i].id.n })
+        w.tabs[i].live = false
+        w.tabs[i].stopped = .None
+        w.no_runs(i, "the window was closed")
+    }
+}
+
+/// A note of a page that we know, or of one that it has just opened.
+fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHost } {
+    let id = Id { n }
+    if note is .Opened { by } {
+        let from = Id { n: by }
+        let panel = if w.tab(from) is .Some(k) { w.tabs[k].panel.clone() } else { Panel {} }
+        w.tabs.push(Tab { id, panel: move panel, page: Page {}, live: true })
+        w.told.push(Event { id, what: .Opened { by: from } })
+        return
+    }
+    let .Some(i) = w.tab(id) else { return }
+    match move note {
+        .Page { page } => { w.tabs[i].page = move page; w.told.push(Event { id, what: .Page }) }
+        .Key { letter, code, mods } => w.key(letter, code, mods)
+        .Closed => { w.close_tab(i); w.told.push(Event { id, what: .Closed }) }
+        .Told { what } => match move what {
+            .Stopped { why } => w.stop_tab(i, why)
+            .Awake => { w.tabs[i].stopped = .None; w.told.push(Event { id, what: .Awake }) }
+            .Answer { ticket, result } => {
+                let before = w.tabs[i].runs.len()
+                w.tabs[i].runs.retain({ t => t != ticket })
+                if w.tabs[i].runs.len() < before { w.told.push(Event { id, what: .Answer { ticket, result: move result } }) }
+            }
+            other => w.told.push(Event { id, what: move other })
+        }
+        _ => ()
+    }
+}

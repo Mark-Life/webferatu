@@ -74,7 +74,21 @@ pub extern service Probe {
     fn folded() -> u32 = "check_folded"
     fn during() -> f32 = "check_during"
     fn drag(window: u64, right: f32, down: f32) = "check_drag"
-    fn lag(window: u64, part: [u8], late: u32) = "check_lag"
+    fn site_port() -> u32 = "check_site_port"
+    fn site_open() -> u32 = "check_site_open"
+    /// Answers what waits for `/held`.
+    fn site_go_on() = "check_site_go_on"
+    fn lost_key(window: u64, n: u32) = "check_lost_key"
+    fn hidden(window: u64) -> u32 = "check_hidden"
+    fn answers_for_keychain(window: u64) -> u32 = "check_answers_for_keychain"
+    fn catch_file_windows() -> u32 = "check_catch_file_windows"
+    fn file_windows() -> u32 = "check_file_windows"
+    fn again(name: [u8], port: u32, path: [u8]) -> u32 = "check_again"
+    fn again_said(mut out: [u8]) -> u32 = "check_again_said"
+    fn say(text: [u8]) = "check_say"
+    fn on_disk(name: [u8]) -> u32 = "check_on_disk"
+    fn remove_store(name: [u8]) = "check_remove_store"
+    fn lag(window: u64, part: [u8], late: u32, beside: u32) = "check_lag"
     fn lag_turn(frames: u64) = "check_lag_turn"
     fn lag_done() -> u32 = "check_lag_done"
 }
@@ -87,6 +101,8 @@ pub enum Msg { Search, Edit { letter: u32 }, Press, Close, Typed }
 
 pub struct Page {
     show: Vec<webferatu.Id> = []
+    /// A panel in the right half.
+    side: Option<webferatu.Id> = .None
     width: f32 = 700.0
     lines: u64 = 0
     above: u64 = 0
@@ -128,6 +144,7 @@ fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
             for id in p.show { web.draw(mut v, "w${id.number()}", id) }
             for i in 0..p.lines { v.text("l$i", "Blood line $i", ui.StyleId.none()) }
         }
+        if p.side is .Some(id) { v.col("side", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 380.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v => web.fill(mut v, "panel", id) } }
         ui.kit.dialog(mut v, "dialog", p.dialog, "A Blood dialog", .Light, .Close) { mut v => v.button("ok", "OK", .Close) }
     }
 }

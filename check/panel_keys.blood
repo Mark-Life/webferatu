@@ -1,0 +1,97 @@
+namespace webferatu.check
+
+/// A panel gets each key first, and the app what the page left. With `--panel` in a window on the screen, where AppKit gives the keys itself.
+fn panel_keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.own_clipboard()
+    if !b.shown { Probe.ghost(window) }
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    let id = b.beside(mut r, "http://127.0.0.1:$port/keys", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page with a field", "keys", id)
+    b.yes("the panel has the keys", Probe.focus(window) == 1 && Probe.focused(window) == 1)
+    let _ = b.ask(mut r, id, "i.focus()")
+    Probe.key(window, 97, 0, 0)
+    b.becomes(mut r, "a letter goes into the field", "\"a\"", id, "return i.value")
+    for n in 1..4u64 { Probe.key(window, 107, 40, 1); let _ = b.till(mut r) { b => b.page.searched >= n } }
+    b.wait(mut r, 0.3)
+    b.is("cmd-K that the page leaves: the app gets it, once each time", "3", "${b.page.searched}")
+    b.is("  and the page had it before", "\"a cmd-k cmd-k cmd-k \"", b.ask(mut r, id, "return log"))
+    b.yes("  and the panel still has the keys", Probe.focused(window) == 1)
+    for _ in 0..20u64 { Probe.key(window, 107, 40, 1) }
+    let _ = b.till(mut r) { b => b.page.searched >= 23 }
+    b.wait(mut r, 0.3)
+    b.is("20 at once", "23", "${b.page.searched}")
+    let _ = b.ask(mut r, id, "log='';use='k'")
+    Probe.key(window, 107, 40, 1)
+    b.becomes(mut r, "cmd-K that the page uses", "\"cmd-k \"", id, "return log")
+    b.wait(mut r, 0.3)
+    b.is("  does not come to the app", "23", "${b.page.searched}")
+    Probe.key(window, 97, 0, 1)
+    b.becomes(mut r, "cmd-A selects in the field", "[0,1]", id, "return [i.selectionStart,i.selectionEnd]")
+    Probe.key(window, 99, 8, 1)
+    b.yes("cmd-C copies, into the clipboard of this program", b.until_true(mut r) { copied() == "a" })
+    b.is("neither reached the app", "0", "${b.page.edited}")
+    let _ = b.ask(mut r, id, "log='';use='Escape'")
+    Probe.key(window, 27, 53, 0)
+    b.becomes(mut r, "Escape that the page uses", "\"Escape \"", id, "return log")
+    b.wait(mut r, 0.3)
+    b.yes("  leaves the keys where they are", Probe.focused(window) == 1)
+    let _ = b.ask(mut r, id, "use=''")
+    Probe.key(window, 27, 53, 0)
+    b.yes("Escape that it leaves gives them back", b.until_true(mut r) { Probe.focused(window) == 0 })
+    Probe.key(window, 107, 40, 1)
+    b.yes("cmd-K then goes to the app", b.till(mut r) { b => b.page.searched == 24 })
+    b.is("  and not to the page", "\"Escape Escape \"", b.ask(mut r, id, "return log"))
+    if !b.shown { b.yes("no key goes round: ${Probe.deepest()} deep", Probe.deepest() <= 2) }
+    b.web.close(id)
+    if b.shown { beside_a_widget(mut b, mut r, window, port) }
+}
+
+/// A panel opens first, so it stands above: `Probe` means it.
+fn beside_a_widget(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, port: u32) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.beside(mut r, "http://127.0.0.1:$port/tall", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a high page", "tall", id)
+    b.yes("questions about the place can be caught", Probe.catch_file_windows() == 1)
+    b.web.go(id, .To { address: "http://127.0.0.1:$port/where" })
+    b.titled(mut r, "a page that wants to know where the person is", "no place", id)
+    b.is("  macOS is not asked", "0", "${Probe.file_windows()}")
+    b.web.go(id, .Back)
+    b.titled(mut r, "the high page again", "tall", id)
+    b.page.field = true
+    b.page.lines = 60
+    let widget = b.show(mut r, "<input id=w>", webferatu.Options {})
+    b.is("beside a widget", "1", b.ask(mut r, widget, "return 1"))
+    b.wait(mut r, 0.3)
+    let (x, y, top) = (Probe.where(window, 0), Probe.where(window, 1), Probe.where_is(window, 1, 1))
+    b.is("its place", "380 0 380", "${x.to_i64()} ${y.to_i64()} ${Probe.where(window, 2).to_i64()}")
+    scroll(mut b, mut r, x + 100.0, y + 200.0, 0, 8)
+    b.becomes(mut r, "the wheel over the panel scrolls its page", "80", id, "return Math.round(scrollY)")
+    b.is("  and not that of Blood", "0", "${(Probe.where_is(window, 1, 1) - top).to_i64()}")
+    scroll(mut b, mut r, 100.0, 300.0, 0, 8)
+    b.is("the wheel over Blood scrolls that", "-80", "${(Probe.where_is(window, 1, 1) - top).to_i64()}")
+    b.is("  and the panel stays", "0 80", "${(Probe.where(window, 1) - y).to_i64()} ${b.ask(mut r, id, "return Math.round(scrollY)")}")
+    click(mut b, mut r, x + 60.0, y + 30.0)
+    b.yes("a click gives the panel the keys", Probe.focused(window) == 1)
+    Probe.key(window, 98, 11, 0)
+    b.becomes(mut r, "  and a letter goes into the field", "\"b\"", id, "return i.value")
+    for d in [(60.0f32, 40.0f32), (-60.0, -40.0)] { Probe.drag(window, d.0, d.1); b.wait(mut r, 0.9); b.becomes(mut r, "after the corner was dragged the page is as large as its place", "true", id, "return [innerWidth,innerHeight].join()==='${Probe.where(window, 2).to_i64()},${Probe.where(window, 3).to_i64()}'") }
+    b.page.dark = true
+    r.invalidate(ui.app.MAIN)
+    b.becomes(mut r, "the page is told of a dark window", "true", id, "return matchMedia('(prefers-color-scheme: dark)').matches")
+    b.page.dark = false
+    r.invalidate(ui.app.MAIN)
+    b.becomes(mut r, "  and of a light one", "false", id, "return matchMedia('(prefers-color-scheme: dark)').matches")
+    scroll(mut b, mut r, 100.0, 300.0, 0, -12)
+    click(mut b, mut r, 60.0, 92.0)
+    Probe.key(window, 120, 7, 0)
+    b.yes("a field of Blood has the keys: control", b.till(mut r) { b => b.page.typed == 1 })
+    let _ = b.ask(mut r, widget, "self.keys='';onkeydown=e=>{keys+=e.key}")
+    Probe.lost_key(window, widget.number())
+    b.becomes(mut r, "a key that waited for a widget and that its page leaves", "\"q\"", widget, "return keys")
+    b.wait(mut r, 0.3)
+    b.is("  does not go into that field", "1", "${b.page.typed}")
+    b.end(mut r, widget)
+    b.web.close(id)
+}

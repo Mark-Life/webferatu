@@ -24,3 +24,6 @@ fn common(a: ui.Rect, b: ui.Rect) -> ui.Rect {
     let (x, y) = (std.num.max(a.x, b.x), std.num.max(a.y, b.y))
     ui.Rect { x, y, w: std.num.min(a.x + a.w, b.x + b.w) - x, h: std.num.min(a.y + a.h, b.y + b.h) - y }
 }
+
+/// The page in it is that much larger.
+fn Place.larger(p: Place, by: f32) -> Place { Place { page: p.page, shown: p.shown, radius: p.radius, zoom: p.zoom * by, view: p.view } }

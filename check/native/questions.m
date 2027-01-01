@@ -36,6 +36,8 @@ static void question(id k, SEL s, id then) { questions++; }
 static void access_question(id k, SEL s, id type, id then) { questions++; }
 static NSInteger not_asked(id k, SEL s) { return 0; }
 static NSInteger not_asked_for(id k, SEL s, id type) { return 0; }
+static void no_sheet(id a, SEL s, NSWindow *w, id then) { questions++; }
+static NSInteger no_modal(id a, SEL s) { questions++; return NSAlertSecondButtonReturn; }
 static bool swap(NSString *name, NSString *call, IMP with) {
     Method m = class_getClassMethod(NSClassFromString(name), NSSelectorFromString(call));
     if (m) method_setImplementation(m, with);
@@ -45,6 +47,8 @@ uint32_t check_catch_questions(void) { @autoreleasepool {
     for (NSString *f in @[@"Speech", @"AVFoundation"]) dlopen([NSString stringWithFormat:@"/System/Library/Frameworks/%@.framework/%@", f, f].UTF8String, RTLD_NOW);
     if (!swap(@"SFSpeechRecognizer", @"requestAuthorization:", (IMP)question) || !swap(@"AVCaptureDevice", @"requestAccessForMediaType:completionHandler:", (IMP)access_question)) return 0;
     if (!swap(@"SFSpeechRecognizer", @"authorizationStatus", (IMP)not_asked) || !swap(@"AVCaptureDevice", @"authorizationStatusForMediaType:", (IMP)not_asked_for)) return 0;
+    method_setImplementation(class_getInstanceMethod(NSAlert.class, @selector(beginSheetModalForWindow:completionHandler:)), (IMP)no_sheet);
+    method_setImplementation(class_getInstanceMethod(NSAlert.class, @selector(runModal)), (IMP)no_modal);
     NSMutableDictionary *info = (NSMutableDictionary *)NSBundle.mainBundle.infoDictionary;
     if (![info isKindOfClass:NSMutableDictionary.class]) return 0;
     for (NSString *k in @[@"NSSpeechRecognitionUsageDescription", @"NSMicrophoneUsageDescription", @"NSCameraUsageDescription"]) info[k] = @"check";

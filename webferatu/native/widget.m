@@ -1,58 +1,26 @@
-// One widget: where it stands, what it answers, and the calls from Blood.
+// One widget: its size, what it tells, where it may go, and the calls from Blood.
 #include "widget.h"
 #import <QuartzCore/QuartzCore.h>
-#include <signal.h>
 
 extern void *blood_mac_nswindow(uint64_t host);
 
 // The frame of a page before its first height.
 enum { FIRST = 480 };
-static const double ANSWERS_WITHIN = 5, SOON = 1, LATER = 5, STILL_AFTER = 30, RARELY = 60;
-static NSMutableArray<WFSlot *> *slots;
-
-@interface WFFlipped : NSView @end
-@implementation WFFlipped
-- (BOOL)isFlipped { return YES; }
-@end
-
-// Before and after the page in the order of Tab: here the keys go back to Blood.
-@interface WFEdge : NSView @end
-@implementation WFEdge
-- (BOOL)acceptsFirstResponder { return YES; }
-- (BOOL)canBecomeKeyView { return YES; }
-- (BOOL)becomeFirstResponder {
-    NSView *v = self.superview;
-    while (v && ![v isKindOfClass:WFSlot.class]) v = v.superview;
-    dispatch_async(dispatch_get_main_queue(), ^{ [self.window makeFirstResponder:((WFSlot *)v).blood]; });
-    return YES;
-}
-@end
 
 @interface WFSlot () <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler> @end
 
 @implementation WFSlot
-- (BOOL)isFlipped { return YES; }
-- (bool)has_keys {
-    NSResponder *f = self.window.firstResponder;
-    return [f isKindOfClass:NSView.class] && [(NSView *)f isDescendantOf:self];
-}
+@dynamic page;
 - (void)hide {
     if (self.hidden) return;
-    [self unfocus];
-    self.hidden = YES;
+    [super hide];
     [self.cover show:false now:false];
-    wf_moved(self.window_id);
 }
 // Off the screen it still gets its width, so it has its height before it is seen.
 - (void)stand:(NSRect)all shown:(NSRect)show {
-    self.stands = all;
     if (self.room && !NSEqualSizes(self.superview.frame.size, all.size)) [self.room setContentSize:all.size];
-    NSRect at = show;
-    if (!self.superview.isFlipped) at.origin.y = NSHeight(self.superview.bounds) - NSMaxY(show);
+    [super stand:all shown:show];
     bool seen = !NSIsEmptyRect(show);
-    if (seen && !NSEqualRects(self.frame, at)) { self.frame = at; wf_moved(self.window_id); }
-    NSRect box = seen ? NSOffsetRect(all, -show.origin.x, -show.origin.y) : NSMakeRect(0, 0, NSWidth(all), NSHeight(all));
-    if (!NSEqualRects(self.box.frame, box)) { self.box.frame = box; wf_moved(self.window_id); }
     NSRect inside = NSMakeRect(0, 0, NSWidth(all), self.sized ? NSHeight(all) : FIRST);
     if (!NSEqualRects(self.page.frame, inside)) self.page.frame = inside;
     // WebKit needs up to 0.1 s to paint a view that was hidden. So one near the screen is not hidden, only cut to nothing.
@@ -62,7 +30,15 @@ static NSMutableArray<WFSlot *> *slots;
     [self.cover show:true now:seen];
     if (self.hidden) { self.hidden = NO; wf_moved(self.window_id); [self watch]; }
 }
-- (void)unfocus { if (self.has_keys) [self.window makeFirstResponder:self.blood]; }
+- (void)hangs { [self forget_held]; [super hangs]; }
+- (void)end { wf_end_page(self); [self removeFromSuperview]; [self.room close]; }
+// `vh` in the page: without this it would follow the frame, which follows the page.
+- (void)see:(NSSize)size {
+    SEL set = NSSelectorFromString(@"_setViewportSizeForCSSViewportUnits:");
+    if (NSEqualSizes(self.view, size)) return;
+    self.view = size;
+    if ([self.page respondsToSelector:set]) ((void (*)(id, SEL, CGSize))[self.page methodForSelector:set])(self.page, set, size);
+}
 
 // Up and down scrolls the page of Blood. Sideways goes to the widget if it is wider than its place.
 - (NSView *)hitTest:(NSPoint)p {
@@ -89,42 +65,6 @@ static NSMutableArray<WFSlot *> *slots;
     [self unfocus];
     self.page.hidden = YES;
     wf_note(self, STOPPED, why, 0, 0, 0, nil);
-}
-
-// Each page is asked for an answer: at once and a second after a load, a click, a key, a request or when it comes into view, then every 5 seconds.
-// Each question costs processor time, so a page where nothing happened for 30 seconds is asked once a minute.
-- (void)watch {
-    self.watched = CACurrentMediaTime();
-    [self ask];
-}
-- (void)talked {
-    self.watched = CACurrentMediaTime();
-    if (self.still) { self.still = false; [self ask_in:LATER]; }
-}
-- (void)ask_in:(double)seconds {
-    __weak WFSlot *me = self; uint64_t turn = ++self.turn;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (me.turn == turn) [me ask]; });
-}
-- (void)ask {
-    if (self.asking || self.dead || !self.started) return;
-    self.asking = true; self.asked = CACurrentMediaTime();
-    __weak WFSlot *me = self;
-    [self.page evaluateJavaScript:@"1" inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) {
-        WFSlot *s = me; if (!s || s.dead) return;
-        s.asking = false;
-        if (!s.answered) s.answered = CACurrentMediaTime();
-        if (s.hung) { s.hung = false; wf_note(s, AWAKE, 0, 0, 0, 0, nil); }
-        double quiet = CACurrentMediaTime() - s.watched;
-        s.still = quiet >= STILL_AFTER;
-        [s ask_in:quiet < SOON ? SOON : s.still ? RARELY : LATER];
-    }];
-    double at = self.asked;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ANSWERS_WITHIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        WFSlot *s = me;
-        if (!s || s.dead || s.hung || !s.asking || s.asked != at) return;
-        s.hung = true; [s forget_held]; [s unfocus];
-        wf_note(s, STOPPED, HUNG, 0, 0, 0, nil);
-    });
 }
 
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
@@ -219,20 +159,8 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { if (!self.dead) [self stop:CRASHED]; }
 @end
 
-WFSlot *wf_find(uint64_t window, uint32_t n) {
-    for (WFSlot *s in slots) if (s.window_id == window && s.n == n) return s;
-    return nil;
-}
-NSArray<WFSlot *> *wf_slots(uint64_t window) {
-    NSMutableArray<WFSlot *> *all = [NSMutableArray new];
-    for (WFSlot *s in slots) if (s.window_id == window) [all addObject:s];
-    return all;
-}
-static NSString *text(const uint8_t *s, size_t len) { return [[NSString alloc] initWithBytes:s length:len encoding:NSUTF8StringEncoding] ?: @""; }
-static NSView *clipped(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; return v; }
+WFSlot *wf_widget(uint64_t window, uint32_t n) { WFPlace *s = wf_find(window, n); return [s isKindOfClass:WFSlot.class] ? (WFSlot *)s : nil; }
 static NSAppearance *look(uint32_t dark) { return [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]; }
-
-static bool can_end(WKWebView *page) { return [page respondsToSelector:NSSelectorFromString(@"_webProcessIdentifier")]; }
 
 // Blood has no autorelease pool around its calls: without these a closed widget would stay in memory.
 uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) { @autoreleasepool {
@@ -240,35 +168,27 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     NSView *blood = nil;
     for (NSView *v in w.contentView.subviews) if ([v.className isEqual:@"UiMetalView"]) blood = v;
     if (!blood && room <= 0) return 0;
-    if (!slots) slots = [NSMutableArray new];
-    WFSlot *s = [WFSlot new], *gone = wf_find(window, n);
-    clipped(s).hidden = YES;
-    s.window_id = window; s.n = n; s.blood = blood; s.room = room > 0 ? (WFRoom *)w : nil; s.online = network; s.local = localhost; s.waiting = [NSMutableArray new];
+    WFSlot *s = [[WFSlot alloc] initAt:window n:n blood:blood], *gone = wf_widget(window, n);
+    s.room = room > 0 ? (WFRoom *)w : nil; s.online = network; s.local = localhost; s.waiting = [NSMutableArray new];
     WKWebViewConfiguration *c = wf_configuration(s);
-    s.box = clipped([WFFlipped new]);
-    s.page = [[WFPage alloc] initWithFrame:NSMakeRect(0, 0, 640, FIRST) configuration:c];
+    [s hold_page:[[WFPage alloc] initWithFrame:NSMakeRect(0, 0, 640, FIRST) configuration:c]];
     s.page.slot = s; s.page.navigationDelegate = s; s.page.UIDelegate = s;
     s.page.allowsBackForwardNavigationGestures = NO; s.page.allowsMagnification = NO; s.page.allowsLinkPreview = NO;
     s.page.appearance = look(dark);
     if ([s.page respondsToSelector:NSSelectorFromString(@"_setDrawsBackground:")]) [s.page setValue:@NO forKey:@"drawsBackground"];
     else s.page.underPageBackgroundColor = NSColor.clearColor;
-    if (!can_end(s.page)) wf_line(s, @"warn", @"webferatu: this macOS does not let a widget end its process, so an endless page goes on after it is closed");
-    WFEdge *before = [WFEdge new], *after = [WFEdge new];
-    [s.box addSubview:before]; [s.box addSubview:s.page]; [s.box addSubview:after];
-    before.nextKeyView = s.page; s.page.nextKeyView = after;
-    [s addSubview:s.box];
+    if (!wf_can_end(s.page)) wf_line(s, @"warn", @"webferatu: this macOS does not let a widget end its process, so an endless page goes on after it is closed");
     if (blood) [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood]; else [w.contentView addSubview:s];
     if (gone.cover) { s.cover = gone.cover; [s.box addSubview:s.cover]; s.page.alphaValue = 0; }
     // What was done on the picture goes on with the new page.
     if (gone.held.count) { s.held = gone.held; s.used = s.eager = true; }
     s.late = gone.late; s.pressed = gone.pressed;
     if (gone && w.firstResponder == gone) [w makeFirstResponder:s.page];
-    [gone removeFromSuperview];
-    [slots removeObjectIdenticalTo:gone];
-    [slots addObject:s];
+    wf_remove(gone);
+    wf_add(s);
     if (s.room || s.cover) wf_follow_loads(s);
     if (s.cover) wf_uncover_later(s);
-    NSString *html = text(page, len); __weak WFSlot *me = s;
+    NSString *html = wf_text(page, len); __weak WFSlot *me = s;
     NSArray *left = wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
         if (!me || me.dead) return;
         if (ok) [me.page loadHTMLString:html baseURL:[NSURL URLWithString:ADDRESS]]; else [me stop:UNGUARDED];
@@ -277,80 +197,25 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     return 1;
 } }
 
-// WebKit leaves an endless page running after its view is gone, with a processor busy. Each widget has a process of its own.
-static void end_process(WKWebView *page) {
-    if (!can_end(page)) return;
-    pid_t p = [[page valueForKey:@"_webProcessIdentifier"] intValue];
-    if (p > 1) kill(p, SIGKILL);
-}
-
+// Each widget has a process of its own.
 void wf_end_page(WFSlot *s) {
-    end_process(s.page);
+    wf_end_process(s.page);
     [s.page.configuration.userContentController removeAllScriptMessageHandlers];
     [s.page removeFromSuperview];
     s.page = nil;
 }
 
-void webferatu_close(uint64_t window, uint32_t n) { @autoreleasepool {
-    wf_forget(window, n);
-    WFSlot *s = wf_find(window, n);
-    if (!s) return;
-    s.dead = true;
-    [s unfocus];
-    wf_end_page(s);
-    [s removeFromSuperview];
-    [s.room close];
-    [slots removeObjectIdenticalTo:s];
-} }
-
 void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len, uint32_t dark) { @autoreleasepool {
-    WFSlot *s = wf_find(window, n); NSString *sheet = text(css, len); __weak WFSlot *me = s;
+    WFSlot *s = wf_widget(window, n); NSString *sheet = wf_text(css, len); __weak WFSlot *me = s;
     s.page.appearance = look(dark);
     // The picture has the old colors.
     [s uncover];
     [s when_ready:^{ [me.page callAsyncJavaScript:@"let s=document.getElementById('webferatu-theme');if(!s){s=document.createElement('style');s.id='webferatu-theme';document.head.prepend(s)}s.textContent=css" arguments:@{ @"css": sheet } inFrame:nil inContentWorld:wf_world() completionHandler:nil]; }];
 } }
 
-static NSString *problem(NSError *e) { return e.userInfo[@"WKJavaScriptExceptionMessage"] ?: e.localizedDescription; }
-
 void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len) { @autoreleasepool {
-    WFSlot *s = wf_find(window, n); NSString *value = text(json, len); __weak WFSlot *me = s;
+    WFSlot *s = wf_widget(window, n); NSString *value = wf_text(json, len); __weak WFSlot *me = s;
     [s when_ready:^{
-        [me.page callAsyncJavaScript:@"webferatu.onmessage?.(JSON.parse(value))" arguments:@{ @"value": value } inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) { if (e && me && !me.dead) wf_line(me, @"error", problem(e)); }];
+        [me.page callAsyncJavaScript:@"webferatu.onmessage?.(JSON.parse(value))" arguments:@{ @"value": value } inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) { if (e && me && !me.dead) wf_line(me, @"error", wf_problem(e)); }];
     }];
 } }
-
-void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) { @autoreleasepool {
-    WFSlot *s = wf_find(window, n); NSString *body = text(script, len); __weak WFSlot *me = s;
-    [s when_ready:^{
-        [me.page callAsyncJavaScript:body arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) {
-            if (!me || me.dead) return;
-            id value = r ?: NSNull.null;
-            NSData *json = !e && [NSJSONSerialization isValidJSONObject:@[value]] ? [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed | NSJSONWritingWithoutEscapingSlashes error:nil] : nil;
-            wf_note(me, ANSWER, ticket, json != nil, 0, 0, json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : e ? problem(e) : @"the answer is no JSON");
-        }];
-    }];
-} }
-
-// `vh` in the page: without this it would follow the frame, which follows the page.
-static void set_view(WKWebView *page, NSSize view) {
-    SEL set = NSSelectorFromString(@"_setViewportSizeForCSSViewportUnits:");
-    if ([page respondsToSelector:set]) ((void (*)(id, SEL, CGSize))[page methodForSelector:set])(page, set, view);
-}
-
-static NSRect rect(const Rect4 *r) { return NSMakeRect(r->x, r->y, r->w, r->h); }
-
-void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) { @autoreleasepool {
-    WFSlot *s = wf_find(window, n);
-    if (!s.superview) return;
-    [CATransaction setDisableActions:YES];
-    [s stand:rect(page) shown:rect(shown)];
-    NSSize size = NSMakeSize(page->w, view);
-    if (!NSEqualSizes(s.view, size)) { s.view = size; set_view(s.page, size); }
-    if (s.page.pageZoom != zoom) s.page.pageZoom = zoom;
-    if (s.box.layer.cornerRadius != radius) s.box.layer.cornerRadius = radius;
-} }
-
-void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { [wf_find(window, n) hide]; } }
-
-void webferatu_unfocus(uint64_t window) { @autoreleasepool { for (WFSlot *s in slots) if (s.window_id == window) [s unfocus]; } }
