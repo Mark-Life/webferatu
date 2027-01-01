@@ -47,3 +47,4 @@ void check_lag(uint64_t window, const uint8_t *part, size_t len, uint32_t late) 
 void check_lag_turn(uint64_t frames) {}
 uint32_t check_lag_done(void) { return 2; }
 uint32_t check_camera(uint64_t h) { return 0; }
+uint32_t check_without_names(uint32_t on) { return 0; }

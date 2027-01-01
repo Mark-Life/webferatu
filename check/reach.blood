@@ -85,21 +85,41 @@ fn Bench.first_message(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id:
     match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
 }
 
-/// WebRTC in frames that still load: it works with the network, and sends nothing when it or this computer is off.
+/// WebRTC in frames that still load, and WebTransport in a shared worker: it works with the network, and sends nothing when it or this computer is off.
 fn talks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, port: u32) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let page = "$FRAMES$TALKS".replace("@HOST@", "127.0.0.1:$port")
     let on = b.show(mut r, page, webferatu.Options {})
-    b.is("control: frames that still load have WebRTC and WebTransport", three("function,function"), b.first_message(mut r, on))
+    b.is("control: frames that still load have WebRTC, WebTransport and shared workers", three("function,function,function"), b.first_message(mut r, on))
     b.came = ""
     b.is("  and it sends", "", b.arrive(mut r, ["(udp)"]))
     b.close_and_empty(mut r, on)
     for (name, network) in [("network off", false), ("localhost off", true)] {
         let off = b.show(mut r, page, webferatu.Options { network, localhost: !network })
-        b.is("$name: frames that still load have neither", three("undefined,undefined"), b.first_message(mut r, off))
+        b.is("$name: frames that still load have none of them", three("undefined,undefined,undefined"), b.first_message(mut r, off))
         b.wait(mut r, 1.0)
         b.yes("  and nothing is sent", !hits().contains("(udp)"))
         b.close_and_empty(mut r, off)
     }
+    let shares = SHARES.replace("@HOST@", "127.0.0.1:$port")
+    let alone = b.show(mut r, shares, webferatu.Options { localhost: false })
+    b.is("localhost off: there is no shared worker", "\"TypeError\"", b.first_message(mut r, alone))
+    b.wait(mut r, 1.0)
+    b.yes("  and nothing is sent", !hits().contains("(udp)"))
+    b.yes("  and nothing to warn of: ${lines(b, alone)}", !lines(b, alone).contains("cannot turn off"))
+    b.close_and_empty(mut r, alone)
+    // Last: WebKit tries such a connection for some time after the page is gone.
+    let shared = b.show(mut r, shares, webferatu.Options {})
+    b.is("control: a shared worker has WebTransport", "\"function\"", b.first_message(mut r, shared))
+    b.came = ""
+    b.is("  and it sends", "", b.arrive(mut r, ["(udp)"]))
+    b.end(mut r, shared)
+    b.is("a WebKit without the names that turn these off", "1", "${Probe.without_names(1)}")
+    let weak = b.show(mut r, "<p>x", webferatu.Options { localhost: false })
+    let _ = b.ask(mut r, weak, "return 1")
+    b.is("  is told once", "2", "${lines(b, weak).split("cannot turn off").len()}")
+    for name in ["SpeechRecognitionEnabled", "ScreenCaptureEnabled", "PeerConnectionEnabled", "WebTransportEnabled", "SharedWorkerEnabled"] { b.yes("  with $name", lines(b, weak).contains(name)) }
+    let _ = Probe.without_names(0)
+    b.end(mut r, weak)
 }
 
 /// A page sends until it is closed, and what it sent may still be on its way.

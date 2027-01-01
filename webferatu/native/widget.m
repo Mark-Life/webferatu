@@ -233,10 +233,11 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood];
     [slots addObject:s];
     NSString *html = text(page, len); __weak WFSlot *me = s;
-    wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
+    NSArray *left = wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
         if (!me || me.dead) return;
         if (ok) [me.page loadHTMLString:html baseURL:[NSURL URLWithString:ADDRESS]]; else [me stop:UNGUARDED];
     });
+    if (left.count) wf_line(s, @"warn", [NSString stringWithFormat:@"webferatu: this macOS cannot turn off %@. Only a script hides what it has of these, and a page can get around that", [left componentsJoinedByString:@", "]]);
     return 1;
 } }
 

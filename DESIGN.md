@@ -124,7 +124,7 @@ A block list of WebKit keeps the page from all servers under that name. Otherwis
 
 The page loads once. A request for another page is refused before it is sent. If one got through, its answer would be refused: the second answer for the whole page never replaces it. A jump to `#part` loads nothing and is allowed.
 
-For speech recognition and a picture of the screen macOS would ask the person, before any delegate of ours could say no. So both are turned off in WebKit, by names that Apple does not document: `_features` and `_setEnabled:forFeature:`. A script takes them away too, at the start of the page and of each frame, for a WebKit without these names. Alone it is a weak guard: a new frame that still loads has an empty document where no script has run, and the page can take the object from there. Camera and microphone are refused by the delegate.
+For speech recognition and a picture of the screen macOS would ask the person, before any delegate of ours could say no. So both are turned off in WebKit, by names that Apple does not document: `_features` and `_setEnabled:forFeature:`. A script takes them away too, at the start of the page and of each frame, for a WebKit without these names. Alone it is a weak guard: a new frame that still loads has an empty document where no script has run, and the page can take the object from there. When WebKit does not know a name, each widget says so in one console line. Camera and microphone are refused by the delegate.
 
 The store is in memory, one for each widget. Only `http` and `https` frames may load another page, never the widget itself.
 
@@ -135,7 +135,7 @@ With `network: false` there are four guards. The check proves that nothing comes
 | Content policy in the document | What the page asks for |
 | Block list of WebKit | All loads, also of frames without that policy |
 | A proxy where nobody listens | What still gets to the network, such as early connections |
-| No WebRTC, no WebTransport | What none of the others see. Turned off in WebKit in the same way, with a script as the weak second guard |
+| No WebRTC, no WebTransport, no shared workers | What none of the others see. Turned off in WebKit in the same way, with a script as the weak second guard. A shared worker would still have WebTransport: WebKit does not pass the setting on to it |
 
 If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguarded }`.
 
