@@ -36,7 +36,7 @@ draw the frame ──> place the widgets ──> show both ──> wait for inpu
 
 ## Moving together
 
-macOS takes a moved view later than a new picture of `ui`. So without care the widget is one refresh ahead of the text. Four things stop that, all in `native/frame.m` and `loop.blood`:
+macOS takes a moved view later than a new picture of `ui`. So without care the widget is one refresh ahead of the text. Five things stop that, all in `native/frame.m` and `loop.blood`:
 
 ```
 refresh                                                      refresh
@@ -49,6 +49,7 @@ refresh                                                      refresh
 2. **At a safe time.** The transaction ends after two thirds of a refresh, by the clock of the screen the window is on. Not twice in one refresh, or a picture would be lost. Nothing waits when no widget moved.
 3. **All frames on one road.** `ui` sends a frame in our transaction only when a surface moved. One with only new text takes a faster road and can overtake the one before: then the page jumps back for one picture. So `place` makes `ui` forget where the surfaces were, and it takes each frame for one that moved them.
 4. **While the edge is dragged** `ui` draws inside its wait for input, where no code of an app runs, and only a page without a surface that does not read the size of the window. A virtual list reads it. So `leave` takes our places out of the page before the wait and says that nobody reads the size. `back` puts both in again, and asks for a new `draw` if the size is another. In between, the places come from the accessibility tree, which `ui` renews before each of these frames.
+5. **After a rest** the widgets go 3.5 ms after the text, for the first 0.3 seconds of a scroll: see below. Not when the frame was late already: with the work of many widgets the second part would come too late too.
 
 WebKit needs up to 0.1 seconds to paint a view that was hidden. So a widget within one height of the window is not hidden, only cut to nothing: then it has its picture when a fast scroll brings it in.
 
@@ -56,7 +57,7 @@ Where `ui` still draws nothing in a drag, its old picture stays at the top of th
 
 ![The corner of the window is held while it is dragged: without `leave` and `back`, and with them](docs/drag.png)
 
-Measured on an Apple M4 at 60 pictures a second: the picture and the view part when the transaction ends 0.5 to 6 ms after a refresh. When a refresh of macOS itself is late, that time grows to more than 8 ms. We saw this mostly at the first frames of a scroll and where new parts of a widget appear. That was the error in the first 100 ms: 8 ms were not enough, 10 and 12 were. To wait until the graphics processor is done did not cure it.
+Measured on an Apple M4 at 60 pictures a second: the picture and the view part when the transaction ends 0.5 to 6 ms after a refresh. When a refresh of macOS itself is late, that time grows to more than 8 ms. We saw this mostly at the first frames of a scroll and where new parts of a widget appear. That was a part of the errors in the first 100 ms: 8 ms were not enough, 10 and 12 were better. To wait until the graphics processor is done did not cure it.
 
 Above 100 pictures a second a refresh is as short as the unsafe part, so a wait would only cost pictures. There the first point stays and the second is left out. An error lasts half as long there. Not tried.
 
@@ -76,6 +77,33 @@ This depends on the inside of `ui` 0.0.28, not only on what it promises:
 The part `frames` of the hidden check looks at the first five in each gate: the order inside a frame, that list, and an imitated drag. It cannot see whether a visible window takes the road that the list asks for: `ui` sends a hidden window always the slow way. Only `check --lag stream` sees that.
 
 With a loop of your own: `place` right after the frame, `leave` before the wait for input, `back` after it, then `read`.
+
+### The first pictures after a rest
+
+Nearly all errors that are left come in the first 0.1 seconds of a scroll. The cause is not in our thread, in `ui` or in the web pages: in the frames we looked at, the drawing was done and the transaction ended on time. It is the window server of macOS. After a rest it makes two errors:
+
+| Error | What we saw | What helps |
+|---|---|---|
+| It comes late | It puts a picture together 11 to 18 ms after a refresh, not 4 to 10. That can be just after our transaction. Then it takes the new place of the widget, but still the old text | The widgets in a second transaction, 3.5 ms after the text |
+| It leaves out a refresh | Two of our frames wait. It takes the newest place of the widget, but the older text | Nothing we tried |
+
+To see how long the first one is possible, we ended transactions at any time of a refresh, in a steady scroll. Widgets were beside their place in 51 of 54 pictures that were put together 2.5 to 5.5 ms after the end, and in none of 478 from 7.5 ms on. With the widgets 3 or 4 ms later the same test had 3 to 11 such pictures in a run, not 43 to 53.
+
+`tools/lag.sh` on an Apple M4, macOS 27.0.1, 60 pictures a second, in turns, 3 runs of `scroll` and `list`, 5 of the others:
+
+| Widgets beside their place | All in one transaction | Widgets 3.5 ms later after a rest |
+|---|---|---|
+| Short scrolls, plain page (`starts`) | 88 of 2359 | 36 of 2354 |
+| Short scrolls, virtual list (`list-starts`) | 82 of 2366 | 7 of 2377 |
+| `scroll` | 18 of 1299 | 3 of 1301 |
+| `list` | 15 of 1335 | 5 of 1332 |
+| A chat with 30 widgets (`many`) | 10 of 3503 | 2 of 3515 |
+| - steps of the scroll never shown | 2 of 2080 | 7 of 2080 |
+| From the first step of the wheel to its picture, plain page and list | 24.5 and 27.1 ms | 24.7 and 25.5 ms |
+
+Tried without use, 4 runs each: an activity that asks for low latency (68 of 1877, without it 73 of 1865) and a higher priority for the thread, which has the highest already (68 of 1875). A longer wait before the one transaction helped by half (41 of 1875). Fewer pictures in the queue of the Metal layer, or that layer without `displaySyncEnabled`, did not change the second error.
+
+Other apps that draw on the screen keep the window server awake and hide all this. So `check --lag` puts a plain window of its own over them.
 
 ### What it costs
 
@@ -131,7 +159,7 @@ Waits ──> Live ──> Goes ──> Leaves ──> Gone ──> Live
 | All pages from one `WKProcessPool` | Apple calls it deprecated and without effect, but each pool reads the list of all fonts before its first process: see below |
 | One page for each turn, none faster than 3 windows a second | A page needs 2 to 12 ms of the main thread, a frame has 16.7. In a faster scroll it would come too late |
 | One with its last picture waits until 0.3 windows a second | Nobody misses it. With one limit for all, a hard throw showed a widget beside its place in 1 to 4 of 290 pictures, and 99 of 100 frames took under 7.7 ms, not 3.2 |
-| None in the first 0.1 seconds of a scroll | After a rest the speed is not known yet, and a page that began in the first frame put the widgets one step ahead of the text: seen in single frames of a virtual list. Most of the errors there have another cause, see below |
+| None in the first 0.1 seconds of a scroll | After a rest the speed is not known yet, and a page that began in the first frame put the widgets one step ahead of the text: seen in single frames of a virtual list. Most of the errors there have [another cause](#the-first-pictures-after-a-rest) |
 | The gray place is drawn by `ui`, not by a view | It moves with the text, and it is there before there is a view. The page tells its first height: then it goes |
 | What moved is shown before a page begins | Else the widgets and the text are shown one frame apart |
 | Used pages stay, unless they save, and the last `save` worked | The app cannot know what a page holds. To keep the whole process would be right, but WebKit cannot store one. To guess, as by copying the fields, would lose the rest without a word |
@@ -147,16 +175,6 @@ Where the start of a page went, in milliseconds of the main thread. A small prog
 | Loaded after | 55 to 60 | 46 to 62 | 7 to 11 |
 
 Of the first load, 54 of 69 samples stood in `WebProcessPool::registerUserInstalledFonts`. In a scroll through the chat of `tools/many.sh` a page then took about 2 ms in all, and up to 12 when several begin one after the other. So no page is made ahead: it would save 50 ms until a page is there, for one or two empty processes and a second life of each view, which the guards would have to cover too.
-
-A virtual list shows a widget beside its place mostly in the first 0.1 seconds of a scroll. `tools/lag.sh`, part `list`, Apple M4, macOS 27.0.1, on the charger, in turns:
-
-| | Runs each | All pages run, as before | Now |
-|---|---|---|---|
-| The Mac at rest | 15 | 81 of 6633 (1.2 %) | 94 of 6628 (1.4 %) |
-| Four programs that only count, beside it | 11 | 4 of 4905 (0.1 %) | 11 of 4895 (0.2 %) |
-| The Mac at rest, measured again by the review | 29 | 141 of 12851 (1.1 %) | 176 of 12822 (1.4 %) |
-
-So most of it comes from a Mac that was at rest: its processor likely needs a moment to get fast. We did not measure its clock. It is not heat (macOS told of none), not the charger, not the screen, not the start position, which is the same in each run, and not a lack of processor time. A small part may be ours: each time there were a few more than before.
 
 The last picture is that of `picture_of`, but with its clear parts. It is kept as a PNG, and unpacked only within one window of the screen. A snapshot that takes longer than 2 seconds is given up: then the page ends without one.
 

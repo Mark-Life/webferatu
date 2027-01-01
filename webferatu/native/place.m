@@ -166,14 +166,23 @@ void webferatu_close(uint64_t window, uint32_t n) { @autoreleasepool {
 
 static NSRect rect(const Rect4 *r) { return NSMakeRect(r->x, r->y, r->w, r->h); }
 
-void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) { @autoreleasepool {
-    WFPlace *s = wf_find(window, n);
+static void place(WFPlace *s, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) {
     if (!s.superview) return;
     [CATransaction setDisableActions:YES];
     [s stand:rect(page) shown:rect(shown)];
     [s see:NSMakeSize(page->w, view)];
     if (s.page.pageZoom != zoom) s.page.pageZoom = zoom;
     if (s.box.layer.cornerRadius != radius) s.box.layer.cornerRadius = radius;
+}
+
+void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) { @autoreleasepool {
+    WFPlace *s = wf_find(window, n);
+    if (!s.superview) return;
+    Rect4 to = *page, part = *shown;
+    bool moves = !NSEqualRects(s.asked_page, rect(page)) || !NSEqualRects(s.asked_part, rect(shown));
+    s.asked_page = rect(page); s.asked_part = rect(shown);
+    if (moves && wf_move_later(window, ^{ place(s, &to, &part, radius, zoom, view); })) return;
+    place(s, page, shown, radius, zoom, view);
 } }
 
 void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { [wf_find(window, n) hide]; } }

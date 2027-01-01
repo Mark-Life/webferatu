@@ -23,6 +23,8 @@ static Shot *shots; static _Atomic int shot_count;
 static Part parts[128]; static int part_count;
 static double turns[MANY], work[MANY]; static int turn_count, turn_part[MANY];
 static double began, ended, work_began, work_ended; static bool scrolling, panel; static uint64_t drawn;
+// When each step of the wheel was sent, and how far all steps of its scroll go then.
+static struct { double at, sum; int part; } sent[MANY]; static int sent_count;
 static uint64_t host; static NSWindow *win; static double scale, tick; static NSString *part;
 static SCStream *stream; static id sink;
 static _Atomic uint32_t result;
@@ -136,13 +138,16 @@ static bool record(void) {
 
 // The events come a little slower than the refreshes, so they meet each point of a refresh in turn.
 static void scroll(double secs, double (^step)(double)) {
-    double start = now() + 0.02, at = start; int i = 0;
+    double start = now() + 0.02, at = start, sum = 0; int i = 0;
     parts[part_count] = (Part){ start, start + secs, fabs(step(0)), false };
     scrolling = true;
     for (; at < start + secs; at = start + tick * 1.014 * ++i) {
         until(at);
         int down = (int)lround(step(at - start));
-        if (down) check_wheel(host, 36, 350, 0, down, i ? 2 : 1);
+        if (!down) continue;
+        sum += down;
+        if (sent_count < MANY) { sent[sent_count].at = now(); sent[sent_count].part = part_count; sent[sent_count++].sum = sum; }
+        check_wheel(host, 36, 350, 0, down, i ? 2 : 1);
     }
     check_wheel(host, 36, 350, 0, 0, 4);
     nap(0.05);
@@ -240,6 +245,22 @@ static void add(Sum *s, Part p, bool drag, bool some) {
     }
 }
 
+// From a step of the wheel to the first picture that shows it, in ms. `first`: only the first step of each scroll.
+static int delays(double *out, bool first) {
+    int n = 0;
+    for (int p = 0, e = 0; p < part_count; p++) {
+        double sum = 0; int from = e;
+        for (int i = 1; i < shot_count; i++) {
+            if (shots[i].at < parts[p].from || shots[i].at > parts[p].to + 0.1) continue;
+            sum += moved(shots[i - 1].blood, shots[i].blood);
+            for (; e < sent_count && sent[e].part == p && sent[e].at < shots[i].at && fabs(sum) > fabs(sent[e].sum) - 1; e++) if (!first || e == from) out[n++] = (shots[i].at - sent[e].at) * 1e3;
+        }
+        while (e < sent_count && sent[e].part == p) e++;
+    }
+    qsort(out, (size_t)n, sizeof *out, by_size);
+    return n;
+}
+
 // `result` is read by a loop that sleeps until an event comes.
 static void end(uint32_t how) { result = how; check_wheel(host, 36, 350, 0, 0, 4); }
 
@@ -265,6 +286,9 @@ static void plan(void) { @autoreleasepool {
         // Through the whole chat and back as one reads it, then in throws.
         scroll(5, ^(double t) { return 30.0; }); scroll(5, ^(double t) { return -30.0; });
         for (int i = 0; i < 6; i++) scroll(1.2, ^(double t) { return (i < 3 ? 150 : -150) * exp(-t / 0.35); });
+    } else if ([part hasSuffix:@"starts"]) {
+        // Short scrolls after rests of 0.3 to 1.3 seconds: most errors are in the first pictures of a scroll.
+        for (int i = 0; i < 40; i++) { scroll(0.2, ^(double t) { return i & 1 ? -20.0 : 20.0; }); nap(0.5 * (i / 2 % 3)); }
     } else if ([part isEqual:@"stream"]) {
         scroll(4, ^(double t) { return fmod(t, 1.5) < 0.75 ? 8.0 : -8.0; });
         single(60, 8);
@@ -278,7 +302,7 @@ static void plan(void) { @autoreleasepool {
     [stream stopCaptureWithCompletionHandler:nil];
     nap(0.2);
     if (many) { nap(3); rest("scrolled"); }
-    for (int i = 0; i < part_count; i++) { Part p = parts[i]; if (i > 1 || [part isEqual:@"stream"]) p.step = 0; add(&s, p, false, many || [part isEqual:@"list"]); }
+    for (int i = 0; i < part_count; i++) { Part p = parts[i]; if (i > 1 || [part isEqual:@"stream"]) p.step = 0; add(&s, p, false, many || [part hasPrefix:@"list"]); }
     __block bool still; on_main(^{ still = win.occlusionState & NSWindowOcclusionStateVisible; });
     int frames = turn_count; qsort(turns, (size_t)frames, sizeof *turns, by_size);
     if (!still || !good || (drag ? s.seen < 100 : s.seen < 150)) { printf("not valid: %d pictures seen%s\n", s.seen, good ? "" : ", no resize"); end(2); return; }
@@ -297,6 +321,10 @@ static void plan(void) { @autoreleasepool {
     if (drag && panel) printf("  left edge of the panel, at most %.0f points off: %d of %d\nSIDE\t%d\t%d\t%.1f\n", s.side, s.side_off, s.narrower + s.wider, s.side_off, s.narrower + s.wider, s.side);
     if (!drag) printf("%s: %d of %d steps of the page missed. Main thread for each frame: half under %.2f ms, 99 of 100 under %.2f ms\n", part.UTF8String, s.missed, s.steps, turns[frames / 2], turns[frames * 99 / 100]);
     printf("LAG\t%s\t%d\t%d\t%.1f\t%d\t%d\t%d\t%d\t%d\t%d\t%.1f\t%d\t%d\t%.3f\t%.3f\t%d\n", part.UTF8String, s.beside, s.seen, s.worst, s.first_beside, s.first, s.narrower_off, s.narrower, s.wider_off, s.wider, s.right, s.missed, s.steps, drag ? 0 : turns[frames / 2], drag ? 0 : turns[frames * 99 / 100], s.empty);
+    if (sent_count && [part hasSuffix:@"starts"]) {
+        static double all[MANY], first[MANY]; int n = delays(all, false), m = delays(first, true);
+        if (n && m) printf("  from the wheel to the picture: half under %.1f ms, 95 of 100 under %.1f ms. First step of a scroll: %.1f and %.1f ms\nDELAY\t%.1f\t%.1f\t%.1f\t%.1f\n", all[n / 2], all[n * 95 / 100], first[m / 2], first[m * 95 / 100], all[n / 2], all[n * 95 / 100], first[m / 2], first[m * 95 / 100]);
+    }
     end(1);
 } }
 
@@ -319,6 +347,11 @@ void check_lag(uint64_t window, const uint8_t *name, size_t len, uint32_t late, 
     printf("%s, macOS %s, %.0f pictures a second\n", chip, NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String, 1 / tick);
     // No other app can hide the window, and none loses its place in front.
     win.level = NSFloatingWindowLevel; win.collectionBehavior |= NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+    // What other apps draw keeps the window server awake, and hides the errors after a rest. Behind a cover they stop.
+    static NSWindow *cover;
+    cover = [[NSWindow alloc] initWithContentRect:win.screen.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    cover.backgroundColor = NSColor.darkGrayColor; cover.level = NSFloatingWindowLevel; cover.ignoresMouseEvents = YES; cover.collectionBehavior = win.collectionBehavior;
+    [cover orderFrontRegardless];
     [win orderFrontRegardless];
     CFRunLoopObserverRef o = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopEntry | kCFRunLoopBeforeTimers, true, -2000000, ^(CFRunLoopObserverRef x, CFRunLoopActivity a) { if (!ended) { ended = now(); work_ended = worked(); } });
     CFRunLoopAddObserver(CFRunLoopGetMain(), o, kCFRunLoopCommonModes);
