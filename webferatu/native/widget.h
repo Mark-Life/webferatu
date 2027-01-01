@@ -55,7 +55,7 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter);
 extern NSString *const WF_GUARD;
 bool wf_is_local(NSURL *u);
 // Calls back on the main thread, with false when a guard could not be made.
-void wf_guard(WKWebViewConfiguration *c, bool online, bool local, void (^then)(bool));
+NSArray<NSString *> *wf_guard(WKWebViewConfiguration *c, bool online, bool local, void (^then)(bool));
 
 // notes.m
 void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, NSString *text);

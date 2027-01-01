@@ -53,6 +53,20 @@ jobs:
           bin=$(dirname "$(find "$PWD/blood" -type f \( -name blood -o -name blood.exe \) | head -1)")
           if [ "$RUNNER_OS" = Windows ]; then cygpath -w "$bin" >>"$GITHUB_PATH"; else echo "$bin" >>"$GITHUB_PATH"; fi
       - run: sh tools/gate.sh
+      # macOS names the frames of a crash, which Blood cannot. It writes each report some seconds later.
+      - name: Crash reports of macOS
+        if: failure() && runner.os == 'macOS'
+        run: |
+          mkdir -p crashes
+          sleep 30
+          cp ~/Library/Logs/DiagnosticReports/webferatu-*.ips crashes/ 2>/dev/null || true
+          ls crashes
+      - if: failure() && runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crashes
+          path: crashes
+          if-no-files-found: ignore
       - name: The check says "not supported"
         if: runner.os == 'Windows'
         run: .deps/build/webferatu-check

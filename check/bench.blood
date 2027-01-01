@@ -31,6 +31,7 @@ pub extern service Probe {
     fn second_answer(window: u64, whole: u32) -> u32 = "check_second_answer"
     fn catch_questions() -> u32 = "check_catch_questions"
     fn questions() -> u32 = "check_questions"
+    fn without_names(on: u32) -> u32 = "check_without_names"
     fn wide_scroll_bars() = "check_wide_scroll_bars"
     fn own_clipboard() = "check_own_clipboard"
     fn copied(mut out: [u8]) -> u32 = "check_copied"

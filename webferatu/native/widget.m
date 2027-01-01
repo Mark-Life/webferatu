@@ -168,9 +168,11 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
         return [@[@"http", @"https"] containsObject:s] && self.online && (self.local || !wf_is_local(u));
     }
     if (!self.started) { self.started = true; return true; }
-    // A jump inside the page loads nothing.
+    // A jump inside the page loads nothing. When a script has just changed the address, only the frame that asks knows the new one.
+    NSURL *now = a.sourceFrame.isMainFrame ? a.sourceFrame.request.URL : nil;
+    bool here = [without_fragment(u) isEqual:without_fragment(self.page.URL)] || (now && [without_fragment(u) isEqual:without_fragment(now)]);
     bool plain = a.navigationType == WKNavigationTypeOther || a.navigationType == WKNavigationTypeLinkActivated;
-    if (plain && u.fragment && [a.request.HTTPMethod isEqual:@"GET"] && [without_fragment(u) isEqual:without_fragment(self.page.URL)]) return true;
+    if (plain && u.fragment && [a.request.HTTPMethod isEqual:@"GET"] && here) return true;
     if (a.navigationType == WKNavigationTypeLinkActivated) [self link:u];
     else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: a widget stays at %@, not: %@", self.page.URL.absoluteString, u.absoluteString]);
     return false;
@@ -231,10 +233,11 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood];
     [slots addObject:s];
     NSString *html = text(page, len); __weak WFSlot *me = s;
-    wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
+    NSArray *left = wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
         if (!me || me.dead) return;
         if (ok) [me.page loadHTMLString:html baseURL:[NSURL URLWithString:ADDRESS]]; else [me stop:UNGUARDED];
     });
+    if (left.count) wf_line(s, @"warn", [NSString stringWithFormat:@"webferatu: this macOS cannot turn off %@. Only a script hides what it has of these, and a page can get around that", [left componentsJoinedByString:@", "]]);
     return 1;
 } }
 
