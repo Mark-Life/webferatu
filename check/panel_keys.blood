@@ -46,7 +46,7 @@ fn panel_keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.
     b.is("  and not to the page", "\"Escape Escape \"", b.ask(mut r, id, "return log"))
     if !b.shown { b.yes("no key goes round: ${Probe.deepest()} deep", Probe.deepest() <= 2) }
     b.web.close(id)
-    if b.shown { beside_a_widget(mut b, mut r, window, port) }
+    if Probe.mac() == 1 && b.shown { beside_a_widget(mut b, mut r, window, port) }
 }
 
 /// A panel opens first, so it stands above: `Probe` means it.

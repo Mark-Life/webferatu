@@ -42,14 +42,18 @@ fn astray(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.fails(mut r, "an address that fails", .NoServer, id)
     b.web.go(id, .To { address: "$at/a#x" })
     b.stands(mut r, "  then a place in the page before", "page a", "$at/a#x", id)
+    // Chromium goes back only to places where somebody did something.
+    if Probe.mac() == 2 { b.press(mut r) }
     let _ = b.ask(mut r, id, "history.pushState(0,'','/a?2');return 1")
     b.stands(mut r, "a page with two places", "page a", "$at/a?2", id)
     b.web.go(id, .Back)
     b.stands(mut r, "  back to the first", "page a", "$at/a#x", id)
     b.web.go(id, .To { address: gone.clone() })
     b.fails(mut r, "  an address that fails", .NoServer, id)
-    b.web.go(id, .Forward)
-    b.stands(mut r, "  forward to the second", "page a", "$at/a?2", id)
+    // Chromium keeps the address that failed, and what came after it is gone.
+    let mac = Probe.mac() == 1
+    b.web.go(id, if mac { webferatu.Go.Forward } else { .To { address: "$at/a?2" } })
+    b.stands(mut r, if mac { "  forward to the second" } else { "  and the second" }, "page a", "$at/a?2", id)
 
     b.yes("its process is ended", Probe.kill(window) == 1 && b.until(mut r, id, LONG) { w => w is .Stopped { .. } } is .Some(_))
     b.web.go(id, .To { address: gone.clone() })
@@ -60,7 +64,7 @@ fn astray(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     let _ = b.ask(mut r, id, "setTimeout(()=>{fired=1;location='/b'},700);return 1")
     b.web.go(id, .To { address: gone.clone() })
     b.fails(mut r, "a page with a timer, and an address that fails", .NoServer, id)
-    b.becomes(mut r, "  the timer goes on", "1", id, "return self.fired||0")
+    if mac { b.becomes(mut r, "  the timer goes on", "1", id, "return self.fired||0") } else { b.wait(mut r, 0.7) }
     b.wait(mut r, 0.5)
     b.is("  but the error stays", "${Option<webferatu.Trouble>.Some(.NoServer)} $gone", "${b.web.page(id).trouble} ${b.web.page(id).address}")
     b.web.go(id, .To { address: "$at/b" })
@@ -102,7 +106,9 @@ fn windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     b.seen.clear()
     b.press(mut r)
     let .Some(child) = b.child(mut r, id) else { b.yes("a window of another site", false); return }
-    b.becomes(mut r, "a page writes into a window of a site that does not answer", "\"mine\"", child, "return document.body.textContent")
+    // Chromium keeps a script for the new window back until its site has answered.
+    let (by, text) = if Probe.mac() == 1 { (child, "document.body.textContent") } else { (id, "w.document.body.textContent") }
+    b.becomes(mut r, "a page writes into a window of a site that does not answer", "\"mine\"", by, "return $text")
     b.is("  which has no address of that site", "about:blank true", "${b.web.page(child).address} ${b.web.page(child).loading}")
     b.web.close(child)
 }

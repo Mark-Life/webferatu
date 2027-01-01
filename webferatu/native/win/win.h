@@ -6,10 +6,10 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED };
+enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, HANDS, WANTS, PRESSED, SHOWN };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 // What a page may reach. Each has a browser process of its own, as the guards are in its command line.
-enum { ALL_OF_IT, NOT_LOCAL, NOTHING, KINDS };
+enum { ALL_OF_IT, NOT_LOCAL, NOTHING, PANELS, KINDS };
 
 typedef struct Script { struct Script *next; wchar_t *text; uint32_t ticket; } Script;
 
@@ -62,6 +62,9 @@ typedef struct Slot {
     uint64_t traffic;
     struct Text *missing;
     uint32_t missing_count;
+    // Only a panel has it. `veiled`: nothing of its page is seen, and it gets no mouse.
+    struct Panel *panel;
+    bool veiled;
 } Slot;
 
 // window.c
@@ -70,18 +73,30 @@ Slot *wf_slots(void);
 Slot *wf_find(uint64_t window, uint32_t n);
 Slot *wf_living(uint64_t life);
 void wf_stand(Slot *s);
+void webferatu_close(uint64_t window, uint32_t n);
+// Its engine has ended. It can get a new one.
+void wf_end_controller(Slot *s);
 void wf_commit(Window *w);
+Window *wf_window_of(uint64_t id);
+// For what nobody sees.
+Window *wf_room_of(uint64_t id);
+// It is in the list, but no page is asked for. NULL: no memory.
+Slot *wf_new_slot(Window *w, uint32_t n, int kind);
 // What the app has painted behind it.
 void wf_paint_ground(Slot *s);
 
 // input.c
 LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data);
 void wf_hear_page(Slot *s);
+// The keys go back to the app.
+void wf_let_go(Slot *s);
+// Tells a shortcut of the app. False: this key is none.
+bool wf_shortcut(Slot *s, UINT code, UINT scan, bool shift);
 enum { AGAIN = 0x5746, WATCH };
 
 // runtime.c
-// Calls back with the environment of this kind, or with nothing.
 bool wf_runtime(void);
+// Calls back with the environment of this kind, or with nothing.
 void wf_environment(int kind, uint64_t life);
 // Its browser process has ended.
 void wf_environment_gone(int kind);
@@ -94,6 +109,8 @@ void wf_begin(Slot *s, void *environment);
 void wf_made(Slot *s, void *result, void *composition, uint32_t data);
 void wf_close_controller(void *composition);
 void wf_end(Slot *s);
+void wf_close_page(Slot *s);
+void *wf_profile(Slot *s);
 void wf_used(Slot *s);
 // Runs a script in the page. `waits`: for its promise, and the answer has the value.
 void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when);
@@ -101,6 +118,24 @@ void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when);
 void wf_watch(Window *w);
 // An event of WebView2: `object` has the method `place` that takes who wants to hear it.
 void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
+
+// panel.c
+void wf_panel_made(Slot *s);
+void wf_panel_stopped(Slot *s, int why);
+void wf_panel_run(Slot *s, const uint8_t *script, size_t len, uint32_t ticket);
+// True when its store goes with it.
+bool wf_panel_ends(Slot *s);
+// Until the next page is there, Chromium keeps back what we ask of this one.
+bool wf_goes(Slot *s);
+void wf_panel_look(Slot *s);
+struct Panel *wf_new_panel(void);
+void wf_free_panel(struct Panel *p);
+// ask.c
+// A dialog is open: the page runs no script until it has its answer.
+bool wf_stands_still(Slot *s);
+// stores.c
+// The name of its store, and if that is only in memory. False: the store is being emptied, so the page waits.
+bool wf_panel_options(Slot *s, wchar_t *profile, bool *memory);
 
 // loads.c
 void wf_follow_loads(Slot *s);

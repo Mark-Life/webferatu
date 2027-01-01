@@ -45,6 +45,8 @@ pub enum Note {
     /// The page has this act now, so it is done, whatever comes.
     Pressed { ticket: u32 }
     Taken
+    /// Only from an engine that stands under the picture of `ui`: there is a page to see, or none.
+    Shown { on: bool }
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
@@ -215,6 +217,7 @@ fn note(h: Head, move text: str) -> Note {
         27 => { let p = text.split("\u{1f}"); for _ in p.len()..3 { p.push("") }; .Wants { ticket: h.a.to_u32(), secret: h.b == 1.0, on: p[0].clone(), site: p[1].clone(), frame: p[2].clone() } }
         28 => .Pressed { ticket: h.a.to_u32() }
         26 => .Taken
+        29 => .Shown { on: h.a == 1.0 }
         24 => .File { n: h.a.to_u32(), load: load_of(h.b.to_u64(), h.c, h.d, move text) }
         _ => .Told { what: line(move text) }
     }

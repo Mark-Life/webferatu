@@ -1,11 +1,16 @@
 // A small site on 127.0.0.1 for panels. Until `check_site_open` nobody answers at its port.
-#include <arpa/inet.h>
-#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef _WIN32
+#include "sockets.h"
+#else
+#include <arpa/inet.h>
+#include <pthread.h>
 #include <sys/socket.h>
 #include <unistd.h>
+static void wf_patient(int s) { struct timeval t = { 2, 0 }; int yes = 1; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes); }
+#endif
 
 static int site;
 static struct sockaddr_in place;
@@ -35,6 +40,7 @@ static const struct { const char *path, *more, *body; } PAGES[] = {
     { "/turned", "Content-Type: application/zip\r\nContent-Disposition: attachment; filename*=UTF-8''photo%E2%80%AEgpj.app\r\n", "PK" },
     { "/zip", "Content-Type: application/zip\r\n", "PK" },
     { "/set", "Set-Cookie: kept=yes; Max-Age=86400\r\n", "<title>wait</title><script>localStorage.kept='yes';document.title='set'</script>" },
+    { "/session", "Set-Cookie: kept=yes; Max-Age=86400\r\nSet-Cookie: short=yes\r\n", "<title>wait</title><script>localStorage.kept='yes';document.title='set'</script>" },
     { "/get", "", "<title>wait</title><script>document.title=document.cookie+'|'+localStorage.kept</script>" },
     { "/mail", "", "<title>mail</title><a href='mailto:a@b.c' style='position:fixed;inset:0'>mail</a>" },
     { "/mails-alone", "", "<title>alone</title><script>location='mailto:a@b.c'</script>" },
@@ -55,7 +61,7 @@ static const struct { const char *path, *more, *body; } PAGES[] = {
         "const f=document.createElement('iframe');f.src='http://localhost:'+location.port+'/deep';f.style='position:absolute;left:180px;top:20px;width:180px;height:120px;border:3px solid;padding:5px';document.body.append(f)</script>" },
     { "/deep", "", "<title>deep</title><body style='margin:0;height:600px'><div id=w></div><button style='position:absolute;left:10px;top:400px' onclick=\"w.textContent='inside '+event.isTrusted\">Inner button</button><a href='/shop' target=_top style='position:absolute;left:10px;top:460px'>Leave</a>" },
     { "/where", "", "<title>wait</title><script>navigator.geolocation.getCurrentPosition(()=>document.title='here',()=>document.title='no place')</script>" },
-    { "/keys", "", "<title>keys</title><input id=i><script>let log='',use='';onkeydown=e=>{log+=(e.metaKey?'cmd-':'')+e.key+' ';if(e.key===use)e.preventDefault()}</script>" },
+    { "/keys", "", "<title>keys</title><input id=i><script>let log='',use='';onkeydown=e=>{if(e.key==='Control')return;log+=(e.metaKey||e.ctrlKey?'cmd-':'')+e.key+' ';if(e.key===use)e.preventDefault()}</script>" },
     { "/crypto", "", "<title>wait</title><script>(" STORES_KEY ")().catch(e=>'error '+e).then(x=>document.title=x)</script>" },
     { "/worker", "", "<title>wait</title><script>(async()=>{navigator.serviceWorker.onmessage=e=>document.title=e.data;await navigator.serviceWorker.register('/worker.js');(await navigator.serviceWorker.ready).active.postMessage(1)})().catch(e=>document.title='error '+e)</script>" },
     { "/worker.js", "Content-Type: text/javascript\r\n", "onmessage=e=>(" STORES_KEY ")().catch(x=>'error '+x).then(x=>e.source.postMessage(x))" },
@@ -64,8 +70,8 @@ static const struct { const char *path, *more, *body; } PAGES[] = {
 };
 
 static void *answer(void *arg) {
-    int c = (int)(intptr_t)arg, yes = 1; char b[8192], path[256] = ""; size_t n = 0; ssize_t got;
-    struct timeval t = { 2, 0 }; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
+    int c = (int)(intptr_t)arg; char b[8192], path[256] = ""; size_t n = 0; ssize_t got;
+    wf_patient(c);
     while (n < sizeof b - 1 && (got = read(c, b + n, sizeof b - 1 - n)) > 0) { n += (size_t)got; b[n] = 0; if (strstr(b, "\r\n\r\n")) break; }
     if (n) sscanf(b, "%*s %255s", path);
     path[strcspn(path, "?")] = 0;

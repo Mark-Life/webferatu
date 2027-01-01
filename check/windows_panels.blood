@@ -1,0 +1,122 @@
+/// Panels on Windows: what needs a hand, and what only this system could open.
+namespace webferatu.check
+
+/// A panel beside a widget: who gets the wheel and the keys, and what the page may not open.
+fn panel_by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = Probe.windows()
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    let at = "http://127.0.0.1:$port"
+    b.page.width = 360.0
+    b.page.lines = 60
+    let widget = b.show(mut r, "<style>body{background:#0f0;height:100px}</style>", webferatu.Options {})
+    b.is("a widget", "1", b.ask(mut r, widget, "return 1"))
+    let id = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory, radius: 20.0 })
+    b.titled(mut r, "a panel beside it", "gray", id)
+    b.wait(mut r, 0.5)
+    let _ = Probe.picture(window, "$folder/panel.png")
+    b.is("the screen shows it in its place", "${0x123456u32}", "${Probe.color(window, 560.0, 300.0)}")
+    b.yes("  with round corners", Probe.color(window, 382.0, 2.0) != 0x123456)
+    b.is("  and the widget beside it", "${0x00ff00u32}", "${Probe.color(window, 100.0, 120.0)}")
+    b.web.go(id, .To { address: "$at/tall" })
+    b.titled(mut r, "a high page", "tall", id)
+    b.wait(mut r, 0.6)
+    Probe.wheel(window, 560.0, 300.0, 0, 120, 0)
+    b.becomes(mut r, "the wheel over the panel scrolls its page", "true", id, "return scrollY>0")
+    let y = b.ask(mut r, id, "await new Promise(d=>setTimeout(d,500));return scrollY")
+    Probe.wheel(window, 100.0, 300.0, 0, 120, 0)
+    b.wait(mut r, 0.5)
+    b.is("  the wheel over Blood does not", y, b.ask(mut r, id, "return scrollY"))
+    click(mut b, mut r, 460.0, 30.0)
+    b.yes("a click gives the panel the keys", Probe.focused(window) == 1)
+    Probe.key(window, 'B', 0, 0)
+    b.becomes(mut r, "  and a letter goes into the field", "\"b\"", id, "return i.value")
+    b.page.dark = true
+    r.invalidate(ui.app.MAIN)
+    b.becomes(mut r, "the page is told of a dark window", "true", id, "return matchMedia('(prefers-color-scheme: dark)').matches")
+    b.page.dark = false
+    r.invalidate(ui.app.MAIN)
+    b.becomes(mut r, "  and of a light one", "false", id, "return matchMedia('(prefers-color-scheme: dark)').matches")
+    b.end(mut r, widget)
+    opens_nothing(mut b, mut r, id, at)
+    not_yet(mut b, mut r, id)
+    b.web.close(id)
+    b.page.side = .None
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+}
+
+fn opens_nothing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.web.go(id, .To { address: "$at/where" })
+    let _ = b.replies(mut r, "a page that wants to know where the person is asks the app", .Place, id, .No)
+    b.titled(mut r, "  no", "no place", id)
+    b.is("what Windows or Edge would answer is not there", "[]", b.ask(mut r, id, "return ['showOpenFilePicker','showSaveFilePicker','showDirectoryPicker','SpeechRecognition','webkitSpeechRecognition','PaymentRequest','documentPictureInPicture','EyeDropper','PublicKeyCredential','IdentityCredential'].filter(k=>k in self).concat(['usb','hid','serial','bluetooth','share'].filter(k=>k in navigator))"))
+    b.is("no print", "0", b.ask(mut r, id, "self.prints=0;onbeforeprint=()=>prints++;print();await new Promise(d=>setTimeout(d,700));return prints"))
+    let _ = b.ask(mut r, id, "self.said=0;document.body.innerHTML='<a style=\"position:fixed;inset:0\">x</a>';onclick=()=>{onclick=null;navigator.credentials.get({publicKey:{challenge:new Uint8Array(16)}}).then(()=>'KEY',e=>e.name).then(n=>said=n)};return 1")
+    b.press(mut r)
+    b.becomes(mut r, "a passkey is refused", "\"NotAllowedError\"", id, "return said")
+    b.is("notifications: no, without a question", "\"denied\"", b.ask(mut r, id, "return await Notification.requestPermission()"))
+    let far = at.replace("127.0.0.1", "localhost")
+    let _ = b.ask(mut r, id, "document.body.innerHTML='<iframe style=\"position:fixed;inset:0;width:100%;height:100%;border:0\"></iframe>';const f=document.querySelector('iframe');await new Promise(d=>{f.onload=d;f.src='$far/file'})")
+    b.press(mut r)
+    if b.question(mut r, id) is .Some(a) { b.is("a field for files in a frame of another site asks the app", "$far ${webferatu.Ask.Files { many: false, folders: false }}", "${a.by} ${a.ask}"); b.web.reply(a.question, .No) } else { b.yes("a field for files in a frame of another site asks the app", false) }
+    let _ = b.ask(mut r, id, "document.body.innerHTML='<a style=\"position:fixed;inset:0\">x</a>';onclick=()=>{onclick=null;location='ms-settings:about'};return 1")
+    b.press(mut r)
+    b.yes("an address of another program is told", b.until(mut r, id, LONG) { w => w == .Link { address: "ms-settings:about" } } is .Some(_))
+    b.is("  no window of Windows", "0", "${Probe.windows()}")
+}
+
+/// What is missing says so.
+fn not_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let _ = b.web.act(id, .Key { key: "Escape" })
+    let did = b.until(mut r, id, LONG) { w => w is .Did { .. } }
+    b.yes("an agent cannot act yet, and hears that", if did is .Some(w) { "$w".contains("cannot use a panel on Windows") } else { false })
+    let _ = b.web.see(id)
+    b.yes("  nor see", b.until(mut r, id, LONG) { w => w is .Saw { .. } } is .Some(_))
+}
+
+/// All of a store is on disk when its browser has ended.
+fn starts_again(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    let name = "webferatu check again $port ${ui.WindowHost.now_ns()}"
+    let first = b.beside(mut r, "http://127.0.0.1:$port/a", webferatu.Panel { store: named(name) })
+    b.titled(mut r, "a page", "page a", first)
+    let browser = if Probe.process(window) > 0 { Probe.process(0) } else { 0u32 }
+    b.web.close(first)
+    b.page.side = .None
+    r.invalidate(ui.app.MAIN)
+    b.yes("no panel is open: the browser ends", browser > 0 && b.until_true(mut r) { Probe.alive(browser) == 0 })
+    b.is("a program stores a cookie, a value and one without an end", "set", b.again(mut r, name, port, "/session"))
+    b.wait(mut r, 2.0)
+    b.is("the next one finds the first two", "kept=yes|yes", b.again(mut r, name, port, "/get"))
+    b.web.forget(name)
+    b.wait(mut r, 1.0)
+    b.is("  and nothing after `forget` with no panel open", "|undefined", b.again(mut r, name, port, "/get"))
+}
+
+fn demo_on_windows(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let web = webferatu.Widgets.new()
+    let chat = webferatu.chat.Chat.new(mut web)
+    let s = Show { chat: move chat, web: move web, r: ui.app.Runner.open<ui.app.Main, webferatu.chat.Msg>() }
+    s.r.set_idle_wait_ms(10)
+    s.wait(0.1)
+    let window = s.r.window_handle(ui.app.MAIN)
+    Probe.front(window)
+    let chart = s.chat.widgets()[2]
+    let _ = s.web.run(chart, "while(!(self.Chart&&Chart.getChart(c)&&getComputedStyle(document.querySelector('h2')).fontWeight==='600'))await new Promise(r=>setTimeout(r,50));webferatu.send('chart')")
+    let end = ui.WindowHost.now_ns() + 30000000000
+    while s.chat.told != "The calculator says \"chart\"" && ui.WindowHost.now_ns() < end { s.wait(0.05) }
+    b.is("Tailwind and Chart.js have come from the web, and the chart is there", "The calculator says \"chart\"", s.chat.told)
+    s.wait(1.5)
+    b.yes("a picture of the demo is written", Probe.picture(window, "$folder/demo-light.png") == 1)
+    s.does(.Dialog)
+    let _ = Probe.picture(window, "$folder/demo-dialog.png")
+    s.does(.Dialog)
+    s.does(.Theme)
+    let _ = Probe.picture(window, "$folder/demo-dark.png")
+    for _ in 0..8u64 { Probe.wheel(window, 300.0, 400.0, 0, 120, 0); s.wait(0.1) }
+    s.wait(1.0)
+    let _ = Probe.picture(window, "$folder/demo-end.png")
+    s.r.close()
+}

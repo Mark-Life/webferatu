@@ -31,6 +31,7 @@ void wf_listen(void *object, int place, uint64_t life, WhenCalled f) {
 }
 
 static void stop(Slot *s, int why) {
+    if (s->panel) { wf_panel_stopped(s, why); return; }
     if (s->dead) return;
     s->dead = true;
     if (s->controller) CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE);
@@ -66,7 +67,7 @@ void wf_watch(Window *w) {
     ULONGLONG now = GetTickCount64();
     turn++;
     for (Slot *s = wf_slots(); s; s = s->next) {
-        if (s->in != w || !s->ready || s->dead) continue;
+        if (s->in != w || !s->ready || s->dead || (s->panel && (s->veiled || wf_goes(s) || wf_stands_still(s)))) continue;
         if (s->asked) { if (now - s->asked < PATIENCE) continue; if (!s->hung) { s->hung = true; wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); } continue; }
         if (now - s->active > 30000 && turn % 12) continue;
         void *w = wf_when(s->life, answered, 0);
@@ -253,7 +254,7 @@ static void request_asked(Slot *s, void *view, void *args, uint32_t data) {
     RELEASE(wide_view);
 }
 
-static void *profile(Slot *s) {
+void *wf_profile(Slot *s) {
     void *plain = NULL, *p = NULL;
     if (s->view) CALL(s->view, VIEW_PROFILE, (void *, void **), &plain);
     if (plain) QUERY(plain, &WF_PROFILE_8, &p);
@@ -344,6 +345,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     if (view) QUERY(view, &WF_VIEW_22, &s->view);
     RELEASE(view);
     if (!s->view) { stop(s, CRASHED); return; }
+    if (s->panel) { wf_panel_made(s); return; }
     set_up(s);
     CALL(s->controller, CONTROLLER_OWN_SCALE, (void *, BOOL), FALSE);
     wf_listen(s->view, VIEW_ON_NAVIGATION, s->life, goes);
@@ -369,28 +371,34 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
 
 // Each page has a profile of its own in memory: its store, and so its processes, are shared with no other.
 void wf_begin(Slot *s, void *environment) {
+    wchar_t name[72];
+    bool memory = true;
+    swprintf(name, 72, L"w%lu-%llu", GetCurrentProcessId(), (unsigned long long)s->life);
+    if (s->panel && !wf_panel_options(s, name, &memory)) return;
     void *options = NULL, *w = wf_when(s->life, wf_made, 0);
-    wchar_t name[64];
-    swprintf(name, 64, L"w%lu-%llu", GetCurrentProcessId(), (unsigned long long)s->life);
     s->asked_for = true;
     HRESULT r = CALL(environment, ENV_CONTROLLER_OPTIONS, (void *, void **), &options);
     if (SUCCEEDED(r)) r = CALL(options, OPTIONS_PROFILE, (void *, const wchar_t *), name);
-    if (SUCCEEDED(r)) r = CALL(options, OPTIONS_PRIVATE, (void *, BOOL), TRUE);
+    if (SUCCEEDED(r)) r = CALL(options, OPTIONS_PRIVATE, (void *, BOOL), memory);
     if (SUCCEEDED(r)) r = CALL(environment, ENV_MAKE_COMPOSITION, (void *, HWND, void *, void *), s->in->hwnd, options, w);
     RELEASE(options);
     RELEASE(w);
     if (FAILED(r)) stop(s, CRASHED);
 }
 
-void wf_end(Slot *s) {
-    void *p = profile(s);
-    s->dead = true;
+void wf_close_page(Slot *s) {
     if (s->controller) CALL(s->controller, CONTROLLER_CLOSE, (void *));
-    if (p) CALL(p, PROFILE_DELETE, (void *));
-    RELEASE(p);
     RELEASE(s->view);
     RELEASE(s->controller);
     RELEASE(s->composition);
+}
+
+void wf_end(Slot *s) {
+    void *p = !s->panel || wf_panel_ends(s) ? wf_profile(s) : NULL;
+    s->dead = true;
+    wf_close_page(s);
+    if (p) CALL(p, PROFILE_DELETE, (void *));
+    RELEASE(p);
 }
 
 void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len, uint32_t dark) {
@@ -404,10 +412,11 @@ void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len
 }
 
 void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) {
+    Slot *s = wf_find(window, n);
+    if (s && s->panel) { wf_panel_run(s, script, len, ticket); return; }
     wchar_t *body = wf_wide((const char *)script, len), *all = body ? malloc((wcslen(body) + 400) * sizeof *all) : NULL;
     if (all) swprintf(all, wcslen(body) + 400, L"(async()=>{%ls\n})().then(v=>{const s=JSON.stringify(v===undefined?null:v);chrome.webview.postMessage('answer:%u:'+(s===undefined?'0:the answer is no JSON':'1:'+s))},e=>chrome.webview.postMessage('answer:%u:0:'+String(e)));1", body, ticket, ticket);
     free(body);
-    Slot *s = wf_find(window, n);
     if (s && ticket) s->owed++;
     run(s, all, ticket);
 }

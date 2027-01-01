@@ -54,7 +54,12 @@ static HRESULT STDMETHODCALLTYPE options_query(Options *o, const IID *iid, void 
     return known ? S_OK : E_NOINTERFACE;
 }
 static ULONG STDMETHODCALLTYPE options_hold(Options *o) { (void)o; return 1; }
-static HRESULT STDMETHODCALLTYPE options_arguments(Options *o, wchar_t **out) { return give(out, o->arguments); }
+// For the check: a camera that is made up.
+const wchar_t *wf_more_arguments = L"";
+static HRESULT STDMETHODCALLTYPE options_arguments(Options *o, wchar_t **out) {
+    wchar_t all[2000];
+    return swprintf(all, 2000, L"%ls%ls", o->arguments, wf_more_arguments) < 0 ? E_FAIL : give(out, all);
+}
 static HRESULT STDMETHODCALLTYPE options_none(Options *o, wchar_t **out) { (void)o; *out = NULL; return S_OK; }
 // The oldest runtime that has all that we call.
 static HRESULT STDMETHODCALLTYPE options_version(Options *o, wchar_t **out) { (void)o; return give(out, L"120.0.2210.55"); }
@@ -70,8 +75,10 @@ static const wchar_t *const ARGUMENTS[KINDS] = {
     (L"--host-resolver-rules=\"MAP webferatu.localhost ~NOTFOUND\"" NO_PICKERS),
     (L"--host-resolver-rules=\"MAP localhost ~NOTFOUND,MAP *.localhost ~NOTFOUND,MAP localhost. ~NOTFOUND,MAP *.localhost. ~NOTFOUND,MAP 127.* ~NOTFOUND,MAP 0.0.0.0 ~NOTFOUND,MAP ::1 ~NOTFOUND,MAP :: ~NOTFOUND,MAP ::ffff:* ~NOTFOUND\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp" NO_PICKERS),
     (L"--host-resolver-rules=\"MAP * ~NOTFOUND\"" DEAD NO_PICKERS),
+    // Panels: no rule for addresses. Left out is what would open a window of the system or of Edge, which the app could not answer.
+    (L"--disable-blink-features=FileSystemAccessLocal,WebUSB,WebHID,Serial,WebBluetooth,PaymentRequest,WebShare,EyeDropperAPI,FedCm,WebIdentityDigitalCredentials,WebOTP,DocumentPictureInPictureAPI,ScriptedSpeechRecognition,OnDeviceWebSpeechAvailable"),
 };
-static const wchar_t *const FOLDERS[KINDS] = { L"web", L"not-local", L"nothing" };
+static const wchar_t *const FOLDERS[KINDS] = { L"web", L"not-local", L"nothing", L"panels" };
 static Options options[KINDS];
 
 typedef HRESULT (STDAPICALLTYPE *Create)(const wchar_t *browser, const wchar_t *folder, void *options, void *when);
@@ -122,7 +129,7 @@ bool wf_runtime(void) {
     return false;
 }
 
-// Pages write nothing there, as they are private. But WebView2 wants a folder, one for each command line.
+// Widgets write nothing there, as they are private. But WebView2 wants a folder, one for each command line. That of the panels has their stores.
 static bool folder_of(int kind, wchar_t *out, size_t size) {
     wchar_t home[MAX_PATH], program[MAX_PATH];
     DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", home, MAX_PATH);
@@ -143,7 +150,7 @@ static void come(int kind, void *environment) {
     for (int i = 0; i < count; i++) {
         Slot *s = wf_living(lives[i]);
         if (!s) continue;
-        if (environments[kind]) wf_begin(s, environments[kind]); else { s->dead = true; wf_line(s, "error", "webferatu: WebView2 did not start"); wf_note(s, STOPPED, CRASHED, 0, 0, 0, NULL); }
+        if (environments[kind]) wf_begin(s, environments[kind]); else if (s->panel) wf_panel_stopped(s, CRASHED); else { s->dead = true; wf_line(s, "error", "webferatu: WebView2 did not start"); wf_note(s, STOPPED, CRASHED, 0, 0, 0, NULL); }
     }
 }
 

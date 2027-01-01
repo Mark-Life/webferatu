@@ -11,7 +11,7 @@ static bool in(Rect4 r, float x, float y) { return x >= r.x && x < r.x + r.w && 
 static Slot *under(Window *w, POINT p) {
     float dots = GetDpiForWindow(w->hwnd) / 96.0f, x = (float)p.x / dots, y = (float)p.y / dots;
     for (uint32_t i = 0; i < w->cover_count; i++) if (in(w->covers[i], x, y)) return NULL;
-    for (Slot *s = wf_slots(); s; s = s->next) if (s->in == w && s->composition && !s->dead && in(s->part, x, y)) return s;
+    for (Slot *s = wf_slots(); s; s = s->next) if (s->in == w && s->composition && !s->dead && !s->veiled && in(s->part, x, y)) return s;
     return NULL;
 }
 
@@ -75,15 +75,24 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
         }
         case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP:
             if (!held) return false;
-            held->clicked = GetTickCount64();
+            // Else one click could open two windows of a panel.
+            if (!held->panel) held->clicked = GetTickCount64();
             if (!(wp & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON))) { w->pressed = 0; ReleaseCapture(); }
             give(held, m, wp, 0, p);
             return true;
+        case WM_MOUSEWHEEL: {
+            ScreenToClient(w->hwnd, &p);
+            Slot *s = under(w, p);
+            if (!s || !s->panel) return false;
+            s->active = GetTickCount64();
+            give(s, m, wp, (uint32_t)(int32_t)(short)HIWORD(wp), p);
+            return true;
+        }
         // Up and down scrolls the page of Blood. Sideways goes to the widget if it is wider than its place.
         case WM_MOUSEHWHEEL: {
             ScreenToClient(w->hwnd, &p);
             Slot *s = under(w, p);
-            if (!s || s->wide * s->scale <= s->bounds.right - s->bounds.left + 1) return false;
+            if (!s || (!s->panel && s->wide * s->scale <= s->bounds.right - s->bounds.left + 1)) return false;
             wf_used(s);
             give(s, m, wp, (uint32_t)(int32_t)(short)HIWORD(wp), p);
             return true;
@@ -130,32 +139,40 @@ static void cursor_changed(Slot *s, void *sender, void *args, uint32_t data) {
 
 static void got_keys(Slot *s, void *sender, void *args, uint32_t data) { (void)sender; (void)args; (void)data; s->in->keys = s->life; }
 
-static void let_go(Slot *s) { s->in->keys = 0; SetFocus(s->in->hwnd); }
+void wf_let_go(Slot *s) { if (s->in->keys == s->life) { s->in->keys = 0; SetFocus(s->in->hwnd); } }
 
 // Tab past the last field.
 static void focus_leaves(Slot *s, void *sender, void *args, uint32_t data) {
     (void)sender; (void)data;
-    let_go(s);
+    wf_let_go(s);
     CALL(args, FOCUS_HANDLED, (void *, BOOL), TRUE);
 }
 
 // Control with a letter, digit or sign belongs to the app. Undo, redo, cut, copy, paste and select all stay here.
+bool wf_shortcut(Slot *s, UINT code, UINT scan, bool shift) {
+    enum { UI_COMMAND = 1, UI_SHIFT = 2 };
+    UINT c = MapVirtualKeyW(code, MAPVK_VK_TO_CHAR) & 0x7fff;
+    if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    if (c <= ' ' || c > '~' || strchr("zxcvay", (int)c)) return false;
+    wf_note(s, KEY, c, scan, UI_COMMAND | (shift ? UI_SHIFT : 0), 0, NULL);
+    return true;
+}
+
 static void key_pressed(Slot *s, void *sender, void *args, uint32_t data) {
     (void)sender; (void)data;
-    enum { DOWN = 0, UI_COMMAND = 1, UI_SHIFT = 2 };
+    enum { DOWN = 0 };
     int kind = -1; UINT code = 0; INT more = 0;
     CALL(args, KEY_KIND, (void *, int *), &kind);
     CALL(args, KEY_CODE, (void *, UINT *), &code);
     CALL(args, KEY_LPARAM, (void *, INT *), &more);
     if (kind != DOWN) return;
     wf_used(s);
-    if (code == VK_ESCAPE) { let_go(s); CALL(args, KEY_HANDLED, (void *, BOOL), TRUE); return; }
+    s->clicked = s->panel ? GetTickCount64() : s->clicked;
+    // The page of a panel gets each key first, and tells which it left. One that hangs cannot.
+    if (s->panel && !s->hung) return;
+    if (code == VK_ESCAPE) { wf_let_go(s); CALL(args, KEY_HANDLED, (void *, BOOL), TRUE); return; }
     if (GetKeyState(VK_CONTROL) >= 0 || GetKeyState(VK_MENU) < 0) return;
-    UINT c = MapVirtualKeyW(code, MAPVK_VK_TO_CHAR) & 0x7fff;
-    if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    if (c <= ' ' || c > '~' || strchr("zxcvay", (int)c)) return;
-    wf_note(s, KEY, c, (more >> 16) & 0xff, UI_COMMAND | (GetKeyState(VK_SHIFT) < 0 ? UI_SHIFT : 0), 0, NULL);
-    CALL(args, KEY_HANDLED, (void *, BOOL), TRUE);
+    if (wf_shortcut(s, code, (more >> 16) & 0xff, GetKeyState(VK_SHIFT) < 0)) CALL(args, KEY_HANDLED, (void *, BOOL), TRUE);
 }
 
 void wf_hear_page(Slot *s) {

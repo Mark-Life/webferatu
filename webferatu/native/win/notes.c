@@ -52,7 +52,7 @@ static void drop(Slot *s) {
 
 void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text) {
     // Of these only the newest counts.
-    if (kind == SAVED || kind == UNSAVED || kind == HEIGHT) {
+    if (kind == SAVED || kind == UNSAVED || kind == HEIGHT || kind == PAGE_NOW) {
         for (Note **at = &first; *at;) {
             bool old = (*at)->life == s->life && ((*at)->head.kind == kind || (kind == SAVED && (*at)->head.kind == UNSAVED));
             if (old) unlink_note(at); else at = &(*at)->next;

@@ -73,7 +73,7 @@ pub enum Do { Go { how: Go }, See { ticket: u32 }, Pick { on: bool }, Reply { n:
 /// The engine counts the panels that a page opens from here. Ours begin at 1.
 const OPENED: u32 = 0x4000_0000
 
-struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [], acts: Vec<(u32, Act)> = [], begun: u32 = 0, taken: bool = false, looked: u32 = 0, read: u32 = 0 }
+struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, shown: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [], acts: Vec<(u32, Act)> = [], begun: u32 = 0, taken: bool = false, looked: u32 = 0, read: u32 = 0 }
 
 fn Widgets.tab(w: Widgets, id: Id) -> Option<u64> {
     for i in 0..w.tabs.len() { if w.tabs[i].id == id { return .Some(i) } }
@@ -94,7 +94,9 @@ pub fn Widgets.browse(mut w: Widgets, address: str, move panel: Panel) -> Id {
 pub fn Widgets.fill<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
     let .Some(i) = w.tab(id) else { return }
     let round = v.style(ui.Style { radius: w.tabs[i].panel.radius })
-    v.surface_styled(key, SURFACES + id.n, .Fill, .Fill, round)
+    if !UNDER { v.surface_styled(key, SURFACES + id.n, .Fill, .Fill, round); return }
+    let ground = if w.tabs[i].shown { v.style(ui.Style { radius: w.tabs[i].panel.radius, vibrancy: true }) } else { round }
+    v.col(key, ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, .Fill, round) }
 }
 
 pub fn Widgets.go(mut w: Widgets, id: Id, move how: Go) {
@@ -178,6 +180,7 @@ fn Widgets.leave_window(mut w: Widgets) {
         if !w.tabs[i].live { continue }
         w.closes.push(Spot { window: w.window, n: w.tabs[i].id.n })
         w.tabs[i].live = false
+        w.tabs[i].shown = false
         w.tabs[i].looked = 0
         w.tabs[i].stopped = .None
         w.no_runs(i, "the window was closed")
@@ -212,6 +215,7 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
         .Wants { ticket, secret, on, site, frame } => w.wants(i, ticket, secret, move on, move site, move frame)
         .Pressed { ticket } => w.tabs[i].begun = ticket
         .Taken => w.taken_over(i)
+        .Shown { on } => { w.tabs[i].shown = on; w.stale = true }
         .Closed => { w.close_tab(i); w.told.push(Event { id, what: .Closed }) }
         .Told { what } => match move what {
             .Stopped { why } => w.stop_tab(i, why)
