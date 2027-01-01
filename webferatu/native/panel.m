@@ -133,7 +133,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     NSURL *u = [NSURL URLWithString:address];
     if (!u || !for_pages(u)) { [self.page stopLoading]; [self fails:BAD_ADDRESS at:address why:nil]; return; }
     [self clear];
-    self.asked = self.coming = address;
+    self.wanted = self.coming = address;
     self.own = self.now = [self.page loadRequest:[NSURLRequest requestWithURL:u]];
 }
 - (void)go:(uint32_t)how to:(NSString *)address {
@@ -207,7 +207,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     // Where a page is, a load that was stopped or became a download changes nothing.
     bool stays = w.backForwardList.currentItem && !w.hidden;
     if (n != self.now || ((trouble == HALTED || trouble == NO_PAGE) && stays)) return;
-    [self fails:trouble at:[e.userInfo[NSURLErrorFailingURLErrorKey] absoluteString] ?: self.asked why:trouble == OTHER ? e.localizedDescription : nil];
+    [self fails:trouble at:[e.userInfo[NSURLErrorFailingURLErrorKey] absoluteString] ?: self.wanted why:trouble == OTHER ? e.localizedDescription : nil];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
     self.asking = self.hung = false; self.ended = true;

@@ -9,8 +9,8 @@
 @end
 
 @interface WFPanel : WFPlace <WKNavigationDelegate, WKUIDelegate>
-// `asked`: the last address that the app gave. `lost`: one that nothing was loaded from.
-@property (nonatomic) NSString *store, *why, *told, *asked, *lost, *coming;
+// `wanted`: the last address that the app gave. `lost`: one that nothing was loaded from.
+@property (nonatomic) NSString *store, *why, *told, *wanted, *lost, *coming;
 @property (nonatomic) int trouble;
 @property (nonatomic) bool soon;
 // The load that counts: one that it ends also fails, but later.
