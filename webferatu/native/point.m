@@ -11,7 +11,7 @@ static const double ANSWERS = 3;
 @property (nonatomic) NSPoint at;
 @property (nonatomic) int clicks;
 // `asking`: the page was asked what stands there. `again`: the mouse has moved since. `picked`: a click was made.
-@property (nonatomic) bool asking, again, picked, over;
+@property (nonatomic) bool asking, again, picked, over, takes;
 @end
 
 static void deaf(WKWebView *p, BOOL on) {
@@ -21,6 +21,10 @@ static void deaf(WKWebView *p, BOOL on) {
 
 @implementation WFPointer
 - (BOOL)isFlipped { return YES; }
+// A click would take them from the page.
+- (BOOL)acceptsFirstResponder { return self.takes; }
+- (void)keyDown:(NSEvent *)e { if (e.keyCode == 53) [self stop]; else [self.panel gives_back:e]; }
+- (BOOL)performKeyEquivalent:(NSEvent *)e { return self.window.firstResponder == self && [self.panel gives_back:e]; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (BOOL)mouseDownCanMoveWindow { return NO; }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:NSCursor.crosshairCursor]; }
@@ -37,7 +41,11 @@ static void deaf(WKWebView *p, BOOL on) {
     [s.box addSubview:self positioned:NSWindowAbove relativeTo:s.page];
     deaf(s.page, YES);
     __weak WFPointer *me = self;
-    // Who has the keys keeps them, so the page does not hear of this either.
+    // Blood takes its keys before anyone hears of them, so this view has them for the time. A page that has them keeps them, or it would hear of this.
+    self.takes = true;
+    NSResponder *has = self.window.firstResponder;
+    if (has == s.blood || has == self.window) [self.window makeFirstResponder:self];
+    self.takes = false;
     self.monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
         if (e.keyCode != 53 || !me || e.window != me.window) return e;
         [me stop];
@@ -49,6 +57,7 @@ static void deaf(WKWebView *p, BOOL on) {
     if (self.monitor) [NSEvent removeMonitor:self.monitor];
     self.monitor = nil;
     [self.window invalidateCursorRectsForView:self];
+    if (self.window.firstResponder == self) [self.window makeFirstResponder:self.panel.blood];
     [self removeFromSuperview];
     deaf(self.panel.page, NO);
     if (self.panel.pointer == self) self.panel.pointer = nil;

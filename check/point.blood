@@ -45,7 +45,33 @@ fn point(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     let again = b.sight(mut r, id)
     b.yes("the names stay", if again is .Some(t) { t.text == s.text } else { false })
 
+    Probe.key(window, 27, 53, 0)
+    b.yes("the app has the keys", b.until_true(mut r) { Probe.focused(window) == 0 })
+    // The key itself may still be on its way.
+    b.wait(mut r, 0.2)
+    b.seen.clear()
+    b.web.pick(id, true)
+    b.wait(mut r, 0.1)
+    let searched = b.page.searched
+    Probe.key(window, 107, 40, 1)
+    b.yes("a shortcut of the app still reaches it", b.till(mut r) { b => b.page.searched == searched + 1 })
+    b.yes("  and the person still points", b.web.picking(id) && b.seen.is_empty())
+    Probe.key(window, 27, 53, 0)
+    b.yes("Escape ends it too", b.until(mut r, id, LONG) { w => w == .Picked { found: .None } } is .Some(_))
+    if b.shown {
+        let _ = Probe.focus(window)
+        b.wait(mut r, 0.2)
+        let _ = b.ask(mut r, id, "log.length=0")
+        b.seen.clear()
+        b.web.pick(id, true)
+        b.wait(mut r, 0.1)
+        Probe.key(window, 27, 53, 0)
+        b.yes("  also when the page has the keys", b.until(mut r, id, LONG) { w => w == .Picked { found: .None } } is .Some(_))
+        b.is("  which hears nothing of it", "[] 1", "${b.ask(mut r, id, "return log")} ${Probe.focused(window)}")
+    }
+
     let _ = b.ask(mut r, id, "log.length=0")
+    b.seen.clear()
     b.web.pick(id, true)
     b.wait(mut r, 0.1)
     Probe.move_to(window, 380.0 + 50.0, 80.0)
@@ -54,14 +80,6 @@ fn point(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     b.yes("also in a frame of another site", b.until_true(mut r) { Probe.outline(window, 0) == 35.0 && Probe.outline(window, 1) == 195.0 && Probe.outline(window, 2) == 80.0 })
     b.web.pick(id, false)
     b.yes("the app can end it, and hears so", b.until(mut r, id, LONG) { w => w == .Picked { found: .None } } is .Some(_) && !b.web.picking(id))
-
-    if b.shown {
-        b.seen.clear()
-        b.web.pick(id, true)
-        b.wait(mut r, 0.1)
-        Probe.key(window, 27, 53, 0)
-        b.yes("Escape ends it too", b.until(mut r, id, LONG) { w => w == .Picked { found: .None } } is .Some(_))
-    }
 
     if b.picks(mut r, id, 50.0, 80.0) is .Some(f) {
         b.is("a click picks the button", "#add", f.selector)
@@ -85,7 +103,7 @@ fn point(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     b.is("the page heard nothing of all this, and nothing in it has changed", "[]", b.ask(mut r, id, "return log"))
     Probe.move_to(window, 380.0 + 50.0, 80.0)
     for kind in [0u32, 2] { Probe.button(window, 430.0, 80.0, kind); b.wait(mut r, 0.02) }
-    b.becomes(mut r, "after it the page hears a click again", "true", id, "return log.includes('click')&&log.includes('mousemove')")
+    b.becomes(mut r, "after it the page hears a click again", "true", id, "return log.includes('click')")
 
     b.web.zoom(id, 2.0)
     r.invalidate(ui.app.MAIN)

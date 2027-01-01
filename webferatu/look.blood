@@ -69,8 +69,12 @@ pub fn Widgets.see(mut w: Widgets, id: Id) -> u32 {
 /// While on, a frame follows the mouse, and a click picks what is in it. The page hears nothing of that. One `Picked` comes, with what was picked, or with nothing after Escape, `pick(id, false)` or when the page went away.
 pub fn Widgets.pick(mut w: Widgets, id: Id, on: bool) {
     let .Some(i) = w.tab(id) else { return }
-    if w.tabs[i].picking == on { return }
-    w.tabs[i].picking = on
+    // It ends when the engine says so.
+    let ends = false
+    for a in w.tabs[i].asks { if a == (Do.Pick { on: false }) { ends = true } }
+    if on == (w.tabs[i].picking && !ends) { return }
+    w.tabs[i].asks.retain({ a => !(a is .Pick { .. }) })
+    w.tabs[i].picking = true
     w.tabs[i].asks.push(.Pick { on })
     if w.tabs[i].stopped is .Some(why) && why != .Hung { w.no_pick(i) }
 }
