@@ -3,8 +3,13 @@
 #import <QuartzCore/QuartzCore.h>
 #include <signal.h>
 
-static const double ANSWERS_WITHIN = 5, SOON = 1, LATER = 5, STILL_AFTER = 30, RARELY = 60;
+static const double ANSWERS_WITHIN = 5, SOON = 1, LATER = 5, STILL_AFTER = 30, RARELY = 60, FOLLOWED = 0.3;
 static NSMutableArray<WFPlace *> *slots;
+
+// The color behind the whole page, in numbers. The one of `html` wins over that of `body`.
+static NSString *const GROUND_JS =
+    @"const c=Document.prototype.createElement.call(document,'canvas').getContext('2d',{willReadFrequently:true});"
+     "for(const e of [document.documentElement,document.body]){if(!e)continue;c.clearRect(0,0,1,1);c.fillStyle=getComputedStyle(e).backgroundColor;c.fillRect(0,0,1,1);const now=[...c.getImageData(0,0,1,1).data];if(now[3])return now}return null";
 
 @interface WFFlipped : NSView @end
 @implementation WFFlipped
@@ -61,6 +66,18 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
     if (seen && !NSEqualRects(self.frame, at)) { self.frame = at; wf_moved(self.window_id); }
     NSRect box = seen ? NSOffsetRect(all, -show.origin.x, -show.origin.y) : NSMakeRect(0, 0, NSWidth(all), NSHeight(all));
     if (!NSEqualRects(self.box.frame, box)) { self.box.frame = box; wf_moved(self.window_id); }
+}
+// A page draws its new width a little later than its box has it. Until then the box shows the same color, if the page has one that hides what is behind it.
+- (void)show_ground {
+    __weak WFPlace *me = self; uint64_t turn = ++self.grounds;
+    [self.page callAsyncJavaScript:GROUND_JS arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id c, NSError *e) {
+        if (me.grounds != turn || ![c isKindOfClass:NSArray.class] || [c[3] intValue] < 255) return;
+        me.box.layer.backgroundColor = [NSColor colorWithSRGBRed:[c[0] doubleValue] / 255 green:[c[1] doubleValue] / 255 blue:[c[2] doubleValue] / 255 alpha:1].CGColor;
+    }];
+}
+- (void)hide_ground {
+    __weak WFPlace *me = self; uint64_t turn = ++self.grounds;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(FOLLOWED * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (me.grounds == turn) me.box.layer.backgroundColor = NULL; });
 }
 - (void)see:(NSSize)size {}
 - (void)end {}
