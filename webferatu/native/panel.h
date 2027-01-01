@@ -65,11 +65,15 @@
 @property (nonatomic, weak) WFPanel *panel;
 @property (nonatomic) id download;
 @property (nonatomic) uint32_t n;
-@property (nonatomic) NSString *path;
+// `path`: where it will be. `part`: where it is until then. `by`: who began it.
+@property (nonatomic) NSString *path, *part, *by;
 @property (nonatomic) bool over;
 @property (nonatomic) int64_t told;
 - (void)stop;
 @end
+
+// ask.m
+void wf_forgets(NSString *store);
 
 // eyes.m
 // Names of elements for an answer of the page. They are never used twice, so none of an old page fits a new one.

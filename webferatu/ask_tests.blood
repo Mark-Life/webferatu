@@ -51,6 +51,16 @@ test "a download tells its end once, and only after a path" {
         for n in [1u32, 2] { Book.give(id.n, .File { n, load: .Loading { done: 1, of: 3 } }); Book.give(id.n, .File { n, load: .Done { path: "/x" } }); Book.give(id.n, .File { n, load: .Stopped }) }
         let _ = w.listen()
         assert asked(w.events()) == "file1:${Load.Loading { done: 1, of: 3 }} file1:${Load.Done { path: "/x" }} "
+        // Its time was over when the path came.
+        Book.give(id.n, .Asks { n: 9, by: "a", ask: .Save { name: "z", address: "", size: 0 } })
+        let _ = w.listen()
+        let _ = w.events()
+        w.reply(Question { id, n: 9 }, .Paths { paths: ["/late"] })
+        Book.give(id.n, .Settled { n: 9 })
+        let _ = w.listen()
+        assert asked(w.events()) == "file9:${Load.Stopped} "
+        w.send(false)
+        let _ = Book.read()
         w.stop_file(Question { id, n: 1 })
         w.stop_file(Question { id, n: 3 })
         w.send(false)

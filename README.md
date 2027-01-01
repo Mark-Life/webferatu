@@ -286,7 +286,7 @@ All of this is what the page says of itself. A page can show one thing and say a
 A page never opens a window of macOS. It asks your app, and your app shows a dialog of its own or answers by itself:
 
 ```blood
-.Asks { question, by, ask } => s.asked = .Some((question, by, ask))       // `by`: who asks, such as `https://a.b`
+.Asks { question, by, ask } => s.asked = .Some((question, by, ask))       // `by`: who asks, such as `https://a.b`, or `a frame in https://a.b`
 // when the person has pressed a button
 web.reply(question, .Yes)
 ```
@@ -305,15 +305,17 @@ web.reply(question, .Yes)
 
 Everything else is a no: `No` itself, an answer that does not fit, and no answer. Each question gets one answer, and only your first one counts. `Settled` comes when it ended without you: after 5 minutes, or when the page or the panel is gone. Take your dialog away then. At most 8 questions wait at a time in one panel.
 
-**A page that asks without end.** Answer `NoMore`: that is a no, also to all that this page asks from then on, and it can begin no download. It may ask again after a `go`, or when the person clicks a link.
+**A page that asks without end.** Answer `NoMore`: that is a no, also to all that this page asks from then on, and it can begin no download. It may ask again after a `go`, or when a click of the person follows a link.
 
-**Downloads.** After a path comes `File` with `Loading { done, of }`, and once at the end `Done { path }`, `Failed { why }` or `Stopped`. What is half done is removed. A file from the web gets the mark that lets macOS warn before it is opened. A download ends with its panel.
+**Downloads.** After a path comes `File` with `Loading { done, of }`, and once at the end `Done { path }`, `Failed { why }` or `Stopped`. Until it is whole it has a hidden name in the same folder, `.webferatu-` and a number, so your app needs the right to write in that folder. What is half done is removed, but when your app ends at that moment it stays there under the hidden name. Of a name that the server wishes, signs that cannot be seen are taken out, as they can hide what kind a file is. A file from the web gets the mark that lets macOS warn before it is opened. A download ends with its panel.
 
 [chat/ask.blood](chat/ask.blood) has a dialog for each, to copy. The fields of `ui` have no kind for passwords, so this demo shows what is typed.
 
 Limits:
 
 - `run` and `see` wait while an `Alert`, `Confirm`, `Prompt` or `Leave` has no answer. A page that waits so is not told as `Hung`.
+- `by` is empty for a page without a site, such as `data:`.
+- After `forget`, a panel that is still open keeps the certificates that it got a yes for, until you close it.
 - You do not hear which types of files a field wants.
 - A download cannot go on where it was stopped.
 - After a no to a sign-in or a certificate you are not asked for it again until the next `go` or click on a link.
@@ -431,7 +433,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
 - VoiceOver, and a pinch with two fingers: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- Panels use thirteen names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
+- Panels use fourteen names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:`, `_WKWebsiteDataTypeCredentials` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `forget` keeps the sign-ins at servers until your app ends, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
 - Widgets use ten: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests

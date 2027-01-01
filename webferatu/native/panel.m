@@ -90,11 +90,11 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     if (self.loads_now && self.coming && self.own == self.now) return self.coming;
     return (p.loading ? here.URL : here ? p.URL : nil).absoluteString ?: self.child ? @"about:blank" : @"";
 }
-// A jump inside the page that is hidden is no load: only the end of `loading` tells of it.
+// A jump inside a page is no load: only the end of `loading` tells of it.
 - (void)show_after_jump {
     if (!self.jump || self.jump != self.now || self.jump == self.begun || self.page.loading || self.ended) return;
     [self clear];
-    self.jump = nil; self.page.hidden = NO;
+    self.jump = nil; self.page.hidden = NO; self.quiet = false;
 }
 // Several of these come in one turn.
 - (void)changed {
@@ -160,7 +160,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     else next = [p goBack];
     if (next) self.own = self.now = next;
     if (how == STOP || self.now == before) { self.led = false; return; }
-    self.jump = p.hidden ? self.now : nil;
+    self.jump = p.hidden || self.quiet ? self.now : nil;
     if (self.jump) [p evaluateJavaScript:@"1" completionHandler:^(id r, NSError *e) { [me changed]; }];
 }
 // What runs in a page waits for the first one.
@@ -181,7 +181,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     // The page that is hidden behind a trouble may not come back by itself.
     bool alone = self.trouble && !self.led && a.targetFrame.mainFrame;
     bool page = for_pages(u) && !self.gone && !alone;
-    if (a.targetFrame.mainFrame && CACurrentMediaTime() - self.touched < CLICK) [self listens_again];
+    if (a.targetFrame.mainFrame && a.navigationType == WKNavigationTypeLinkActivated && CACurrentMediaTime() - self.touched < CLICK) [self listens_again];
     if (page && a.shouldPerformDownload) { answer([self takes_file:u] ? 2 : WKNavigationActionPolicyCancel); return; }
     answer(page ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
     if (alone) return;
@@ -218,7 +218,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)n { [self run_later]; flush(w.configuration.websiteDataStore); [self watch]; }
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e {
     int trouble = trouble_of(e);
-    if (n == self.now) [self load_failed];
+    if (n == self.now) { self.quiet = false; [self load_failed]; }
     // Where a page is, a load that was stopped or became a download changes nothing.
     bool stays = w.backForwardList.currentItem && !w.hidden;
     if (n != self.now || ((trouble == HALTED || trouble == NO_PAGE) && stays)) return;
@@ -336,7 +336,9 @@ void webferatu_go(uint64_t window, uint32_t n, uint32_t how, const uint8_t *addr
 
 void webferatu_forget(const uint8_t *store, size_t len) { @autoreleasepool {
     NSString *name = wf_text(store, len); WKWebsiteDataStore *s = store_of(name);
-    [s removeDataOfTypes:WKWebsiteDataStore.allWebsiteDataTypes modifiedSince:NSDate.distantPast completionHandler:^{ (void)s; }];
+    wf_forgets(name);
+    // The sign-ins at a server: WebKit has a name for them that it does not document.
+    [s removeDataOfTypes:[WKWebsiteDataStore.allWebsiteDataTypes setByAddingObject:@"_WKWebsiteDataTypeCredentials"] modifiedSince:NSDate.distantPast completionHandler:^{ (void)s; }];
     if (!len) return;
     if (!leaving) leaving = [NSMutableDictionary new];
     NSObject *mark = leaving[name] = [NSObject new];

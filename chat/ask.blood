@@ -71,7 +71,7 @@ fn asking(b: Browser, dark: bool, mut v: ui.View<Msg>) {
         v.row("buttons", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
             ui.kit.button(mut v, "yes", yes, ui.kit.ButtonStyle { kind: if a.ask is .Certificate { .. } { .Secondary } else { .Primary } }, theme, .Browser { step: .Answer { how: .Yes } })
             if !no.is_empty() { ui.kit.button(mut v, "no", no, ui.kit.ButtonStyle { kind: .Secondary }, theme, .Browser { step: .Answer { how: .No } }) }
-            if a.ask is .Alert { .. } || a.ask is .Confirm { .. } || a.ask is .Prompt { .. } { ui.kit.button(mut v, "enough", "No more questions", ui.kit.ButtonStyle { kind: .Secondary }, theme, .Browser { step: .Answer { how: .NoMore } }) }
+            if !(a.ask is .Leave || a.ask is .SignIn { .. } || a.ask is .Certificate { .. }) { ui.kit.button(mut v, "enough", "No more questions", ui.kit.ButtonStyle { kind: .Secondary }, theme, .Browser { step: .Answer { how: .NoMore } }) }
         }
     }
 }

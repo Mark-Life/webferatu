@@ -2,12 +2,14 @@
 #include "panel.h"
 #include <Security/Security.h>
 #include <objc/runtime.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 enum { ALERT = 0, CONFIRM, PROMPT, LEAVE, FILES, SAVE, SIGN_IN, CERTIFICATE, CAPTURE, PLACE };
 enum { SAY_NO = 0, SAY_YES, SAY_TEXT, SAY_PATHS, SAY_LOGIN, SAY_ENOUGH };
 enum { RUNS = 0, DONE, FAILED, CUT_OFF };
 enum { AT_ONCE = 8, LETTERS = 10000 };
-static const double TELLS_EVERY = 0.25, LOOKS_AGAIN = 5;
+static const double TELLS_EVERY = 0.25, MAKES_IT = 0.05, LOOKS_AGAIN = 5;
 // Seconds until nobody answers any more.
 double wf_patience = 300;
 static uint32_t numbers;
@@ -22,6 +24,20 @@ typedef void (^Then)(int how, NSArray<NSString *> *with);
 static NSString *origin(WKFrameInfo *f) {
     WKSecurityOrigin *o = f.securityOrigin;
     return !o.host.length ? @"" : o.port ? [NSString stringWithFormat:@"%@://%@:%ld", o.protocol, o.host, (long)o.port] : [NSString stringWithFormat:@"%@://%@", o.protocol, o.host];
+}
+static NSString *site(NSURL *u) { return !u.host ? @"" : u.port ? [NSString stringWithFormat:@"%@://%@:%@", u.scheme, u.host, u.port] : [NSString stringWithFormat:@"%@://%@", u.scheme, u.host]; }
+// A frame in a sandbox has no name of its own, so the page around it stands for it.
+static NSString *who(WFPanel *s, WKFrameInfo *f) {
+    NSString *own = f ? origin(f) : @"", *page = site(s.page.URL);
+    return own.length || !page.length ? own : !f || f.mainFrame ? page : [@"a frame in " stringByAppendingString:page];
+}
+// Signs that cannot be seen can turn the letters around and so hide what a file is. A folder takes names of 255 bytes.
+static NSString *file_name(NSString *s) {
+    s = [[s.lastPathComponent componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
+    while ([s hasPrefix:@"."]) s = [s substringFromIndex:1];
+    NSString *end = s.pathExtension.length && s.pathExtension.length < 20 ? [@"." stringByAppendingString:s.pathExtension] : @"", *start = [s substringToIndex:s.length - end.length];
+    while (start.length && strlen(start.UTF8String ?: "") + strlen(end.UTF8String ?: "") > 255) start = [start substringToIndex:[start rangeOfComposedCharacterSequenceAtIndex:start.length - 1].location];
+    return start.length ? [start stringByAppendingString:end] : @"download";
 }
 static NSString *cut(NSString *s) {
     if (s.length > LETTERS) s = [[s substringToIndex:[s rangeOfComposedCharacterSequenceAtIndex:LETTERS].location] stringByAppendingString:@"..."];
@@ -96,21 +112,21 @@ static NSString *cut(NSString *s) {
 
 // Dialogs.
 - (void)webView:(WKWebView *)w runJavaScriptAlertPanelWithMessage:(NSString *)m initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(void))answer {
-    [self ask:ALERT flags:0 size:0 words:@[origin(f), m] then:^(int how, NSArray *with) { answer(); }];
+    [self ask:ALERT flags:0 size:0 words:@[who(self, f), m] then:^(int how, NSArray *with) { answer(); }];
 }
 - (void)webView:(WKWebView *)w runJavaScriptConfirmPanelWithMessage:(NSString *)m initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(BOOL))answer {
-    [self ask:CONFIRM flags:0 size:0 words:@[origin(f), m] then:^(int how, NSArray *with) { answer(how == SAY_YES); }];
+    [self ask:CONFIRM flags:0 size:0 words:@[who(self, f), m] then:^(int how, NSArray *with) { answer(how == SAY_YES); }];
 }
 - (void)webView:(WKWebView *)w runJavaScriptTextInputPanelWithPrompt:(NSString *)m defaultText:(NSString *)given initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(NSString *))answer {
-    [self ask:PROMPT flags:0 size:0 words:@[origin(f), m, given ?: @""] then:^(int how, NSArray *with) { answer(how == SAY_TEXT ? with[0] : how == SAY_YES ? given ?: @"" : nil); }];
+    [self ask:PROMPT flags:0 size:0 words:@[who(self, f), m, given ?: @""] then:^(int how, NSArray *with) { answer(how == SAY_TEXT ? with[0] : how == SAY_YES ? given ?: @"" : nil); }];
 }
 - (void)_webView:(WKWebView *)w runBeforeUnloadConfirmPanelWithMessage:(NSString *)m initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(BOOL))answer {
-    [self ask:LEAVE flags:0 size:0 words:@[origin(f)] then:^(int how, NSArray *with) { answer(how == SAY_YES); }];
+    [self ask:LEAVE flags:0 size:0 words:@[who(self, f)] then:^(int how, NSArray *with) { answer(how == SAY_YES); }];
 }
 
 // Files for a page.
 - (void)webView:(WKWebView *)w runOpenPanelWithParameters:(WKOpenPanelParameters *)p initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(NSArray<NSURL *> *))answer {
-    [self ask:FILES flags:(p.allowsMultipleSelection ? 1 : 0) | (p.allowsDirectories ? 2 : 0) size:0 words:@[origin(f)] then:^(int how, NSArray<NSString *> *with) {
+    [self ask:FILES flags:(p.allowsMultipleSelection ? 1 : 0) | (p.allowsDirectories ? 2 : 0) size:0 words:@[who(self, f)] then:^(int how, NSArray<NSString *> *with) {
         NSMutableArray *urls = [NSMutableArray new];
         if (how == SAY_PATHS) for (NSString *path in with) {
             BOOL folder = NO, there = path.absolutePath && [NSFileManager.defaultManager fileExistsAtPath:path isDirectory:&folder];
@@ -145,9 +161,10 @@ static NSString *cut(NSString *s) {
         else answer(NSURLSessionAuthChallengeRejectProtectionSpace, nil);
     }];
 }
+static NSMutableDictionary<NSString *, NSMutableSet *> *named;
 // A yes counts for this certificate of this host, in this store, until the program ends.
 - (NSMutableSet *)trusted {
-    static NSMutableDictionary<NSString *, NSMutableSet *> *named; static char key;
+    static char key;
     if (!named) named = [NSMutableDictionary new];
     WKWebsiteDataStore *d = self.page.configuration.websiteDataStore;
     NSMutableSet *s = self.store.length ? named[self.store] : d ? objc_getAssociatedObject(d, &key) : nil;
@@ -158,10 +175,10 @@ static NSString *cut(NSString *s) {
 }
 - (void)trust:(SecTrustRef)trust of:(NSString *)host then:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))answer {
     NSMutableSet<NSArray *> *good = self.trusted;
-    static dispatch_queue_t aside; if (!aside) aside = dispatch_queue_create("webferatu.trust", DISPATCH_QUEUE_SERIAL);
     if (!trust) { answer(NSURLSessionAuthChallengePerformDefaultHandling, nil); return; }
     id held = (__bridge id)trust;
-    dispatch_async(aside, ^{
+    // One server can make this take seconds, and the others do not wait for it.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         CFErrorRef e = NULL; bool fine = SecTrustEvaluateWithError((__bridge SecTrustRef)held, &e);
         NSString *why = e ? ((__bridge NSError *)e).localizedDescription : @"";
         if (e) CFRelease(e);
@@ -192,13 +209,13 @@ static NSString *cut(NSString *s) {
 }
 - (void)webView:(WKWebView *)w requestMediaCapturePermissionForOrigin:(WKSecurityOrigin *)o initiatedByFrame:(WKFrameInfo *)f type:(WKMediaCaptureType)t decisionHandler:(void (^)(WKPermissionDecision))answer {
     bool camera = t != WKMediaCaptureTypeMicrophone, sound = t != WKMediaCaptureTypeCamera;
-    [self ask:CAPTURE flags:(camera ? 1 : 0) | (sound ? 2 : 0) size:0 words:@[origin(f)] then:^(int how, NSArray *with) {
+    [self ask:CAPTURE flags:(camera ? 1 : 0) | (sound ? 2 : 0) size:0 words:@[who(self, f)] then:^(int how, NSArray *with) {
         bool yes = how == SAY_YES && (!camera || [self has_words:@[@"NSCameraUsageDescription"]]) && (!sound || [self has_words:@[@"NSMicrophoneUsageDescription"]]);
         answer(yes ? WKPermissionDecisionGrant : WKPermissionDecisionDeny);
     }];
 }
 - (void)_webView:(WKWebView *)w requestGeolocationPermissionForOrigin:(WKSecurityOrigin *)o initiatedByFrame:(WKFrameInfo *)f decisionHandler:(void (^)(WKPermissionDecision))answer {
-    [self ask:PLACE flags:0 size:0 words:@[origin(f)] then:^(int how, NSArray *with) {
+    [self ask:PLACE flags:0 size:0 words:@[who(self, f)] then:^(int how, NSArray *with) {
         answer(how == SAY_YES && [self has_words:@[@"NSLocationUsageDescription", @"NSLocationWhenInUseUsageDescription"]] ? WKPermissionDecisionGrant : WKPermissionDecisionDeny);
     }];
 }
@@ -207,17 +224,18 @@ static NSString *cut(NSString *s) {
 - (void)_webView:(WKWebView *)w requestStorageAccessPanelForDomain:(NSString *)d underCurrentDomain:(NSString *)c forQuirkDomains:(NSDictionary *)q completionHandler:(void (^)(BOOL))answer { answer(NO); }
 
 // Downloads.
-- (void)webView:(WKWebView *)w navigationAction:(WKNavigationAction *)a didBecomeDownload:(WKDownload *)d API_AVAILABLE(macos(11.3)) { [self loads_file:d]; }
-- (void)webView:(WKWebView *)w navigationResponse:(WKNavigationResponse *)r didBecomeDownload:(WKDownload *)d API_AVAILABLE(macos(11.3)) { [self loads_file:d]; }
-- (void)loads_file:(WKDownload *)d API_AVAILABLE(macos(11.3)) {
+- (void)webView:(WKWebView *)w navigationAction:(WKNavigationAction *)a didBecomeDownload:(WKDownload *)d API_AVAILABLE(macos(11.3)) { [self loads_file:d by:who(self, a.sourceFrame)]; }
+- (void)webView:(WKWebView *)w navigationResponse:(WKNavigationResponse *)r didBecomeDownload:(WKDownload *)d API_AVAILABLE(macos(11.3)) { [self loads_file:d by:who(self, nil)]; }
+- (void)loads_file:(WKDownload *)d by:(NSString *)by API_AVAILABLE(macos(11.3)) {
     WFFile *f = [WFFile new];
-    f.panel = self; f.download = d; d.delegate = f;
+    f.panel = self; f.download = d; f.by = by; d.delegate = f;
     if (!self.files) self.files = [NSMutableArray new];
     [self.files addObject:f];
     if (self.gone || self.dead) [f stop];
 }
 @end
 
+static NSString *const TAKEN_NAME = @"there is already a file with this name";
 @implementation WFFile
 - (void)tell:(int)state text:(NSString *)text {
     NSProgress *p = ((WKDownload *)self.download).progress;
@@ -226,14 +244,34 @@ static NSString *cut(NSString *s) {
 - (void)end:(int)state text:(NSString *)text {
     if (self.over) return;
     self.over = true;
-    // Nothing half done stays. It was not there before.
-    if (state != DONE && self.path) [NSFileManager.defaultManager removeItemAtPath:self.path error:nil];
+    if (state == DONE) { NSString *wrong = [self put]; if (wrong) { state = FAILED; text = wrong; } }
+    if (state != CUT_OFF) [self clean];
     [self tell:state text:text];
     [self.panel.files removeObject:self];
 }
+// It loads under a name of its own, so nothing that we remove was there before.
+- (void)clean { if (self.part) unlink(self.part.fileSystemRepresentation); }
+// Only an empty file that we made ourselves is written over.
+- (NSString *)put {
+    const char *to = self.path.fileSystemRepresentation; int f = open(to, O_CREAT | O_EXCL | O_WRONLY, 0600);
+    if (f < 0) return errno == EEXIST ? TAKEN_NAME : @(strerror(errno));
+    close(f);
+    if (!rename(self.part.fileSystemRepresentation, to)) return nil;
+    NSString *why = @(strerror(errno)); unlink(to);
+    return why;
+}
 - (void)stop {
-    [(WKDownload *)self.download cancel:^(NSData *d) {}];
     [self end:CUT_OFF text:nil];
+    [self leave:5 / MAKES_IT];
+}
+// WebKit can make the file after a stop, and would leave it. So it is stopped when the file is there.
+- (void)leave:(int)times {
+    if (times && self.part && access(self.part.fileSystemRepresentation, F_OK)) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAKES_IT * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self leave:times - 1]; });
+        return;
+    }
+    [(WKDownload *)self.download cancel:^(NSData *d) { [self clean]; }];
+    [self clean];
 }
 - (void)watch {
     if (self.over) return;
@@ -246,24 +284,23 @@ static NSString *cut(NSString *s) {
     WFPanel *s = self.panel; NSURL *u = r.URL;
     if (!s || self.over) { answer(nil); return; }
     // The name comes from the server.
-    name = name.lastPathComponent;
-    while ([name hasPrefix:@"."]) name = [name substringFromIndex:1];
-    NSString *from = !u.host ? @"" : u.port ? [NSString stringWithFormat:@"%@://%@:%@", u.scheme, u.host, u.port] : [NSString stringWithFormat:@"%@://%@", u.scheme, u.host];
-    [s ask:SAVE flags:0 size:MAX(r.expectedContentLength, 0) words:@[from, name.length ? name : @"download", u.absoluteString ?: @""] then:^(int how, NSArray<NSString *> *with) {
-        NSString *path = how == SAY_PATHS ? with[0] : nil, *wrong = nil; BOOL folder = NO;
+    NSString *from = u.host ? site(u) : self.by;
+    [s ask:SAVE flags:0 size:MAX(r.expectedContentLength, 0) words:@[from, file_name(name), u.absoluteString ?: @""] then:^(int how, NSArray<NSString *> *with) {
+        NSString *path = how == SAY_PATHS ? with[0] : nil, *wrong = nil; BOOL folder = NO; struct stat there;
         if (path) {
             self.n = s.answering;
             if (!path.absolutePath || ![NSFileManager.defaultManager fileExistsAtPath:path.stringByDeletingLastPathComponent isDirectory:&folder] || !folder) wrong = @"there is no such folder";
-            else if ([NSFileManager.defaultManager fileExistsAtPath:path]) wrong = @"there is already a file with this name";
+            else if (!lstat(path.fileSystemRepresentation, &there)) wrong = TAKEN_NAME;
         }
         if (!path || wrong) { answer(nil); [self end:wrong ? FAILED : CUT_OFF text:wrong]; return; }
         self.path = path;
-        answer([NSURL fileURLWithPath:path isDirectory:NO]);
+        self.part = [path.stringByDeletingLastPathComponent stringByAppendingPathComponent:[@".webferatu-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+        answer([NSURL fileURLWithPath:self.part isDirectory:NO]);
         [self watch];
     }];
 }
 - (void)downloadDidFinish:(WKDownload *)d API_AVAILABLE(macos(11.3)) {
-    [self end:DONE text:self.path];
+    if (self.over) [self clean]; else [self end:DONE text:self.path];
 }
 - (void)download:(WKDownload *)d didFailWithError:(NSError *)e resumeData:(NSData *)more API_AVAILABLE(macos(11.3)) { [self end:FAILED text:e.localizedDescription]; }
 - (void)download:(WKDownload *)d didReceiveAuthenticationChallenge:(NSURLAuthenticationChallenge *)c completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))answer API_AVAILABLE(macos(11.3)) {
@@ -271,6 +308,8 @@ static NSString *cut(NSString *s) {
     if (s) [s challenge:c then:answer]; else answer(NSURLSessionAuthChallengeCancelAuthenticationChallenge, nil);
 }
 @end
+
+void wf_forgets(NSString *store) { [named removeObjectForKey:store]; }
 
 void webferatu_reply(uint64_t window, uint32_t n, uint32_t question, uint32_t how, const uint8_t *text, size_t len) { @autoreleasepool {
     WFPlace *s = wf_find(window, n);
