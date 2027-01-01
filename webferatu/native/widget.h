@@ -176,6 +176,8 @@ void wf_moved(uint64_t window);
      "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);" \
      "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
 WKWebViewConfiguration *wf_configuration(WFSlot *slot);
+// What locks the crypto keys that pages of this store keep. Without it WebKit puts one into the keychain of the person.
+void wf_keep_keys(WKWebsiteDataStore *s, NSData *key);
 WKContentWorld *wf_world(void);
 bool wf_app_shortcut(NSEvent *e, uint32_t *letter);
 

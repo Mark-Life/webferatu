@@ -193,17 +193,17 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 |---|---|
 | `web.browse(address, panel)` | Loads a page. Gives an `Id`. `localhost:3000` and `example.com` are made whole: `http` for this computer, else `https` |
 | `web.fill(mut v, key, id)` | Shows it, as large as the place around it. A panel that you do not draw goes on running |
-| `web.go(id, how)` | `.To`, `.Back`, `.Forward`, `.Reload`, `.Stop`. `Reload` after an error tries the address that failed |
-| `web.page(id)` | `address`, `title`, `loading`, `back`, `forward`, and `trouble`: why there is no page |
+| `web.go(id, how)` | `.To`, `.Back`, `.Forward`, `.Reload`, `.Stop`. `Reload` after an error tries the address that failed. It sends a form again without a question |
+| `web.page(id)` | `address`: of the page that is there, or the one you asked for. `title`, `loading`, `back`, `forward`, and `trouble`: why there is no page |
 | `web.see(id)` | What an agent needs to know of the page: see below. Gives a ticket |
 | `web.pick(id, true)`, `web.picking(id)` | The person points at something in the page: see below |
 | `web.zoom(id, 1.25)` | 0.25 to 5 |
-| `web.forget("panels")` | Takes all that sites stored under this name off the disk |
+| `web.forget("panels")` | Takes all that sites stored under this name off the disk. Its folder goes too, but for an empty one when a panel or a service worker still uses it |
 | `run`, `close`, `reload`, `stopped`, `events` | As for a widget. `tell`, `resize`, `restyle`, `unselect` and the pictures do nothing for a panel |
 
 | Field of `Panel` | Default | |
 |---|---|---|
-| `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14. `.Memory`: gone when the panel is closed |
+| `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14. Programs without a bundle share it when their files have the same name: give each its own, as `.Named { name: "com.example.shop" }`. `.Memory`: gone when the panel is closed |
 | `zoom`, `radius` | 1, 0 | |
 | `browser` | that of Safari | The name that sites see after `AppleWebKit/... `. Some refuse one they do not know |
 
@@ -216,7 +216,9 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `BadAddress`, `NoPage` | No address of a page. A file, not a page |
 | `Halted`, `Other` | Stopped before there was a page. Something else, in the words of macOS |
 
-With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place.
+With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself.
+
+Three limits. Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there. "Open Link in New Window" does nothing when its menu was open for more than 5 seconds. `loading` can stay true after a page went to an address like `vscode:`.
 
 | Event | |
 |---|---|
@@ -352,7 +354,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 ## Always
 
 - No files are read. The page of a widget loads once: no script, form or server puts another one in its place. A script cannot open a link without a click or key of a person just before.
-- Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again. Nothing goes into the keychain.
+- Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again. Nothing goes into the keychain, but for one case on macOS before 15: a service worker of a site in a frame that stores a crypto key. There WebKit asks nobody.
 - No camera, microphone, speech recognition, picture of the screen, downloads or new windows.
 - Each widget has a process of its own. When that crashes or hangs, the app goes on.
 
@@ -384,8 +386,8 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
 - VoiceOver, and a pinch with two fingers: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- Panels use nine names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech or the screen, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
-- Widgets use nine: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
+- Panels use twelve names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
+- Widgets use ten: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests
 

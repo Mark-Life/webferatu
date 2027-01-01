@@ -36,6 +36,8 @@ static void question(id k, SEL s, id then) { questions++; }
 static void access_question(id k, SEL s, id type, id then) { questions++; }
 static NSInteger not_asked(id k, SEL s) { return 0; }
 static NSInteger not_asked_for(id k, SEL s, id type) { return 0; }
+static void no_sheet(id a, SEL s, NSWindow *w, id then) { questions++; }
+static NSInteger no_modal(id a, SEL s) { questions++; return NSAlertSecondButtonReturn; }
 static bool swap(NSString *name, NSString *call, IMP with) {
     Method m = class_getClassMethod(NSClassFromString(name), NSSelectorFromString(call));
     if (m) method_setImplementation(m, with);
@@ -45,6 +47,8 @@ uint32_t check_catch_questions(void) { @autoreleasepool {
     for (NSString *f in @[@"Speech", @"AVFoundation"]) dlopen([NSString stringWithFormat:@"/System/Library/Frameworks/%@.framework/%@", f, f].UTF8String, RTLD_NOW);
     if (!swap(@"SFSpeechRecognizer", @"requestAuthorization:", (IMP)question) || !swap(@"AVCaptureDevice", @"requestAccessForMediaType:completionHandler:", (IMP)access_question)) return 0;
     if (!swap(@"SFSpeechRecognizer", @"authorizationStatus", (IMP)not_asked) || !swap(@"AVCaptureDevice", @"authorizationStatusForMediaType:", (IMP)not_asked_for)) return 0;
+    method_setImplementation(class_getInstanceMethod(NSAlert.class, @selector(beginSheetModalForWindow:completionHandler:)), (IMP)no_sheet);
+    method_setImplementation(class_getInstanceMethod(NSAlert.class, @selector(runModal)), (IMP)no_modal);
     NSMutableDictionary *info = (NSMutableDictionary *)NSBundle.mainBundle.infoDictionary;
     if (![info isKindOfClass:NSMutableDictionary.class]) return 0;
     for (NSString *k in @[@"NSSpeechRecognitionUsageDescription", @"NSMicrophoneUsageDescription", @"NSCameraUsageDescription"]) info[k] = @"check";
@@ -63,17 +67,28 @@ uint32_t check_without_names(uint32_t on) {
     return 1;
 }
 
-// WebKit asks a widget for a key before it takes one from the keychain. Counts that. 0: the widget has no answer. Then this gives one, so the keychain is never used here.
+// WebKit asks the store or the page for a key before it takes one from the keychain. Counts that. 0: one of the two has no answer. Then this gives one, so the keychain is never used here.
 static uint32_t keys_given;
 uint32_t check_keys_given(void) { return keys_given; }
+@interface CKKeys : NSObject @end
+@implementation CKKeys
+- (void)webCryptoMasterKey:(void (^)(NSData *))then { then([NSMutableData dataWithLength:16]); }
+@end
+static CKKeys *keeper;
+static void (*set_store)(id, SEL, WKWebsiteDataStore *);
+static void with_keeper(id c, SEL s, WKWebsiteDataStore *d) { [d setValue:keeper forKey:@"_delegate"]; set_store(c, s, d); }
+static bool counted(NSString *name, NSString *call, int args) {
+    Class c = NSClassFromString(name); SEL s = NSSelectorFromString(call); Method m = class_getInstanceMethod(c, s);
+    IMP real = m ? method_getImplementation(m) : NULL;
+    void (^seen)(NSData *, void (^)(NSData *)) = ^(NSData *d, void (^then)(NSData *)) { if (d.length == 16) keys_given++; then(d ?: [NSMutableData dataWithLength:16]); };
+    IMP ours = args == 1 ? imp_implementationWithBlock(^(id me, void (^then)(NSData *)) { ((void (*)(id, SEL, id))real)(me, s, ^(NSData *d) { seen(d, then); }); })
+        : imp_implementationWithBlock(^(id me, WKWebView *w, void (^then)(NSData *)) { if (real) ((void (*)(id, SEL, id, id))real)(me, s, w, ^(NSData *d) { seen(d, then); }); else then([NSMutableData dataWithLength:16]); });
+    if (m) method_setImplementation(m, ours); else if (args == 2) class_addMethod(c, s, ours, "v@:@@?");
+    return m;
+}
 uint32_t check_guard_keychain(void) { @autoreleasepool {
-    Class slot = NSClassFromString(@"WFSlot"); SEL s = NSSelectorFromString(@"_webCryptoMasterKeyForWebView:completionHandler:");
-    typedef void (*Call)(id, SEL, WKWebView *, void (^)(NSData *));
-    Method m = class_getInstanceMethod(slot, s); Call real = m ? (Call)method_getImplementation(m) : NULL;
-    IMP ours = imp_implementationWithBlock(^(id me, WKWebView *w, void (^then)(NSData *)) {
-        if (!real) { then([NSMutableData dataWithLength:16]); return; }
-        real(me, s, w, ^(NSData *d) { if (d.length == 16) keys_given++; then(d ?: [NSMutableData dataWithLength:16]); });
-    });
-    if (m) method_setImplementation(m, ours); else class_addMethod(slot, s, ours, "v@:@@?");
-    return m != NULL;
+    keeper = [CKKeys new];
+    set_store = (void (*)(id, SEL, WKWebsiteDataStore *))method_setImplementation(class_getInstanceMethod(WKWebViewConfiguration.class, @selector(setWebsiteDataStore:)), (IMP)with_keeper);
+    bool page = counted(@"WFSlot", @"_webCryptoMasterKeyForWebView:completionHandler:", 2), store = counted(@"WFKeys", @"webCryptoMasterKey:", 1);
+    return page && store;
 } }

@@ -24,6 +24,8 @@ pub struct Widgets {
     /// The queue of the widgets that nobody sees.
     priv home: u64 = 0
     priv focus: ui.Id = ui.Id.none()
+    /// How many dialogs of the app lie above each other.
+    priv dialogs: u32 = 0
     priv away: Away = Away {}
     priv most: u64 = 10
     priv turns: u64 = 0

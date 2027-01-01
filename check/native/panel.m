@@ -18,7 +18,10 @@ static NSString *text(const uint8_t *s, size_t len) { return [[NSString alloc] i
 uint32_t check_hidden(uint64_t h) { return check_page(h).hidden; }
 
 // Without an answer of ours WebKit would go to the keychain of the person, so nothing may be tried then.
-uint32_t check_answers_for_keychain(uint64_t h) { return [(id)check_page(h).navigationDelegate respondsToSelector:NSSelectorFromString(@"_webCryptoMasterKeyForWebView:completionHandler:")]; }
+uint32_t check_answers_for_keychain(uint64_t h) { @autoreleasepool {
+    WKWebsiteDataStore *s = check_page(h).configuration.websiteDataStore; SEL key = NSSelectorFromString(@"webCryptoMasterKey:");
+    return [[s valueForKey:@"_delegate"] respondsToSelector:key] && [(id)check_page(h).navigationDelegate respondsToSelector:NSSelectorFromString(@"_webCryptoMasterKeyForWebView:completionHandler:")];
+} }
 
 // A key that belongs to no window, as one of those that waited for a page while the person went on: WebKit sends what the page leaves to the app again.
 void check_lost_key(uint64_t h, uint32_t n) {

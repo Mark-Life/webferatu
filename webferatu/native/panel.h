@@ -10,12 +10,17 @@
 
 @interface WFPanel : WFPlace <WKNavigationDelegate, WKUIDelegate>
 // `asked`: the last address that the app gave. `lost`: one that nothing was loaded from.
-@property (nonatomic) NSString *store, *why, *told, *asked, *lost;
+@property (nonatomic) NSString *store, *why, *told, *asked, *lost, *coming;
 @property (nonatomic) int trouble;
 @property (nonatomic) bool soon;
 // The load that counts: one that it ends also fails, but later.
 @property (nonatomic) WKNavigation *now, *begun;
 @property (nonatomic) bool halt;
+// `own`: the last load that the app asked for. `jump`: the same, when the page was hidden then.
+@property (nonatomic) WKNavigation *own, *jump;
+// `child`: a page has opened it. `spent`: the last click has had its window. `ended`: the page is gone with its process. `led`: the app has asked for something since the last trouble.
+@property (nonatomic) bool child, spent, ended, led;
+@property (nonatomic) NSMutableArray<void (^)(void)> *later;
 // The requests without an answer and when they began, and when the last one began or ended. `names`: how many elements have one.
 @property (nonatomic) NSMutableDictionary<NSNumber *, NSNumber *> *loads;
 @property (nonatomic) double asked_web;

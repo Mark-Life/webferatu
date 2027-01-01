@@ -4,7 +4,7 @@ namespace webferatu
 test "an address as a person types it" {
     for pair in [("localhost:3000", "http://localhost:3000"), ("localhost", "http://localhost"), (" example.com ", "https://example.com"), ("example.com:8080/a?b=c:d", "https://example.com:8080/a?b=c:d"),
         ("127.0.0.1:5173/x.y", "http://127.0.0.1:5173/x.y"), ("shop.localhost/a", "http://shop.localhost/a"), ("pi.local", "http://pi.local"), ("[::1]:80", "http://[::1]:80"), ("localhost/a.b", "http://localhost/a.b"), ("localhost?a=b.c", "http://localhost?a=b.c"),
-        ("http://a.b", "http://a.b"), ("about:blank", "about:blank"), ("", ""), ("  ", "")] { assert whole(pair.0) == pair.1 }
+        ("http://a.b", "http://a.b"), ("localhost:3000/login?next=http://localhost:3000/a", "http://localhost:3000/login?next=http://localhost:3000/a"), ("example.com/?u=https://a.b/", "https://example.com/?u=https://a.b/"), ("about:blank", "about:blank"), ("", ""), ("  ", "")] { assert whole(pair.0) == pair.1 }
 }
 
 test "a panel loads without a place, and only the last address of those asked before" {

@@ -20,7 +20,7 @@ fn point_in_demo(mut b: Bench, folder: str, address: str) needs { std.sys.Stdio,
     let spot = ""
     let end = ui.WindowHost.now_ns() + 5000000000
     while spot.is_empty() && ui.WindowHost.now_ns() < end {
-        let _ = s.web.next(mut s.r, ui.app.MAIN, mut s.chat, { c, mut sh => sh.window_with(ui.app.MAIN, "Webferatu", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1360.0, h: 900.0 } } }) }, { _, c, web, mut v => webferatu.chat.draw(c, web, mut v) }, { mut c, mut web, move m, mut _k => webferatu.chat.update(mut c, mut web, move m) })
+        let _ = s.web.next(mut s.r, ui.app.MAIN, mut s.chat, { _, mut sh => sh.window_with(ui.app.MAIN, "Webferatu", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1360.0, h: 900.0 } } }) }, { _, c, web, mut v => webferatu.chat.draw(c, web, mut v) }, { mut c, mut web, move m, mut _k => webferatu.chat.update(mut c, mut web, move m) })
         for e in s.web.events() { if e.what is .Answer { result, .. } && result is .Ok(t) { spot = t.replace("\"", "") } }
     }
     let at = [(std.num.parse_f64(n) ?? 0.0).to_f32() for n in spot.split(",")]

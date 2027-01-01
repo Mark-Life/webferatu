@@ -37,7 +37,7 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     let _ = Probe.site_open()
     let at = "http://127.0.0.1:$port"
     let name = "webferatu check $port ${ui.WindowHost.now_ns()}"
-    let (mine, other) = ("$name a", "$name b")
+    let (mine, other, worker) = ("$name a", "$name b", "$name c")
     b.page.width = 360.0
     b.sees(mut r, "a page stores a cookie and a value", "set", "$at/set", named(mine))
     b.sees(mut r, "another panel with the same store sees them", "kept=yes|yes", "$at/get", named(mine))
@@ -66,6 +66,12 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.is("the program starts again: both are there", "kept=yes|yes", b.again(mut r, mine, port, "/get"))
     b.is("  and not in the other store", "|undefined", b.again(mut r, other, port, "/get"))
     if safe { b.is("  and the crypto key still opens what it closed", "read words", b.again(mut r, mine, port, "/crypto")) }
+    // A service worker holds its store for some time after the page, so these are only open in the second program.
+    if safe {
+        b.is("a service worker stores a crypto key", "made", b.again(mut r, worker, port, "/worker"))
+        b.is("  after a new start it opens what that closed", "read words", b.again(mut r, worker, port, "/worker"))
+        b.is("  and a page does too: it is the same key", "read words", b.again(mut r, worker, port, "/crypto"))
+    }
 
     b.web.forget(mine)
     b.page.side = .None
@@ -74,6 +80,9 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.sees(mut r, "forgotten: nothing is left", "|undefined", "$at/get", named(mine))
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
-    let gone = b.until_true(mut r) { for n in [mine.clone(), other.clone()] { Probe.remove_store(n) }; Probe.on_disk(mine) == 0 && Probe.on_disk(other) == 0 }
+    b.yes("it is still a folder on the disk", Probe.on_disk(mine) == 1)
+    b.web.forget(mine)
+    b.yes("closed and forgotten, that goes too", b.until_true(mut r) { Probe.on_disk(mine) == 0 })
+    let gone = b.until_true(mut r) { for n in [mine.clone(), other.clone(), worker.clone()] { Probe.remove_store(n) }; Probe.on_disk(mine) == 0 && Probe.on_disk(other) == 0 && Probe.on_disk(worker) == 0 }
     b.yes("the stores of this check are off the disk", gone)
 }
