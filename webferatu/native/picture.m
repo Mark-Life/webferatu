@@ -159,6 +159,7 @@ static void add_frames(id node, NSMutableSet *all) {
     self.loads[n] = self.loads.count < MOST_MISSING ? cut(r.URL.absoluteString ?: @"") : @"";
     self.frames[n] = ask(ask(load, @"frame"), @"frameID");
     self.traffic++;
+    if (![self.there containsObject:self.frames[n]]) wf_forget_frames(self);
 }
 - (void)webView:(WKWebView *)w resourceLoad:(id)load didCompleteWithError:(NSError *)e response:(NSURLResponse *)r {
     [self.loads removeObjectForKey:[load valueForKey:@"resourceLoadID"]];

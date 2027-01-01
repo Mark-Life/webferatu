@@ -145,7 +145,7 @@ Theme, network and the most height come from `Options`. Nothing is higher than 1
 
 One answer comes for each picture, also when the page crashes or hangs or your window closes, but not after `web.close(id)`. After it the page and its process are gone.
 
-A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. WebKit does not tell the end of such a request, only that of a frame that was removed.
+A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. WebKit does not tell the end of such a request, only that of a frame that was there for about 0.1 seconds or longer and then removed.
 
 On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page takes about 0.8 seconds, one with Chart.js from the web 1.8 to 1.9. The first of all takes 0.1 more. Their processes have 16 and 30 MB.
 

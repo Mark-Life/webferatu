@@ -150,7 +150,7 @@ fn late_data(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) ne
             ("drawn in the next frame", "get(2).then(()=>requestAnimationFrame(go))")
             ("drawn 0.3 s after the answer", "get(2).then(()=>setTimeout(go,300))")
             ("a bar that grows 0.3 s after the answer", "const bar=()=>{d.style.cssText='height:0;background:#0f0;border-bottom:0';const t=performance.now(),f=()=>{const k=Math.min(1,(performance.now()-t)/900);d.style.height=100*k+'px';if(k<1)requestAnimationFrame(f)};f()};get(2).then(()=>setTimeout(bar,300))")
-            ("a frame that is gone before its answer", "go();const f=document.createElement('iframe');f.hidden=true;document.body.append(f);f.contentWindow.fetch(U+'never');setTimeout(()=>f.remove(),900)")
+            ("a frame that is gone before its answer", "go();const f=document.createElement('iframe');f.hidden=true;document.body.append(f);f.contentWindow.fetch(U+'never');get(4).then(()=>f.remove())")
         ] { asked.push((name.clone(), b.web.picture(WAITS.replace("@HOST@", host).replace("@SCRIPT@", script), webferatu.Options {}, webferatu.Shot { width: 600.0, within: 40.0 }))) }
         for (name, id) in asked {
             let p = b.picture_from(mut r, id) ?? nothing()
