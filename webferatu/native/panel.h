@@ -2,7 +2,7 @@
 #pragma once
 #include "widget.h"
 
-@class WFPanel, WFPointer, WFAsked, WFFile;
+@class WFPanel, WFPointer, WFAsked, WFFile, WFHands;
 @interface WFBrowser : WKWebView
 @property (nonatomic, weak) WFPanel *panel;
 @property (nonatomic) NSEvent *given;
@@ -25,7 +25,12 @@
 @property (nonatomic) NSMutableDictionary<NSNumber *, NSNumber *> *loads;
 @property (nonatomic) double asked_web;
 @property (nonatomic) uint32_t names;
+// The looks that the agent read, and the first one that can be of this page.
+@property (nonatomic) uint32_t looks, first;
 @property (nonatomic) WFPointer *pointer;
+@property (nonatomic) WFHands *hands;
+// When a person last used the page.
+@property (nonatomic) double person;
 // What the page waits for, by number. `waiting`: who else waits for the same. `refused`: what got a no.
 @property (nonatomic) NSMutableDictionary<NSNumber *, WFAsked *> *questions;
 @property (nonatomic) NSMutableDictionary<NSString *, NSMutableArray *> *waiting;
@@ -36,6 +41,9 @@
 // The page was asked to go and the person stays. WebKit then says for ever that it loads.
 @property (nonatomic) bool stays;
 @property (nonatomic, readonly) bool loads_now;
+// When the page got its yes to go to another one, until that begins to load. WebKit tells nothing in between.
+@property (nonatomic) double allowed;
+@property (nonatomic, readonly) bool goes_soon;
 @property (nonatomic) NSMutableArray<WFFile *> *files;
 // What follows when a hanging process has ended.
 @property (nonatomic) void (^then)(void);
@@ -53,6 +61,8 @@
 - (void)page_began;
 - (void)load_failed;
 - (void)ends_asking;
+// A dialog is open: the page runs no script until it has its answer.
+- (bool)stands_still;
 - (void)challenge:(NSURLAuthenticationChallenge *)c then:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))answer;
 @end
 // A download. `n`: the question where to put it. `path`: where it goes, since there is something.
@@ -78,7 +88,36 @@ void wf_follow_requests(WFPanel *s);
 void wf_at(WFPanel *s, NSPoint at, bool full, void (^then)(NSDictionary *found, WKFrameInfo *frame));
 // The component and the line that made it, when the page says so: [component, file, line, column] or nil.
 void wf_source(WFPanel *s, NSArray *path, WKFrameInfo *frame, void (^then)(NSArray *));
+// The words of `see`. Empty when the page does not answer.
+// `told`: the agent reads it. Then `look` is its number, else 0.
+void wf_words(WFPanel *s, bool told, void (^then)(NSString *, uint32_t look));
+void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id));
+// The tree of frames, each with `childFrames` in the order in which the page counts them. nil: nobody knows it.
+void wf_frames(WKWebView *p, void (^then)(id));
+WKFrameInfo *wf_info(id node);
+// The frame with this number among `count`. nil: the tree is another one.
+id wf_child(id node, NSNumber *k, NSNumber *count);
 void wf_shoot(WKWebView *p, NSRect r, void (^then)(NSData *png, NSSize size));
+
+// act.m
+@interface WFPanel (Acts)
+- (void)used_by_person;
+- (void)ends_acting;
+- (bool)agent_works;
+// A menu or a window came by its act.
+- (void)agent_opened;
+@end
+// menus.m
+void wf_watch_menus(WFPanel *s);
+// WebKit gives a page the keys of the window when it gets a click or asks for them. `on`: not this one. False: this macOS cannot.
+bool wf_keeps_keys(WKWebView *p, BOOL on);
+
+// ghost.m
+// The second pointer, with a frame around what it is about to use. `WF_MOVES`: seconds for its way.
+#define WF_MOVES 0.25
+@interface WFGhost : NSView
+- (void)go:(NSPoint)at around:(NSRect)r;
+@end
 
 // point.m
 @interface WFPointer : NSView

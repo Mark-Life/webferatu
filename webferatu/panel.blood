@@ -15,6 +15,8 @@ pub struct Panel {
     pub radius: f32 = 0.0
     /// What the page sees as the name of the browser, after that of the engine. `None`: that of Safari, as some sites refuse a name they do not know.
     pub browser: Option<str> = .None
+    /// For `Widgets.act`.
+    pub hands: Hands = .Free
 }
 
 /// What `Widgets.page` tells.
@@ -66,12 +68,12 @@ pub enum Go {
 
 /// What an engine is asked to do with a panel. It tells how that went in a `Note`.
 @derive(Eq, Show)
-pub enum Do { Go { how: Go }, See { ticket: u32 }, Pick { on: bool }, Reply { n: u32, with: Reply }, StopFile { n: u32 } }
+pub enum Do { Go { how: Go }, See { ticket: u32 }, Pick { on: bool }, Reply { n: u32, with: Reply }, StopFile { n: u32 }, Act { ticket: u32, act: Act, read: u32, asks: bool }, Allow { ticket: u32, yes: bool }, Hands { how: Hands } }
 
 /// The engine counts the panels that a page opens from here. Ours begin at 1.
 const OPENED: u32 = 0x4000_0000
 
-struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [] }
+struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [], acts: Vec<(u32, Act)> = [], begun: u32 = 0, taken: bool = false, looked: u32 = 0, read: u32 = 0 }
 
 fn Widgets.tab(w: Widgets, id: Id) -> Option<u64> {
     for i in 0..w.tabs.len() { if w.tabs[i].id == id { return .Some(i) } }
@@ -148,6 +150,7 @@ fn Widgets.stop_tab(mut w: Widgets, i: u64, why: Why) {
     w.tabs[i].page.loading = false
     w.told.push(Event { id, what: .Stopped { why } })
     w.no_pick(i)
+    w.no_acts(i, .NotReady { say: "the page has stopped" })
     if why != .Hung { w.no_runs(i, "the page has stopped"); w.no_sights(i) }
 }
 
@@ -164,6 +167,7 @@ fn Widgets.run_in_tab(mut w: Widgets, i: u64, script: str) {
 
 fn Widgets.close_tab(mut w: Widgets, i: u64) {
     w.no_asks(i)
+    w.no_acts(i, .NotReady { say: "the panel was closed" })
     if w.tabs[i].live { w.closes.push(Spot { window: w.window, n: w.tabs[i].id.n }) }
     let _ = w.tabs.remove(i) ?? { return }
 }
@@ -174,11 +178,13 @@ fn Widgets.leave_window(mut w: Widgets) {
         if !w.tabs[i].live { continue }
         w.closes.push(Spot { window: w.window, n: w.tabs[i].id.n })
         w.tabs[i].live = false
+        w.tabs[i].looked = 0
         w.tabs[i].stopped = .None
         w.no_runs(i, "the window was closed")
         w.no_sights(i)
         w.no_pick(i)
         w.no_asks(i)
+        w.no_acts(i, .NotReady { say: "the window was closed" })
     }
 }
 
@@ -197,11 +203,15 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
         .Page { page } => { w.tabs[i].page = move page; w.told.push(Event { id, what: .Page }) }
         .Key { letter, code, mods } => w.key(letter, code, mods)
         .Began => w.tabs[i].lines.clear()
-        .Saw { ticket, png, width, height, text, cut, silent } => w.saw(i, ticket, move png, width, height, move text, cut, silent)
+        .Saw { ticket, png, width, height, text, cut, silent, look } => { w.looked(i, look); w.saw(i, ticket, move png, width, height, move text, cut, silent) }
         .Picked { found } => if w.tabs[i].picking || found is .Some(_) { w.picked(i, move found) }
         .Asks { n: q, by, ask } => w.asked(i, q, move by, move ask)
         .Settled { n: q } => w.unasked(i, q)
         .File { n: q, load } => w.loads(i, q, move load)
+        .Did { ticket, did, look } => { w.looked(i, look); w.did(i, ticket, move did) }
+        .Wants { ticket, secret, on, site, frame } => w.wants(i, ticket, secret, move on, move site, move frame)
+        .Pressed { ticket } => w.tabs[i].begun = ticket
+        .Taken => w.taken_over(i)
         .Closed => { w.close_tab(i); w.told.push(Event { id, what: .Closed }) }
         .Told { what } => match move what {
             .Stopped { why } => w.stop_tab(i, why)

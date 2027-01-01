@@ -163,7 +163,10 @@ pub fn Widgets.run(mut w: Widgets, id: Id, script: str) -> u32 {
 }
 
 /// What the widgets told since the last call.
-pub fn Widgets.events(mut w: Widgets) -> Vec<Event> { std.mem.take(mut w.told) }
+pub fn Widgets.events(mut w: Widgets) -> Vec<Event> {
+    for i in 0..w.tabs.len() { w.tabs[i].read = w.tabs[i].looked }
+    std.mem.take(mut w.told)
+}
 
 fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
     if w.list[i].shot is .Some(_) { let id = w.list[i].id; w.no_pictures(i, why); w.close(id); return }
@@ -263,7 +266,7 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
             .Picture { png, width, height, end } => w.taken(i, move png, width, height, end)
             .Touched => w.list[i].used = true
             .Dropped { drawn } => { w.gone(i, drawn); if !drawn { changed = true } }
-            .Page { .. } | .Opened { .. } | .Closed | .Began | .Saw { .. } | .Picked { .. } | .Asks { .. } | .Settled { .. } | .File { .. } => ()
+            .Page { .. } | .Opened { .. } | .Closed | .Began | .Saw { .. } | .Picked { .. } | .Asks { .. } | .Settled { .. } | .File { .. } | .Did { .. } | .Wants { .. } | .Pressed { .. } | .Taken => ()
             .Stays => if w.list[i].stage == .Leaves || w.list[i].stage == .Returns { w.list[i].stage = .Live }
             .Unsaved => { w.list[i].used = true; w.list[i].saves = false }
             .Told { what } => {

@@ -1,0 +1,90 @@
+/// What an agent does, with an engine that only writes down what it is asked.
+namespace webferatu
+
+fn acted(told: [Event]) -> str {
+    let all = ""
+    for e in told { match e.what { .Did { ticket, did } => all.push("$ticket:${match did { .Done { .. } => "done", .Not { why } => "$why" }} "), .Wants { ticket, .. } => all.push("wants$ticket "), .Taken => all.push("taken "), _ => () } }
+    all
+}
+
+fn press(n: str) -> Act { .Click { on: .Name { name: n.clone() } } }
+
+const NOTHING: Change = Change { moved: false, asks: false, more: [], less: [] }
+
+fn sent(ticket: u32, name: str, read: u32, asks: bool) -> str { "${Do.Act { ticket, act: press(name), read, asks }}1 " }
+
+test "each act has one answer, and the app can hold it" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Memory })
+        w.move_to(5)
+        w.send(false)
+        let _ = Book.read()
+        let one = w.act(id, press("e1"))
+        w.send(false)
+        assert Book.read() == sent(one, "e1", 0, false)
+        Book.give(id.n, .Did { ticket: one, did: .Done { change: NOTHING }, look: 0 })
+        Book.give(id.n, .Did { ticket: one, did: .Not { why: .TimeUp }, look: 0 })
+        let _ = w.listen()
+        assert acted(w.events()) == "$one:done "
+
+        w.hands(id, .Asks)
+        let (two, three) = (w.act(id, press("e2")), w.act(id, press("e3")))
+        w.send(false)
+        assert Book.read() == "${Do.Hands { how: .Asks }}1 ${sent(two, "e2", 0, true)}${sent(three, "e3", 0, true)}"
+        Book.give(id.n, .Wants { ticket: two, secret: false, on: "button \"Pay\"", site: "https://a.b", frame: "" })
+        let _ = w.listen()
+        assert acted(w.events()) == "wants$two "
+        w.allow(two, true)
+        w.send(false)
+        assert Book.read() == "${Do.Allow { ticket: two, yes: true }}1 "
+
+        // The page had the second one when the person came, and another was on its way.
+        Book.give(id.n, .Pressed { ticket: two })
+        Book.give(id.n, .Taken)
+        let _ = w.listen()
+        let four = w.act(id, press("e4"))
+        assert acted(w.events()) == "$two:done $three:${Obstacle.Taken} taken $four:${Obstacle.Taken} "
+        w.send(false)
+        assert Book.read() == "${Do.Hands { how: .Off }}1 "
+        w.hands(id, .Off)
+        let five = w.act(id, press("e5"))
+        assert acted(w.events()) == "$five:${Obstacle.Refused} "
+        w.hands(id, .Free)
+        let six = w.act(id, press("e6"))
+        w.move_to(0)
+        assert acted(w.events()).starts_with("$six:")
+    }
+}
+
+test "an act is for what the last events told, and a password is not shown" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Memory, hands: .Asks })
+        w.move_to(5)
+        w.send(false)
+        let _ = Book.read()
+        let look = w.see(id)
+        Book.give(id.n, .Saw { ticket: look, png: [], width: 1.0, height: 1.0, text: "tree", cut: false, silent: false, look: 7 })
+        let _ = w.listen()
+        let early = w.act(id, press("e1"))
+        let _ = w.events()
+        let late = w.act(id, .Type { on: .Name { name: "e2" }, text: "geheim", add: false })
+        w.send(false)
+        let book = Book.read()
+        assert book.contains(sent(early, "e1", 0, true)) && book.contains("read: 7")
+        Book.give(id.n, .Wants { ticket: late, secret: true, on: "password \"Word\"", site: "https://a.b", frame: "" })
+        let _ = w.listen()
+        let told = w.events()
+        assert told.len() == 1 && told[0].what == .Wants { ticket: late, act: .Type { on: .Name { name: "e2" }, text: "", add: false }, on: "password \"Word\"", site: "https://a.b", frame: "" }
+    }
+}
+
+test "an act for the engine, and its answer" {
+    assert order(.Type { on: .Name { name: "e1" }, text: "a\u{1f}b", add: true }).text == "e1\u{1f}a b"
+    assert order(.Click { on: .At { x: -3.0, y: 4.0 } }).x == 0.0
+    let d = did_of(0, 1, "\u{1e}a\n  b\u{1e}  b\nc\nc")
+    assert d == .Done { change: Change { moved: true, asks: false, more: ["c", "c"], less: ["a"] } }
+    assert did_of(2, 0, "div \"x\"") == .Not { why: .Covered { by: "div \"x\"" } }
+    assert did_of(6, 0, "") == .Not { why: .TimeUp }
+}

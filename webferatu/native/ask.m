@@ -105,7 +105,7 @@ static NSString *cut(NSString *s) {
 - (void)hangs {
     bool waits = false;
     for (WFPlace *s in wf_slots(self.window_id)) if ([s isKindOfClass:WFPanel.class] && ((WFPanel *)s).stands_still && wf_share_process(s.page, self.page)) waits = true;
-    if (!waits) { [self.pointer stop]; [super hangs]; return; }
+    if (!waits) { [self.pointer stop]; [self ends_acting]; [super hangs]; return; }
     __weak WFPanel *me = self; double since = self.asked;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LOOKS_AGAIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ WFPanel *s = me; if (s && !s.dead && !s.hung && s.asking && s.asked == since) [s hangs]; });
 }
@@ -121,7 +121,7 @@ static NSString *cut(NSString *s) {
     [self ask:PROMPT flags:0 size:0 words:@[who(self, f), m, given ?: @""] then:^(int how, NSArray *with) { answer(how == SAY_TEXT ? with[0] : how == SAY_YES ? given ?: @"" : nil); }];
 }
 - (void)_webView:(WKWebView *)w runBeforeUnloadConfirmPanelWithMessage:(NSString *)m initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(BOOL))answer {
-    [self ask:LEAVE flags:0 size:0 words:@[who(self, f)] then:^(int how, NSArray *with) { answer(how == SAY_YES); }];
+    [self ask:LEAVE flags:0 size:0 words:@[who(self, f)] then:^(int how, NSArray *with) { if (how != SAY_YES) self.allowed = 0; answer(how == SAY_YES); }];
 }
 
 // Files for a page.

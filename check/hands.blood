@@ -1,0 +1,205 @@
+/// What an agent must not do: open a menu, press something else than it meant, take the keys, or act after its answer.
+namespace webferatu.check
+
+const LOOK_FIRST: str = "you have not seen this page yet: look first"
+
+/// Other parts in the page, and what the agent reads of them.
+fn Bench.put(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, html: str) -> str needs { ui.WindowHost, webferatu.Engine } {
+    let _ = b.ask(mut r, id, "self.n=0;self.hit='none';document.body.style.margin=0;document.body.innerHTML=`$html`;return 1")
+    if b.sight(mut r, id) is .Some(s) { s.text } else { "" }
+}
+
+fn Bench.person(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    for kind in [0u32, 2] { Probe.button(window, 700.0, 600.0, kind); b.wait(mut r, 0.05) }
+}
+
+fn Bench.wants(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, mine: u32) -> str needs { ui.WindowHost, webferatu.Engine } {
+    let got = b.until(mut r, id, LONG) { w => if w is .Wants { ticket, .. } { ticket == mine } else { false } }
+    if got is .Some(w) && w is .Wants { act, on, site, .. } { "$on ${site.split(":")[1]}${if act is .Type { text, .. } { " '$text'" } else { "" }}" } else { "nothing" }
+}
+
+fn not(say: str) -> str { "${webferatu.Obstacle.Cannot { say: say.clone() }}" }
+fn gone(say: str) -> str { "${webferatu.Obstacle.Gone { say: say.clone() }}" }
+
+fn hands(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let safe = Probe.catch_menus() == 1
+    b.yes("menus and windows of macOS are caught", safe)
+    if !safe { return }
+    b.page.width = 360.0
+    b.page.field = true
+    b.page.typed = 0
+    Probe.ghost(window)
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    b.acts(mut r, "a key for a page that nobody looked at", gone(LOOK_FIRST), id, .Key { key: "Enter" })
+    for _ in 0..2u64 { Probe.key(window, 9, 48, 0); b.wait(mut r, 0.05) }
+    keys_stay(mut b, mut r, id, window)
+    menus(mut b, mut r, id, window)
+    meant(mut b, mut r, id, at)
+    nothing_done(mut b, mut r, id, window)
+    person_comes(mut b, mut r, id, window)
+    hung(mut b, mut r, id)
+    b.web.close(id)
+    b.page.side = .None
+    b.page.field = false
+}
+
+/// A page that asks for the keys again and again, before its first act and in a window that an act opens.
+fn keys_stay(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let grab = "const e=document.createElement('input');document.body.append(e);self.t=setInterval(()=>{e.focus();self.focus()},30);return 1"
+    let t = b.put(mut r, id, "<button onclick=\"window.open('/child')\">Opens</button>")
+    let _ = b.ask(mut r, id, grab)
+    b.letters(mut r, "a page that wants the keys does not get them", window)
+    let _ = b.ask(mut r, id, "clearInterval(t);return 1")
+    b.acts(mut r, "the agent opens a window", "done", id, .Click { on: on(t, "\"Opens\"") })
+    let .Some(child) = b.child(mut r, id) else { b.yes("  it is there", false); return }
+    b.page.side = .Some(child)
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+    let _ = b.ask(mut r, child, grab)
+    b.letters(mut r, "  that gets no keys too", window)
+    b.web.close(child)
+    b.page.side = .Some(id)
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+}
+
+fn Bench.letters(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.wait(mut r, 0.2)
+    let before = b.page.typed
+    for _ in 0..6u64 { Probe.key(window, 97, 0, 0); b.wait(mut r, 0.05) }
+    let _ = b.till(mut r) { b => b.page.typed == before + 6 }
+    b.is(what, "6 letters for the app, 0", "${b.page.typed - before} letters for the app, ${Probe.page_keys(window)}")
+}
+
+fn menus(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let (menu, color, list, stopped) = (not("its menu would stop the app: use Choose"), not("it opens a window of macOS: use Type"), not("it opens a list of macOS: use Type"), not("it opens a menu or a window of macOS: that was stopped"))
+    let before = Probe.menus(window)
+    let t = b.put(mut r, id, "<select id=s aria-label=Size onclick='n++'><option>Small<option>Large</select> <button onclick='s.showPicker()'>Picker</button> <button onclick='c.click()'>Paint</button> <button onclick='c.showPicker()'>Show</button><br><label style='position:absolute;left:0;top:60px;width:200px;height:30px'>Color<input type=color id=c style='opacity:0'></label><input list=l aria-label=Tea style='position:absolute;top:110px'><datalist id=l><option>Green<option>Black</datalist>")
+    b.acts(mut r, "text for a menu", menu, id, .Type { on: on(t, "\"Size\""), text: "Large", add: false })
+    let _ = b.web.act(id, .Choose { on: on(t, "\"Size\""), option: "Large" })
+    b.acts(mut r, "  a choice, and a key that would open it", menu, id, .Key { key: "ArrowDown" })
+    b.acts(mut r, "  the other one", menu, id, .Key { key: "Space" })
+    b.is("  it has the choice", "\"Large\"", b.ask(mut r, id, "return s.value"))
+    let _ = b.web.act(id, .Click { on: on(t, "\"Picker\"") })
+    for name in ["Paint", "Show"] { b.acts(mut r, "a button that opens one: $name", stopped, id, .Click { on: on(t, "button \"$name\"") }) }
+    b.acts(mut r, "the words beside a color", color, id, .Click { on: .At { x: 15.0, y: 75.0 } })
+    b.acts(mut r, "a field with a list", list, id, .Click { on: on(t, "\"Tea\"") })
+    let _ = b.web.act(id, .Type { on: on(t, "\"Tea\""), text: "Gr", add: false })
+    b.acts(mut r, "  text for it, and a key that would open it", list, id, .Key { key: "ArrowDown" })
+    b.is("  it has the text", "\"Gr\"", b.ask(mut r, id, "return document.querySelector('[list]').value"))
+    b.is("no menu and no window of macOS came", "0", "${Probe.menus(window) - before}")
+    let _ = b.ask(mut r, id, "s.style.cssText='position:absolute;left:0;top:0;width:100%;height:100vh';return 1")
+    b.person(mut r, window)
+    let _ = b.until_true(mut r) { Probe.menus(window) > before }
+    b.is("  the person still gets the menu", "1", "${Probe.menus(window) - before}")
+    b.web.hands(id, .Free)
+}
+
+/// The page changes between the wish and the act.
+fn meant(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let t = b.put(mut r, id, "<button onclick=\"x.textContent='Delete Ann'\">Sort</button><br><br><button id=x onclick='hit=this.textContent'>Delete Bob</button>")
+    let one = b.web.act(id, .Click { on: on(t, "\"Sort\"") })
+    let two = b.web.act(id, .Click { on: on(t, "\"Delete Bob\"") })
+    let _ = b.came(mut r, id, one)
+    b.is("two acts at once, the first changes what the second is for", gone("it says \"Delete Ann\" now"), b.came(mut r, id, two))
+    b.is("  not clicked", "\"none\"", b.ask(mut r, id, "return hit"))
+
+    b.web.hands(id, .Asks)
+    let t2 = b.put(mut r, id, "<button id=x style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='hit=this.textContent'>Cancel</button><input type=password aria-label=Word style='position:absolute;top:90px'>")
+    let three = b.web.act(id, .Click { on: on(t2, "\"Cancel\"") })
+    b.is("the person sees what it is for", "button \"Cancel\" //127.0.0.1", b.wants(mut r, id, three))
+    let _ = b.ask(mut r, id, "x.textContent='Delete all';return 1")
+    let _ = b.sight(mut r, id)
+    b.web.allow(three, true)
+    b.is("  a yes for other words", gone("it says \"Delete all\" now"), b.came(mut r, id, three))
+    b.is("  not clicked", "\"none\"", b.ask(mut r, id, "return hit"))
+    let word = b.web.act(id, .Type { on: on(t2, "\"Word\""), text: "geheim7", add: false })
+    b.is("  a password is not shown", "password \"Word\" //127.0.0.1 ''", b.wants(mut r, id, word))
+    b.web.allow(word, true)
+    let _ = b.came(mut r, id, word)
+    b.is("  but written", "true", b.ask(mut r, id, "return document.querySelector('input').value==='geheim7'"))
+    let four = b.web.act(id, .Click { on: .At { x: 70.0, y: 35.0 } })
+    b.is("  the same for a place", "button \"Delete all\" //127.0.0.1", b.wants(mut r, id, four))
+    let _ = b.ask(mut r, id, "x.textContent='Pay';return 1")
+    b.web.allow(four, true)
+    b.is("  and other words there", gone("it is button \"Pay\" now"), b.came(mut r, id, four))
+    let five = b.web.act(id, .Click { on: .At { x: 70.0, y: 35.0 } })
+    let _ = b.wants(mut r, id, five)
+    b.web.go(id, .To { address: "${at.replace("127.0.0.1", "localhost")}/drive" })
+    b.titled(mut r, "  then another site", "drive", id)
+    b.web.allow(five, true)
+    b.is("  the yes was not for that", gone("the page has another address now"), b.came(mut r, id, five))
+    b.is("  no click there", "\"\"", b.ask(mut r, id, "return log.filter(l=>l.startsWith('mousedown')).join(' ')"))
+
+    b.web.hands(id, .Free)
+    let t3 = b.put(mut r, id, "<button onclick='n++'>Count</button>")
+    let six = b.web.act(id, .Wait { until: .Text { text: "never there" }, seconds: 0.5 })
+    let seven = b.web.act(id, .Click { on: on(t3, "\"Count\"") })
+    b.wait(mut r, 0.1)
+    b.web.hands(id, .Asks)
+    let _ = b.came(mut r, id, six)
+    b.is("the app wants to be asked, also for an act that waits", "button \"Count\" //localhost", b.wants(mut r, id, seven))
+    b.web.allow(seven, false)
+    b.is("  a no", "${webferatu.Obstacle.Refused} 0", "${b.came(mut r, id, seven)} ${b.ask(mut r, id, "return n")}")
+    b.web.hands(id, .Free)
+}
+
+/// `Done` only for what was done.
+fn nothing_done(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let t = b.put(mut r, id, "<input type=number aria-label=Number><input aria-label=Blocked onbeforeinput='event.preventDefault()'><button id=u style='position:absolute;left:0;top:60px;width:150px;height:40px' onclick='n++' onmousemove=\"o.style.display=''\">Under</button><button id=o style='position:absolute;left:0;top:60px;width:150px;height:40px;display:none' onclick='n+=10'>Other</button><button style='position:absolute;left:280px;top:20px' onclick='n++'>Right</button><iframe src='/grid' style='position:absolute;left:0;top:120px;width:600px;height:300px;border:0;transform:scale(.5);transform-origin:0 0'></iframe>")
+    let refused = not("the page did not take the text")
+    b.acts(mut r, "letters for a number", refused, id, .Type { on: on(t, "\"Number\""), text: "abc", add: false })
+    b.acts(mut r, "a field that refuses them", refused, id, .Type { on: on(t, "\"Blocked\""), text: "abc", add: false })
+    b.acts(mut r, "something comes up under the mouse", "${webferatu.Obstacle.Covered { by: "button \"Other\"" }}", id, .Click { on: on(t, "\"Under\"") })
+    let _ = b.ask(mut r, id, "scrollTo(0,0);document.body.style.height='100px';return 1")
+    b.acts(mut r, "no more to scroll", not("it is at its end"), id, .Scroll { on: .None, right: 0.0, down: -500.0 })
+    let .Some(s) = b.sight(mut r, id) else { return }
+    b.acts(mut r, "a button in a frame of half the size", "done", id, .Click { on: on(s.text, "\"Row 2\"") })
+    b.is("  the frame around it is as wide", "150", "${Probe.ghost_wide(window).to_u32()}")
+    Probe.magnify(window, 2.0)
+    b.wait(mut r, 0.5)
+    b.acts(mut r, "a page made larger with two fingers, the button out of sight", "${webferatu.Obstacle.Outside { say: "it is out of sight" }}", id, .Click { on: on(t, "\"Right\"") })
+    Probe.magnify(window, 1.0)
+    b.wait(mut r, 0.3)
+    b.is("  nothing was clicked", "0", b.ask(mut r, id, "return n"))
+    b.acts(mut r, "  now it is there", "done", id, .Click { on: on(t, "\"Right\"") })
+    b.is("  and was", "1", b.ask(mut r, id, "return n"))
+}
+
+fn person_comes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let t = b.put(mut r, id, "<button onclick=\"n++;if(n===2)fetch('/held')\">Count</button>")
+    let count = on(t, "\"Count\"")
+    b.acts(mut r, "an act", "done", id, .Click { on: count.clone() })
+    b.wait(mut r, 3.5)
+    b.seen.clear()
+    b.person(mut r, window)
+    b.yes("the person clicks long after it: the app hears it", b.until(mut r, id, LONG) { w => w == .Taken } is .Some(_))
+    b.acts(mut r, "  and the agent has to wait", "${webferatu.Obstacle.Taken}", id, .Click { on: count.clone() })
+    b.web.hands(id, .Free)
+    b.seen.clear()
+    let one = b.web.act(id, .Click { on: count.clone() })
+    let two = b.web.act(id, .Click { on: count })
+    b.becomes(mut r, "the page has a click, and waits for the web", "2", id, "return n")
+    b.person(mut r, window)
+    b.is("  the person comes: that one was done, the next one not", "done ${webferatu.Obstacle.Taken}", "${b.came(mut r, id, one)} ${b.came(mut r, id, two)}")
+    b.yes("  and the app hears it", b.until(mut r, id, LONG) { w => w == .Taken } is .Some(_))
+    Probe.site_go_on()
+    b.web.hands(id, .Free)
+}
+
+fn hung(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let t = b.put(mut r, id, "<button onclick='n++'>Count</button>")
+    let _ = b.ask(mut r, id, "setTimeout(()=>{const e=Date.now()+8000;while(Date.now()<e);},100);return 1")
+    b.wait(mut r, 0.3)
+    b.seen.clear()
+    b.acts(mut r, "a click in a page that hangs", "${webferatu.Obstacle.NotReady { say: "the page has stopped" }}", id, .Click { on: on(t, "\"Count\"") })
+    b.yes("  it goes on", b.until(mut r, id, 15.0) { w => w == .Awake } is .Some(_))
+    b.wait(mut r, 1.5)
+    b.is("  and has no click after the no", "0", b.ask(mut r, id, "return n"))
+    b.acts(mut r, "  the next one comes once", "done", id, .Click { on: on(t, "\"Count\"") })
+    b.is("  once", "1", b.ask(mut r, id, "return n"))
+}

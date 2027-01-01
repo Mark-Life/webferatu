@@ -1,0 +1,54 @@
+/// An agent without a model: it reads the page and does three steps, so that one can watch it. Put the calls of your model in place of `steps`.
+namespace webferatu.chat
+
+/// The first button or link that adds something, the first field for text, and the last option of the first choice.
+fn steps(text: str) -> Vec<(str, webferatu.Act)> {
+    let all: Vec<(str, webferatu.Act)> = []
+    let (button, field, choice) = (line(text, ["button", "link"], "Add"), line(text, ["textbox"], ""), line(text, ["combobox"], " of "))
+    if name(button) is .Some(n) { all.push(("Click", .Click { on: .Name { name: move n } })) }
+    if name(field) is .Some(n) { all.push(("Type", .Type { on: .Name { name: move n }, text: "Thank you for the tea!", add: false })) }
+    if name(choice) is .Some(n) {
+        let quoted = choice.split("\"")
+        if quoted.len() > 2 { all.push(("Choose", .Choose { on: .Name { name: move n }, option: quoted[quoted.len() - 2].clone() })) }
+    }
+    all
+}
+
+/// The first line of the page that begins so and has these words.
+fn line(text: str, kinds: [str], words: str) -> str {
+    for l in text.split("\n") { for k in kinds { if l.trim().starts_with("$k \"") && l.contains(words) { return l.trim().clone() } } }
+    ""
+}
+
+/// It stands behind the words of the element: `button "Add" e3`.
+fn name(l: str) -> Option<str> {
+    let parts = l.split("\" e")
+    if parts.len() < 2 { return .None }
+    .Some("e${parts[1].split(" ")[0]}")
+}
+
+pub fn Browser.acts_left(b: Browser) -> u64 { b.acts.len() }
+
+fn Browser.drives_now(b: Browser) -> bool { b.reads != 0 || !b.acts.is_empty() }
+
+/// A second press stops it.
+fn Browser.drive(mut b: Browser, mut web: webferatu.Widgets, id: webferatu.Id) {
+    if b.drives_now() { b.reads = 0; web.hands(id, .Off); return }
+    web.hands(id, .Free)
+    b.reads = web.see(id)
+}
+
+fn Browser.drives(mut b: Browser, mut web: webferatu.Widgets, id: webferatu.Id, sight: webferatu.Sight) {
+    b.reads = 0
+    for s in steps(sight.text) { b.acts.push((web.act(id, s.1.clone()), s.0.clone())) }
+    if b.acts.is_empty() { b.sent.push("There is nothing to do on this page.") }
+}
+
+fn Browser.did(mut b: Browser, ticket: u32, did: webferatu.Did) {
+    for i in 0..b.acts.len() {
+        if b.acts[i].0 != ticket { continue }
+        let (_, what) = b.acts.remove(i) ?? { return }
+        b.sent.push("$what: ${match did { .Done { change } => if change.more.is_empty() { "done" } else { "done, and now there is ${change.more[0]}" }, .Not { why } => "$why" }}")
+        return
+    }
+}

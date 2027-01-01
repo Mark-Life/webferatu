@@ -198,6 +198,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `web.see(id)` | What an agent needs to know of the page: see below. Gives a ticket |
 | `web.pick(id, true)`, `web.picking(id)` | The person points at something in the page: see below |
 | `web.reply(question, answer)`, `web.stop_file(question)` | Answers what the page asks, and stops a download: see below |
+| `web.act(id, act)`, `web.allow(ticket, yes)`, `web.hands(id, how)` | An agent uses the page: see below |
 | `web.zoom(id, 1.25)` | 0.25 to 5 |
 | `web.forget("panels")` | Takes all that sites stored under this name off the disk. Its folder goes too, but for an empty one when a panel or a service worker still uses it |
 | `run`, `close`, `reload`, `stopped`, `events` | As for a widget. `tell`, `resize`, `restyle`, `unselect` and the pictures do nothing for a panel |
@@ -206,6 +207,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 |---|---|---|
 | `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14. Programs without a bundle share it when their files have the same name: give each its own, as `.Named { name: "com.example.shop" }`. `.Memory`: gone when the panel is closed |
 | `zoom`, `radius` | 1, 0 | |
+| `hands` | `.Free` | May an agent act in it: `.Free`, `.Asks`, `.Off` |
 | `browser` | that of Safari | The name that sites see after `AppleWebKit/... `. Some refuse one they do not know |
 
 | `trouble` | |
@@ -231,6 +233,7 @@ Three limits. Before macOS 15 a service worker that stores a crypto key still ma
 | `Asks { question, by, ask }`, `Settled { question }` | The page asks, and needs no answer any more: see below |
 | `File { question, load }` | How a download goes |
 | `Saw { ticket, sight }`, `Picked { found }` | The answers to `see` and `pick` |
+| `Did { ticket, did }`, `Wants { ticket, act, on, site, frame }`, `Taken` | What came of an act, an act that waits for your yes, the person uses the page: see below |
 | `Answer`, `Stopped`, `Awake` | As for a widget |
 
 **Keys.** The page gets each key first. A shortcut with Command that it does not use goes to your app, and Escape that it does not use gives the keys back. So Command and K of your app works, unless the page has one of its own.
@@ -252,6 +255,7 @@ heading 1 "New this week"
 button "Add to basket" e3
 textbox "Mail" e4 = "a@b.c"
 password "Word" e5 filled
+combobox "Size" e7 = "Small" of "Small", "Large"
 frame "Other site" http://localhost:4000/inner
   link "Go there" e6
 ```
@@ -316,13 +320,54 @@ Limits:
 - `run` and `see` wait while an `Alert`, `Confirm`, `Prompt` or `Leave` has no answer. A page that waits so is not told as `Hung`.
 - `by` is empty for a page without a site, such as `data:`.
 - After `forget`, a panel that is still open keeps the certificates that it got a yes for, until you close it.
-- You do not hear which types of files a field wants.
-- A download cannot go on where it was stopped.
+- You do not hear which types of files a field wants. A download cannot go on where it was stopped.
 - After a no to a sign-in or a certificate you are not asked for it again until the next `go` or click on a link.
 - Cookies of another site in a frame stay off, without a question.
 - Tried here: the question and the no for the camera, the microphone and the place. Not a real camera or place after a yes.
 
-Not yet: acts of an agent.
+### An agent acts
+
+![An agent has used a page: its pointer stands at the last of three steps, and the chat shows what came of each](docs/act.png)
+
+```blood
+let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name from `text`
+// later, one for each act
+.Did { ticket, did } => ...       // .Done { change } or .Not { why }
+```
+
+| `Act` | |
+|---|---|
+| `Click`, `DoubleClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel |
+| `Type { on, text, add }` | Instead of what is there, or with `add` behind it. A day as `2027-01-31`, a color as `#ff0000` |
+| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is |
+| `Choose { on, option }` | In a `<select>`. Its menu does not open: it would stop your app |
+| `Scroll { on, right, down }` | The page, or the list around an element |
+| `Wait { until, seconds }` | `.Text`, `.Element { selector }`, `.Address { part }` or `.Quiet` |
+
+Acts go one after the other. For the page they are those of a person. Each has its answer at most 20 seconds after its turn came, but for the time of a `Wait` and of your question to the person. `change` tells what is new right after: `moved` (another page or address), `asks` (it asks something), and the lines of `text` that came (`more`) and went (`less`).
+
+**An act is for what you read before you asked for it,** also when it waits behind others: if the element says something else by then, or the words around it in its row, list item or card do, or a link leads elsewhere, the answer is `Gone`. So "Delete" in the row of Ann never deletes Bob. Only numbers may change by themselves, as in a clock or "Pay (59)": the act goes through if the agent did nothing else since its look, and no other element said just this then. A list in which only numbers tell the rows apart can still mislead it when the page loads other rows: use `.Asks` there. A place, a key or a scroll of the page needs a `see` of this page first, or a `Done` that showed it. What stands at a place counts from the moment you ask, not from your last picture: a name is safer.
+
+| `why` | |
+|---|---|
+| `Gone { say }` | No such element any more, or another page. Or it, or its row, says something else since you read it: `say` has the new words, as `"Delete" in "Bob"`, and now you have seen them |
+| `Covered { by }`, `Outside { say }` | Something lies on it, came up under the mouse, or is a button that fills it. It cannot be brought into view |
+| `NotReady { say }` | No page, not drawn, still loading, it waits for the answer to its question, or it did not answer |
+| `Cannot { say }` | Not with this element: it is off, it is no field, the option is not there, the page did not take the text, or there is no more to scroll. Also a click or a key that would open a menu or a window of macOS: that is stopped or closed at once, but the page may have had the click |
+| `TimeUp`, `Taken`, `Refused` | A `Wait` was too long. The person has the page. Your app said no |
+
+**The person stays in charge.** A second pointer and a frame show each act. The mouse and the keys stay with the person, who can go on typing in your app. From the first act on, a click or a key of the person in the page stops the agent: `Taken` comes, and all acts get `Taken` until you call `web.hands(id, .Free)`. An act that the page already had says `Done`, with an empty `change`: look again. Call `web.hands(id, .Off)` when the agent is done. It is also a no to all that waits.
+
+With `.Asks` each act but `Wait` comes as `Wants` when its turn comes, and waits for `web.allow(ticket, yes)`. Show the person `act` (for a password without the text), `on` (the element and its row, as `button "Delete" in "Ann"`, or for a key what has the focus), `site` and `frame` (`https://a.b`, of the page and of the frame in it). The yes counts for this element with these words, at this address. Else the act gets `Gone`. If only a number has changed, `Wants` comes once more, then a yes is a yes.
+
+What a click of the agent causes, such as a question, a download or a new window, comes to your app as after a click of the person. [chat/drive.blood](chat/drive.blood) has three fixed steps without a model, to copy: the button "Agent" in the demo.
+
+Limits:
+
+- While the person has the keys, a page that an agent uses gets `focusin` and `focusout`, but no `focus` and `blur`, and `document.hasFocus()` is false.
+- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false.
+- A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
+- No drag, no right click, no keys with Command or Control. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
 
 Limits of panels:
 
@@ -433,7 +478,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
 - VoiceOver, and a pinch with two fingers: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- Panels use fourteen names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:`, `_WKWebsiteDataTypeCredentials` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `forget` keeps the sign-ins at servers until your app ends, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
+- Panels use sixteen names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:`, `_WKWebsiteDataTypeCredentials`, `_setShouldSuppressFirstResponderChanges:`, `_doAfterProcessingAllPendingMouseEvents:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `forget` keeps the sign-ins at servers until your app ends, `act` says `Cannot`, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
 - Widgets use ten: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests
@@ -443,8 +488,8 @@ sh tools/gate.sh                             # all that needs no person, no visi
 .deps/build/webferatu-check --window .       # mouse, wheel, dialog above: a window on the screen for 15 seconds
 .deps/build/webferatu-check --alike          # are pictures what the screen shows, also with Chart.js, three.js, D3 and Tailwind: a window for 25 seconds
 .deps/build/webferatu-check --times          # how long pictures take. No visible window
-.deps/build/webferatu-check --demo .         # the demo, and pictures of it. `--demo . panel`: with a panel beside. `--demo . point [ADDRESS]`: somebody points at a button in it
-.deps/build/webferatu-check --panel          # keys, wheel and size of a panel beside a widget, and pointing: a window for 30 seconds
+.deps/build/webferatu-check --demo .         # the demo, and pictures of it. `--demo . panel`: with a panel beside. `--demo . act`: an agent does three steps in it. `--demo . point [ADDRESS]`: somebody points at a button in it
+.deps/build/webferatu-check --panel          # keys, wheel and size of a panel beside a widget, pointing, and an agent: a window for 40 seconds
 .deps/build/webferatu-check --lag stream     # are widgets beside their place: starts, list-starts, scroll, stream, list, many, drag or list-drag. With `panel` behind it: a live one beside. macOS 14.4
 sh tools/many.sh main                        # a chat with 30 widgets, this checkout and main, 3 runs of each: 5 minutes
 sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 30 minutes. PARTS=list: only that

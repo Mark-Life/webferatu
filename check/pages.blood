@@ -19,7 +19,7 @@ t('fetch file',()=>fetch('file:///etc/hosts').then(r=>r.text()));
 var first=(localStorage.x||'empty')+' '+(document.cookie||'empty');localStorage.x=1;document.cookie='x=1;max-age=9999';
 t('open',()=>String(open('https://example.com/')));
 setTimeout(()=>a.click(),100);setTimeout(()=>j.click(),200);setTimeout(()=>location='https://example.com/2',300);setTimeout(()=>location.reload(),400);
-setTimeout(()=>{out.push('picture '+p.naturalWidth);webferatu.send(out)},900);
+setTimeout(()=>{out.push('picture '+p.naturalWidth);webferatu.send(out);self.done=1},900);
 </script>"#
 
 const ASKS: str = r#"<iframe id=f srcdoc="<p>x"></iframe><script>

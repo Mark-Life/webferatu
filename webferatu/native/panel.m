@@ -8,7 +8,7 @@ extern void *blood_mac_nswindow(uint64_t host);
 enum { LOAD = 0, BACK, FORWARD, RELOAD, STOP };
 enum { NO_SERVER = 1, NO_NAME, OFFLINE, TIME_UP, BAD_CERTIFICATE, NOT_SECURE, BAD_ADDRESS, NO_PAGE, HALTED, OTHER };
 // As long as WebKit itself takes what follows for the work of a click. After a close a page has `LEAVES` to answer, or its process is ended.
-static const double CLICK = 5, LEAVES = 2;
+static const double CLICK = 5, LEAVES = 2, SOON = 3;
 // Blood counts its pages from 1 on. Those that a page opens are counted from here.
 static uint32_t opened = 0x40000000;
 
@@ -59,6 +59,11 @@ static int trouble_of(NSError *e) {
     return e.code <= NSURLErrorSecureConnectionFailed && e.code >= NSURLErrorClientCertificateRequired ? BAD_CERTIFICATE : OTHER;
 }
 
+// To another place in the same page: nothing loads.
+static bool jumps(NSURL *from, NSURL *to) {
+    NSString *(^bare)(NSURL *) = ^(NSURL *u) { return [u.absoluteString componentsSeparatedByString:@"#"][0]; };
+    return to.fragment && from && [bare(from) isEqual:bare(to)];
+}
 static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data", @"blob"] containsObject:u.scheme.lowercaseString ?: @""]; }
 
 @implementation WFPanel
@@ -68,6 +73,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     p.allowsBackForwardNavigationGestures = YES; p.allowsMagnification = YES; p.allowsLinkPreview = NO;
     for (NSString *k in self.watched_names) [p addObserver:self forKeyPath:k options:0 context:NULL];
     [self hold_page:p];
+    wf_keeps_keys(p, YES);
     wf_follow_requests(self);
     self.started = true;
     [blood.superview addSubview:self positioned:NSWindowAbove relativeTo:blood];
@@ -83,6 +89,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 }
 
 - (bool)loads_now { return self.page.loading && !self.stays; }
+- (bool)goes_soon { return self.allowed && CACurrentMediaTime() - self.allowed < SOON; }
 // WebKit names the address that is coming before its page is there. Only one that the app asked for may stand over the page of another.
 - (NSString *)address {
     WKWebView *p = self.page; WKBackForwardListItem *here = p.backForwardList.currentItem;
@@ -183,6 +190,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     bool page = for_pages(u) && !self.gone && !alone;
     if (a.targetFrame.mainFrame && a.navigationType == WKNavigationTypeLinkActivated && CACurrentMediaTime() - self.touched < CLICK) [self listens_again];
     if (page && a.shouldPerformDownload) { answer([self takes_file:u] ? 2 : WKNavigationActionPolicyCancel); return; }
+    if (page && a.targetFrame.mainFrame && !jumps(w.URL, u)) self.allowed = CACurrentMediaTime();
     answer(page ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
     if (alone) return;
     else if (!page && self.by_person) { self.spent = true; wf_note(self, LINK, 0, 0, 0, 0, u.absoluteString); }
@@ -201,13 +209,13 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     return false;
 }
 - (void)webView:(WKWebView *)w didStartProvisionalNavigation:(WKNavigation *)n {
-    self.now = self.begun = n; self.stays = false;
+    self.now = self.begun = n; self.stays = false; self.allowed = 0;
     [self changed];
     if (self.halt) { self.halt = false; [w stopLoading]; }
 }
 - (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n {
-    self.ended = false; self.jump = nil; self.coming = nil;
-    self.missing = nil;
+    self.ended = false; self.jump = nil; self.coming = nil; self.allowed = 0;
+    self.missing = nil; self.first = self.looks + 1;
     wf_note(self, BEGAN, 0, 0, 0, 0, nil);
     [self page_began];
     [self clear];
@@ -218,6 +226,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)n { [self run_later]; flush(w.configuration.websiteDataStore); [self watch]; }
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e {
     int trouble = trouble_of(e);
+    self.allowed = 0;
     if (n == self.now) { self.quiet = false; [self load_failed]; }
     // Where a page is, a load that was stopped or became a download changes nothing.
     bool stays = w.backForwardList.currentItem && !w.hidden;
@@ -229,6 +238,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     if (self.then) { void (^then)(void) = self.then; self.then = nil; then(); return; }
     [self unfocus];
     [self.pointer stop];
+    [self ends_acting];
     w.hidden = YES;
     [self page_began];
     wf_note(self, STOPPED, CRASHED, 0, 0, 0, nil);
@@ -258,6 +268,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     for (NSString *k in self.watched_names) [p removeObserver:self forKeyPath:k];
     self.spent = true; self.later = nil;
     [self ends_asking];
+    [self ends_acting];
     [self.pointer stop];
     [p stopLoading];
     [p pauseAllMediaPlaybackWithCompletionHandler:nil];
@@ -270,7 +281,10 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 @end
 
 @implementation WFBrowser
-- (void)touch { self.panel.spent = false; [self goes_on]; }
+// The person gives the page the keys: then it may have them until they go elsewhere.
+- (BOOL)becomeFirstResponder { BOOL yes = [super becomeFirstResponder]; if (yes) wf_keeps_keys(self, NO); return yes; }
+- (BOOL)resignFirstResponder { BOOL yes = [super resignFirstResponder]; if (yes) wf_keeps_keys(self, YES); return yes; }
+- (void)touch { [self.panel used_by_person]; self.panel.spent = false; [self goes_on]; }
 - (void)goes_on { self.panel.touched = CACurrentMediaTime(); self.panel.answered = 0; [self.panel watch]; }
 // The page gets each key first. WebKit sends one that the page left to the app again, and it is known by being the same: then it goes on to the menu bar and to `keyDown:`.
 // Nothing here may send an event to the window or the app: that would never end.

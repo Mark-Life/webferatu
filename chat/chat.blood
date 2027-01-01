@@ -130,7 +130,7 @@ pub fn update(mut c: Chat, mut web: webferatu.Widgets, move m: Msg) {
 pub fn Chat.listen(mut c: Chat, mut web: webferatu.Widgets) -> bool {
     let changed = false
     for e in move web.events() {
-        if c.browser.hear(web, e) { for text in move c.browser.takes() { c.told = "Sent to the agent: it is at the end of the chat"; c.parts.push(.Agent { text }) }; changed = true; continue }
+        if c.browser.hear(mut web, e) { for text in move c.browser.takes() { c.told = "Sent to the agent: it is at the end of the chat"; c.parts.push(.Agent { text }) }; changed = true; continue }
         match e.what {
             .Message { json } => { c.told = "The calculator says $json"; changed = true }
             .Link { address } => { c.told = "A click on $address"; changed = true }

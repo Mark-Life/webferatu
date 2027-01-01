@@ -1,9 +1,9 @@
 /// The browser beside the chat: a bar, a tab for each panel, and what is wrong when there is no page.
 namespace webferatu.chat
 
-pub struct Browser { pub tabs: Vec<webferatu.Id> = [], pub shown: u64 = 0, pub typed: str = "", at: str = "", pub note: Option<Note> = .None, sent: Vec<str> = [], pub asks: Vec<Asked> = [], files: Vec<File> = [], pub folder: str = "" }
+pub struct Browser { pub tabs: Vec<webferatu.Id> = [], pub shown: u64 = 0, pub typed: str = "", at: str = "", pub note: Option<Note> = .None, sent: Vec<str> = [], pub asks: Vec<Asked> = [], files: Vec<File> = [], pub folder: str = "", reads: u32 = 0, acts: Vec<(u32, str)> = [] }
 
-pub enum Step { Typed { text: str }, Enter, Go { how: webferatu.Go }, Show { tab: u64 }, Close { tab: u64 }, Look, Point, Comment { text: str }, Send, Drop, Answer { how: Answer }, Words { text: str }, Second { text: str }, File { at: u64 } }
+pub enum Step { Typed { text: str }, Enter, Go { how: webferatu.Go }, Show { tab: u64 }, Close { tab: u64 }, Look, Point, Drive, Comment { text: str }, Send, Drop, Answer { how: Answer }, Words { text: str }, Second { text: str }, File { at: u64 } }
 
 @derive(Copy, Eq)
 pub enum Answer { Yes, No, NoMore }
@@ -21,6 +21,7 @@ pub fn Browser.step(mut b: Browser, mut web: webferatu.Widgets, move s: Step) {
         .Close { tab } => if tab < b.tabs.len() { let id = b.tabs[tab]; web.close(id); b.left(web, id) }
         .Look => if b.id() is .Some(id) { let _ = web.see(id) }
         .Point => if b.id() is .Some(id) { b.note = .None; web.pick(id, !web.picking(id)) }
+        .Drive => if b.id() is .Some(id) { b.drive(mut web, id) }
         .Comment { text } => if b.note is .Some(n) { b.note = .Some(Note { page: n.page.clone(), found: n.found.clone(), words: move text }) }
         .Send => if b.note is .Some(n) { b.sent.push(n.for_agent()); b.note = .None }
         .Drop => b.note = .None
@@ -48,7 +49,7 @@ fn Browser.left(mut b: Browser, web: webferatu.Widgets, id: webferatu.Id) {
 }
 
 /// True when the event was of one of its panels.
-pub fn Browser.hear(mut b: Browser, web: webferatu.Widgets, e: webferatu.Event) -> bool {
+pub fn Browser.hear(mut b: Browser, mut web: webferatu.Widgets, e: webferatu.Event) -> bool {
     if e.what is .Opened { by } && b.tabs.contains(by) { b.tabs.push(e.id); b.shown = b.tabs.len() - 1; return true }
     if e.what is .Settled { question } { b.asks.retain({ a => a.question != question }); return true }
     if e.what is .File { question, load } { b.loads(question, load); return true }
@@ -57,7 +58,9 @@ pub fn Browser.hear(mut b: Browser, web: webferatu.Widgets, e: webferatu.Event) 
     if e.what is .Closed { b.left(web, e.id) }
     if e.what is .Page && b.id() == .Some(e.id) { b.follow(web) }
     if e.what is .Picked { found } && found is .Some(f) { b.note = .Some(Note { page: web.page(e.id), found: f.clone() }) }
-    if e.what is .Saw { sight, .. } { b.sent.push(seen(sight)) }
+    if e.what is .Saw { ticket, sight } { if ticket == b.reads { b.drives(mut web, e.id, sight) } else { b.sent.push(seen(sight)) } }
+    if e.what is .Did { ticket, did } { b.did(ticket, did); if b.acts.is_empty() { web.hands(e.id, .Off) } }
+    if e.what is .Taken { b.sent.push("The person uses the page: the agent has stopped.") }
     true
 }
 
@@ -100,6 +103,7 @@ fn beside(b: Browser, web: webferatu.Widgets, dark: bool, mut v: ui.View<Msg>) {
             v.field("address", "Address", b.typed, ui.FieldSpec { style: typing }, { move text => Msg.Browser { step: .Typed { text: move text } } })
             v.on_key(.Enter, ui.Mods {}, .Browser { step: .Enter })
             ui.kit.button(mut v, "look", "Look", ui.kit.ButtonStyle { kind: .Secondary, disabled: page.loading }, theme, .Browser { step: .Look })
+            ui.kit.button(mut v, "drive", "Agent", ui.kit.ButtonStyle { kind: if b.drives_now() { .Primary } else { .Secondary }, disabled: page.loading }, theme, .Browser { step: .Drive })
             ui.kit.button(mut v, "point", "Point", ui.kit.ButtonStyle { kind: if web.picking(id) { .Primary } else { .Secondary } }, theme, .Browser { step: .Point })
         }
         if b.tabs.len() > 1 {

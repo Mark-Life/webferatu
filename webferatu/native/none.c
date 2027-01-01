@@ -14,6 +14,9 @@ void webferatu_forget(const uint8_t *store, size_t len) {}
 void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) {}
 void webferatu_pick(uint64_t window, uint32_t n, uint32_t on) {}
 void webferatu_reply(uint64_t window, uint32_t n, uint32_t question, uint32_t how, const uint8_t *text, size_t len) {}
+void webferatu_act(uint64_t window, uint32_t n, uint32_t ticket, uint32_t read, uint32_t asks, uint32_t kind, float x, float y, float a, float b, const uint8_t *text, size_t len) {}
+void webferatu_allow(uint64_t window, uint32_t n, uint32_t ticket, uint32_t yes) {}
+void webferatu_hands(uint64_t window, uint32_t n, uint32_t how) {}
 void webferatu_stop_file(uint64_t window, uint32_t n, uint32_t question) {}
 void webferatu_close(uint64_t window, uint32_t n) {}
 void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) {}

@@ -29,6 +29,13 @@ uint32_t check_folder(uint8_t *out, size_t len) { return 0; }
 float check_file(const uint8_t *path, size_t len) { return -1; }
 uint32_t check_safe_site(void) { return 0; }
 uint32_t check_folder_ends(void) { return 0; }
+uint32_t check_ghosts(uint64_t h) { return 0; }
+float check_ghost_wide(uint64_t h) { return 0; }
+uint32_t check_catch_menus(void) { return 0; }
+uint32_t check_menus(uint64_t h) { return 0; }
+uint32_t check_page_keys(uint64_t h) { return 0; }
+void check_deaf(uint32_t on) {}
+void check_late(float seconds) {}
 uint32_t check_pointers(uint64_t h) { return 0; }
 void check_magnify(uint64_t h, float by) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }

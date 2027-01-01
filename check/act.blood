@@ -1,0 +1,189 @@
+/// An agent uses a page while a person types beside it.
+namespace webferatu.check
+
+fn did(d: webferatu.Did) -> str {
+    match d {
+        .Done { change } => "done${if change.moved { " moved" } else { "" }}${if change.asks { " asks" } else { "" }}${if change.more.is_empty() { "" } else { ": ${change.more[0]}" }}"
+        .Not { why } => "$why"
+    }
+}
+
+fn Bench.came(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, mine: u32) -> str needs { ui.WindowHost, webferatu.Engine } {
+    let got = b.until(mut r, id, 20.0) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }
+    if got is .Some(w) && w is .Did { did: d, .. } { did(d) } else { "nothing" }
+}
+
+fn Bench.acts(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, id: webferatu.Id, move act: webferatu.Act) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let mine = b.web.act(id, move act)
+    b.is(what, want, b.came(mut r, id, mine))
+}
+
+/// The name of the part with these words in the last look.
+fn called(text: str, words: str) -> str {
+    for l in text.split("\n") { if l.contains(words) { for p in l.split(" ") { if p.len() > 1 && p.starts_with("e") && (std.num.parse_f64(p[1..p.len()]) ?? -1.0) >= 0.0 { return p.clone() } } } }
+    "e0"
+}
+
+fn on(text: str, words: str) -> webferatu.On { .Name { name: called(text, words) } }
+
+/// What the page heard since the last call: each event, `+` when it counts as one of a person.
+fn Bench.heard(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> str needs { ui.WindowHost, webferatu.Engine } { b.ask(mut r, id, "return log.splice(0).join(' ')").replace("\"", "") }
+
+fn act(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    b.page.field = true
+    b.page.typed = 0
+    if !b.shown { Probe.ghost(window) }
+    let id = b.beside(mut r, "$at/drive", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "drive", id)
+    let .Some(s) = b.sight(mut r, id) else { b.yes("the agent sees it", false); return }
+    let t = s.text
+    if b.shown { click(mut b, mut r, 60.0, 92.0) } else { for _ in 0..2u64 { Probe.key(window, 9, 48, 0); b.wait(mut r, 0.05) } }
+    Probe.key(window, 97, 0, 0)
+    b.yes("the person types in a field of the app", b.till(mut r) { b => b.page.typed == 1 } && Probe.focused(window) == 0)
+    clicks(mut b, mut r, id, t, window)
+    fields(mut b, mut r, id, t, window)
+    refusals_of(mut b, mut r, id, t)
+    rest_of(mut b, mut r, id, t, at)
+    b.is("the person had all of its letters, and no key of the agent", "${b.sent + 1}", "${b.page.typed}")
+    b.yes("  and has the keys still", Probe.focused(window) == 0)
+    stays(mut b, mut r, id, at)
+    takes(mut b, mut r, id, at, window)
+    b.web.close(id)
+    b.page.side = .None
+    b.page.field = false
+}
+
+/// The person types a letter now.
+fn Bench.types(mut b: Bench, window: u64) needs { Probe } { b.sent += 1; Probe.key(window, 113, 12, 0) }
+
+fn clicks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, t: str, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.heard(mut r, id)
+    let mine = b.web.act(id, .Click { on: on(t, "Put in basket") })
+    for _ in 0..8 { b.types(window); b.wait(mut r, 0.1) }
+    b.is("a click by name, and what it changed", "done: \"tea added\"", b.came(mut r, id, mine))
+    b.is("  for the page it is a person", "mousedown+ mouseup+ click+", b.heard(mut r, id).replace("mousemove+ ", ""))
+    b.yes("  a second pointer stands there", Probe.ghosts(window) == 1)
+    let _ = b.ask(mut r, id, "b.textContent='Delete all';return 1")
+    b.acts(mut r, "the name is for something else now", "${webferatu.Obstacle.Gone { say: "it says \"Delete all\" now" }}", id, .Click { on: on(t, "Put in basket") })
+    b.acts(mut r, "  who knows that can click", "done", id, .Click { on: on(t, "Put in basket") })
+    let _ = b.ask(mut r, id, "b.textContent='Put in basket';return 1")
+    b.acts(mut r, "  and back", "${webferatu.Obstacle.Gone { say: "it says \"Put in basket\" now" }}", id, .Click { on: on(t, "Put in basket") })
+    let _ = b.heard(mut r, id)
+    b.acts(mut r, "a click by place", "done", id, .Click { on: .At { x: 70.0, y: 35.0 } })
+    b.is("  came too", "mousedown+ mouseup+ click+", b.heard(mut r, id).replace("mousemove+ ", ""))
+    b.acts(mut r, "a double click", "done: \"twice\"", id, .DoubleClick { on: on(t, "\"Twice\"") })
+    b.acts(mut r, "the mouse above something", "done: \"menu open\"", id, .Hover { on: on(t, "\"Menu\"") })
+    b.acts(mut r, "a click far down", "done: \"far clicked\"", id, .Click { on: on(t, "\"Far\"") })
+    b.acts(mut r, "a click in a frame of another site", "done: \"inside true\"", id, .Click { on: on(t, "\"Inner button\"") })
+}
+
+fn fields(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, t: str, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.heard(mut r, id)
+    let name = on(t, "textbox \"Name\"")
+    let mine = b.web.act(id, .Type { on: name.clone(), text: "Tea ü \"x\"", add: false })
+    for _ in 0..8 { b.types(window); b.wait(mut r, 0.1) }
+    let _ = b.came(mut r, id, mine)
+    b.is("typing", "\"Tea ü \\\"x\\\"\"", b.ask(mut r, id, "return i.value"))
+    b.yes("  for the page it is a person", b.heard(mut r, id).contains("input+"))
+    b.acts(mut r, "more behind it", "done: textbox \"Name\" ${called(t, "\"Name\"")} = \"Tea ü \\\"x\\\"!\"", id, .Type { on: name.clone(), text: "!", add: true })
+    b.acts(mut r, "Enter", "done", id, .Key { key: "Enter" })
+    b.yes("  came", b.heard(mut r, id).contains("keydown:Enter+"))
+    b.acts(mut r, "Escape, which the page does not use", "done", id, .Key { key: "Escape" })
+    b.acts(mut r, "other words instead", "done: textbox \"Name\" ${called(t, "\"Name\"")} = \"Milk\"", id, .Type { on: name, text: "Milk", add: false })
+    let _ = b.heard(mut r, id)
+    b.acts(mut r, "Tab", "done", id, .Key { key: "Tab" })
+    b.yes("  the field tells that it was changed", b.heard(mut r, id).contains("change+"))
+    let _ = b.web.act(id, .Type { on: on(t, "\"Note\""), text: "a note", add: false })
+    b.acts(mut r, "a part of the page that can be edited, and a day", "done: textbox \"Day\" ${called(t, "\"Day\"")} = \"2027-01-31\"", id, .Type { on: on(t, "\"Day\""), text: "2027-01-31", add: false })
+    b.is("  both are there", "\"a note 2027-01-31\"", b.ask(mut r, id, "return note.innerText+' '+day.value"))
+    b.acts(mut r, "a choice", "done: combobox \"Size\" ${called(t, "\"Size\"")} = \"Large\" of \"Small\", \"Large\"", id, .Choose { on: on(t, "\"Size\""), option: "Large" })
+    b.becomes(mut r, "  and the page knows", "true", id, "return document.body.innerText.includes('size l')")
+}
+
+fn refusals_of(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, t: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.heard(mut r, id)
+    b.acts(mut r, "a menu of macOS would stop the app", "${webferatu.Obstacle.Cannot { say: "its menu would stop the app: use Choose" }}", id, .Click { on: on(t, "\"Size\"") })
+    b.acts(mut r, "an option that is not there", "${webferatu.Obstacle.Cannot { say: "it has only: \"Small\", \"Large\"" }}", id, .Choose { on: on(t, "\"Size\""), option: "Huge" })
+    b.acts(mut r, "something lies on it", "${webferatu.Obstacle.Covered { by: "div \"Banner\"" }}", id, .Click { on: on(t, "\"Under\"") })
+    b.acts(mut r, "a button that is off", "${webferatu.Obstacle.Cannot { say: "it is disabled" }}", id, .Click { on: on(t, "\"Off\"") })
+    b.acts(mut r, "outside", "${webferatu.Obstacle.Outside { say: "this is not in the panel" }}", id, .Click { on: .At { x: 5000.0, y: 10.0 } })
+    b.acts(mut r, "a name that never was", "${webferatu.Obstacle.Gone { say: "no page here ever had this name: look again" }}", id, .Click { on: .Name { name: "e99999" } })
+    let _ = b.ask(mut r, id, "gone.remove();return 1")
+    b.acts(mut r, "an element that is gone", "${webferatu.Obstacle.Gone { say: "" }}", id, .Click { on: on(t, "\"Gone soon\"") })
+    b.acts(mut r, "text for a button", "${webferatu.Obstacle.Cannot { say: "it is no field for text" }}", id, .Type { on: on(t, "\"Twice\""), text: "x", add: false })
+    b.yes("  the page heard of no click on the others", !b.heard(mut r, id).contains("click+:c") )
+    b.acts(mut r, "a wait that is too long", "${webferatu.Obstacle.TimeUp}", id, .Wait { until: .Text { text: "never there" }, seconds: 0.5 })
+}
+
+fn rest_of(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, t: str, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.ask(mut r, id, "scrollTo(0,0);return 1")
+    b.acts(mut r, "the page scrolls", "done", id, .Scroll { on: .None, right: 0.0, down: 300.0 })
+    b.is("  by as much", "300", b.ask(mut r, id, "return scrollY"))
+    let _ = b.ask(mut r, id, "scrollTo(0,0);setTimeout(()=>{const p=document.createElement('p');p.id='late';p.textContent='late words';document.body.append(p)},600);return 1")
+    b.acts(mut r, "a wait for words", "done: \"late words\"", id, .Wait { until: .Text { text: "late words" }, seconds: 5.0 })
+    b.acts(mut r, "a wait for an element", "done", id, .Wait { until: .Element { selector: "#late" }, seconds: 5.0 })
+    let _ = b.web.act(id, .Click { on: on(t, "\"Ask\"") })
+    let _ = b.replies(mut r, "a question after a click of the agent comes to the app", .Confirm { text: "sure?" }, id, .Yes)
+    b.becomes(mut r, "  and the page has the answer", "true", id, "return self.sure")
+    b.web.hands(id, .Asks)
+    let mine = b.web.act(id, .Click { on: on(t, "Put in basket") })
+    b.yes("the app is asked before each act", b.until(mut r, id, LONG) { w => if w is .Wants { ticket, .. } { ticket == mine } else { false } } is .Some(_))
+    b.wait(mut r, 0.5)
+    b.is("  until then nothing happens", "0", "${b.count(id) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }}")
+    b.web.allow(mine, true)
+    b.is("  then it does", "done: \"tea added\"", b.came(mut r, id, mine))
+    b.web.hands(id, .Off)
+    b.acts(mut r, "the app can say no to all", "${webferatu.Obstacle.Refused}", id, .Click { on: on(t, "Put in basket") })
+    b.web.hands(id, .Free)
+    Probe.late(0.8)
+    b.acts(mut r, "a link in a frame leads on, on a slow machine", "done moved: header", id, .Click { on: on(t, "\"Leave\"") })
+    b.acts(mut r, "  a wait for the address", "done", id, .Wait { until: .Address { part: "/shop" }, seconds: 5.0 })
+    Probe.late(0.0)
+    b.acts(mut r, "  a name of the page before", "${webferatu.Obstacle.Gone { say: "no page here ever had this name: look again" }}", id, .Click { on: on(t, "Put in basket") })
+}
+
+/// A jump in the page, a download and a page that is not left: no new page comes, so nothing waits for one.
+fn stays(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page with links", "page b", id)
+    let t = b.put(mut r, id, "<a href='#x'>Jump</a> <a href='/b' download>File</a> <a href='/shop'>Away</a> <button>Here</button>")
+    let _ = b.ask(mut r, id, "onbeforeunload=e=>{e.preventDefault();return 'x'};return 1")
+    for (name, no) in [("Jump", false), ("File", true), ("Away", true)] {
+        let from = ui.WindowHost.now_ns()
+        let _ = b.web.act(id, .Click { on: on(t, "link \"$name\"") })
+        if no { b.yes("$name: the app is asked", if b.question(mut r, id) is .Some(q) { b.web.reply(q.question, .No); true } else { false }) }
+        b.acts(mut r, "$name: the next act", "done", id, .Click { on: on(t, "\"Here\"") })
+        let took = (ui.WindowHost.now_ns() - from) / 1000000
+        b.say("$took ms")
+        b.yes("  does not wait for a page", took < 2600)
+    }
+    let _ = b.ask(mut r, id, "onbeforeunload=null;return 1")
+}
+
+/// The person clicks into the page, and has it.
+fn takes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.web.go(id, .To { address: "$at/drive" })
+    b.titled(mut r, "the page again", "drive", id)
+    let .Some(s) = b.sight(mut r, id) else { return }
+    b.seen.clear()
+    let first = b.web.act(id, .Wait { until: .Text { text: "never there" }, seconds: 15.0 })
+    let second = b.web.act(id, .Click { on: on(s.text, "Put in basket") })
+    b.wait(mut r, 0.5)
+    for kind in [0u32, 2] { Probe.button(window, 700.0, 500.0, kind); b.wait(mut r, 0.05) }
+    b.yes("the person clicks into the page: the app hears it", b.until(mut r, id, LONG) { w => w == .Taken } is .Some(_))
+    let want = "${webferatu.Obstacle.Taken}"
+    b.is("  what was on its way has ended", "$want $want", "${b.came(mut r, id, first)} ${b.came(mut r, id, second)}")
+    b.acts(mut r, "  and nothing new begins", want, id, .Click { on: on(s.text, "Put in basket") })
+    b.is("  the page has no click of the agent, and no second pointer", "false 0", "${b.ask(mut r, id, "return document.body.innerText.includes('tea added')")} ${Probe.ghosts(window)}")
+    b.web.hands(id, .Free)
+    b.acts(mut r, "  until the app gives it back", "done: \"tea added\"", id, .Click { on: on(s.text, "Put in basket") })
+    let last = b.web.act(id, .Wait { until: .Text { text: "never there" }, seconds: 15.0 })
+    b.wait(mut r, 0.3)
+    b.web.close(id)
+    b.wait(mut r, 0.1)
+    b.is("closed: the last act has its answer", "${webferatu.Obstacle.NotReady { say: "the panel was closed" }}", b.came(mut r, id, last))
+}
