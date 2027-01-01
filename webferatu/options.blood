@@ -20,10 +20,12 @@ pub struct Options {
     /// Servers on this computer. Without `network` there is no way to them either.
     pub localhost: bool = true
     pub height: Height = .Fit { most: 4000.0 }
-    /// The place it holds until its page tells its height.
+    /// The place it holds until its page tells its height. Give an old widget the `points` of its last `Height`: then the text does not move when it loads.
     pub first: f32 = 120.0
     pub radius: f32 = 0.0
     pub theme: Theme = Theme.light()
+    /// The value that `Saved` brought for this widget, as JSON: its page finds it in `webferatu.saved`.
+    pub saved: Option<str> = .None
 }
 
 /// How to take a picture of a page that is not on the screen. The rest is in its `Options`: with those of the live widget it looks the same.
@@ -101,6 +103,13 @@ pub enum What {
     Link { address: str }
     /// The page called `webferatu.send(value)`.
     Message { json: str }
+    /// The page called `webferatu.save(value)`. Each page of this widget that begins later gets the last one. Store it with your chat if you like.
+    Saved { json: str }
+    /// Its page ended because it was far from the screen. Its picture stays, and the next page begins before it is seen. Not for one that was used and saves nothing.
+    Dropped
+    /// The text a person selected, and the box around it, in points from the top left of the widget. Empty when nothing is selected any more.
+    /// One selection at a time, in all widgets and the fields of `ui`.
+    Selected { text: str, x: f32, y: f32, w: f32, h: f32 }
     /// `level` is `log`, `info`, `warn`, `error` or `debug`.
     Console { level: str, text: str }
     /// What `Widgets.run` with this ticket gave: JSON, or the message of the error.

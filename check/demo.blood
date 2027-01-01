@@ -39,6 +39,27 @@ fn in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost, webf
     for k in [(56u32, 28u32), (42, 28), (54, 22), (61, 24)] { Probe.key(window, k.0, k.1, 0); s.wait(0.1) }
     s.wait(0.3)
     b.is("the calculator tells the app", "The calculator says {\"result\":48}", s.chat.told)
+    let savings = s.chat.widgets()[1]
+    let _ = s.web.run(savings, "const p=[...document.querySelectorAll('*')].find(e=>!e.children.length&&e.textContent.trim().length>5&&e.tagName!=='SCRIPT'&&e.tagName!=='STYLE').getBoundingClientRect();webferatu.send([p.x,p.y,p.width,p.height].map(Math.round).join())")
+    s.wait(0.5)
+    let (sx, sy) = (Probe.where_is(window, 1, 0), Probe.where_is(window, 1, 1))
+    let spot = [(std.num.parse_f64(n) ?? 0.0).to_f32() for n in s.chat.told.replace("The calculator says ", "").replace("\"", "").split(",")]
+    let line = sy + spot[1] + spot[3] / 2.0
+    Probe.mouse(window, sx + spot[0] + 1.0, line, 0)
+    for i in 1..11u64 { s.wait(0.016); Probe.mouse(window, sx + spot[0] + 1.0 + spot[2] * i.to_f32() / 10.0, line, 1) }
+    Probe.mouse(window, sx + spot[0] + 1.0 + spot[2], line, 2)
+    s.wait(0.6)
+    let (text, left, below) = if s.chat.selected is .Some(c) { (c.text.clone(), c.x, c.below) } else { ("", 0.0f32, 0.0f32) }
+    b.yes("text that is selected with the mouse gets a button: $text", text.len() > 3)
+    let _ = Probe.picture(window, "$folder/demo-selected.png")
+    Probe.mouse(window, sx + left + 15.0, sy + below + 18.0, 0)
+    s.wait(0.1)
+    Probe.mouse(window, sx + left + 15.0, sy + below + 18.0, 2)
+    s.wait(0.5)
+    b.is("the button quotes it", text, s.chat.quoted)
+    b.yes("  and the selection is gone", s.chat.selected is .None)
+    let _ = Probe.picture(window, "$folder/demo-quoted.png")
+    s.does(.NoQuote)
     s.does(.Dialog)
     let _ = Probe.picture(window, "$folder/demo-dialog.png")
     s.does(.Dialog)

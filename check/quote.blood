@@ -1,0 +1,80 @@
+/// Selected text: the app hears of it, and there is one selection at a time.
+namespace webferatu.check
+
+const WORDS_OF: str = "<p id=p style='margin:20px 0 0 30px;width:200px;height:20px'>Some words</p><p id=q>Others"
+const SELECT: str = "getSelection().selectAllChildren(p)"
+
+fn chosen(w: webferatu.What) -> Option<str> { if w is .Selected { text, .. } { .Some(text.clone()) } else { .None } }
+
+fn Bench.keeps_it(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, id: webferatu.Id) -> bool needs { ui.WindowHost, webferatu.Engine, Probe } {
+    Probe.key(window, 27, 53, 0)
+    let gone = b.until_true(mut r) { Probe.focused(window) == 0 }
+    b.seen.clear()
+    gone && b.until(mut r, id, 0.5) { w => w is .Selected { .. } } is .None
+}
+
+fn field_selects(mut r: ui.app.Runner<ui.app.Main, Msg>) -> bool {
+    let .Some(slot) = r.find_slot(ui.app.MAIN) else { return false }
+    let on = false
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        if lw.session.scene.eph.selection is .Some(s) { on = s.anchor != s.head }
+        r.restore_slot(slot, move lw)
+    }
+    on
+}
+
+fn quote(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.ghost(window)
+    b.page.field = true
+    let a = b.show(mut r, WORDS_OF, webferatu.Options {})
+    let _ = b.ask(mut r, a, SELECT)
+    b.wait(mut r, 0.3)
+    b.is("a script alone takes no selection", "0", "${b.count(a, { w => w is .Selected { .. } })}")
+    let _ = b.ask(mut r, a, "getSelection().removeAllRanges()")
+    b.yes("the widget has the keys", Probe.focus(window) == 1)
+    Probe.key(window, 97, 0, 0)
+    b.wait(mut r, 0.2)
+    let _ = b.ask(mut r, a, SELECT)
+    b.yes("text that is selected: the app hears which, and where", b.until(mut r, a, LONG) { w => if w is .Selected { text, x, y, w: wide, h } { text == "Some words" && x == 30.0 && y >= 15.0 && y + h <= 45.0 && wide > 40.0 && wide < 120.0 } else { false } } is .Some(_))
+    b.yes("  it stays while Blood has the keys, as for a click on a button of the app", b.keeps_it(mut r, window, a))
+    b.web.unselect(a)
+    b.yes("the app takes it away, and hears that", b.until(mut r, a, LONG) { w => chosen(w) == (Option<str>.Some("")) } is .Some(_))
+    b.is("  the page has none", "\"\"", b.ask(mut r, a, "return getSelection()+''"))
+
+    let c = b.web.open(WORDS_OF, webferatu.Options {})
+    b.page.show = [a, c]
+    r.invalidate(ui.app.MAIN)
+    let _ = b.ask(mut r, c, "return 1")
+    let _ = b.ask(mut r, a, SELECT)
+    b.yes("selected again", b.until(mut r, a, LONG) { w => chosen(w) == (Option<str>.Some("Some words")) } is .Some(_))
+    b.yes("a second widget has the keys", Probe.focus_on(window, 1) == 1 && Probe.focused(window) == 0)
+    Probe.key(window, 97, 0, 0)
+    b.wait(mut r, 0.2)
+    b.seen.clear()
+    let _ = b.ask(mut r, c, SELECT)
+    b.yes("text is selected in the second", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("Some words")) } is .Some(_))
+    b.yes("  the first has none any more, and the app hears it", b.until(mut r, a, LONG) { w => chosen(w) == (Option<str>.Some("")) } is .Some(_))
+    b.becomes(mut r, "  nor has its page", "\"\"", a, "return getSelection()+''")
+    b.is("  the second keeps its own", "\"Some words\"", b.ask(mut r, c, "return getSelection()+''"))
+    b.web.close(a)
+
+    Probe.key(window, 27, 53, 0)
+    b.yes("Blood has the keys", b.until_true(mut r) { Probe.focused(window) == 0 })
+    for _ in 0..2u64 { Probe.key(window, 9, 48, 0); b.wait(mut r, 0.2) }
+    b.seen.clear()
+    for _ in 0..3u64 { Probe.key(window, 63234, 123, 2); b.wait(mut r, 0.1) }
+    b.yes("text is selected in a field of Blood", field_selects(mut r))
+    b.yes("  the widget has none any more, and the app hears it", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("")) } is .Some(_))
+    let _ = b.ask(mut r, c, SELECT)
+    b.yes("text is selected in the widget again", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("Some words")) } is .Some(_))
+    b.wait(mut r, 0.2)
+    b.yes("  the field has none any more", !field_selects(mut r))
+
+    b.seen.clear()
+    b.web.reload(c)
+    b.yes("its page is loaded again: the selection is gone, and the app hears it", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("")) } is .Some(_))
+    b.page.field = false
+    b.end(mut r, c)
+}

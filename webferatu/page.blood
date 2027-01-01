@@ -5,12 +5,17 @@ namespace webferatu
 const CLOSED: str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; form-action 'none'; base-uri 'none'\">"
 
 /// Without a doctype a page is as high as its frame, whatever is in it.
-fn document(html: str, theme: Theme, network: bool) -> str {
+fn document(html: str, theme: Theme, network: bool, saved: Option<str> = .None) -> str {
     let s = "<!doctype html><meta charset=utf-8>"
     if !network { s.push(CLOSED) }
     s.push("<style id=webferatu-theme>")
     s.push(theme.css())
     s.push("</style>")
+    if saved is .Some(json) {
+        s.push("<script>webferatu.saved=")
+        s.push(json.replace("<", "\\u003c"))
+        s.push(";document.currentScript.remove()</script>")
+    }
     s.push(html)
     s
 }

@@ -9,6 +9,8 @@ example, demo ──> chat ──> webferatu ──> ui, ui.app
 picture (the command) ───>  widgets   the list, requests, events
                             picture   widgets that nobody sees
                             fit       heights
+                            far       which pages run
+                            select    one selection
                             place     whole pixels, the visible part
                             page      the document around the HTML
                             theme     CSS variables
@@ -17,7 +19,7 @@ picture (the command) ───>  widgets   the list, requests, events
                             native/   WKWebView (macOS), nothing (Linux, Windows)
 ```
 
-`Engine` is a service of twelve functions: open, close, style, tell, run, picture, place, settle, waits, unfocus, next, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
+`Engine` is a service of fourteen functions: open, close, drop, unselect, style, tell, run, picture, place, settle, waits, unfocus, next, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
 
 ## One turn
 
@@ -103,6 +105,25 @@ A doctype is always added: without one, a page is as high as its frame. Until th
 
 A widget off the screen has its width too, so it has its height before it is seen.
 
+## Far widgets
+
+After each frame `far.blood` knows how far each widget is from the window, in heights of it. Requests stand in one list already, so a page that must not begin yet is only an `Open` that stays in the list, with all that was asked after it. When a page has ended, a new `Open` is put in front.
+
+| Decision | Why |
+|---|---|
+| A page begins at 1.5 windows, ends from 2.5 | 1.5 windows give it about half a second in a quick scroll. The space between keeps one at the edge from going on and off |
+| Who was near longest ago ends first | Works in a virtual list too, where a widget that is not drawn has no distance |
+| 10 pages | In a window 700 points high, 8 stand near it already. Fewer would change nothing, more only cost memory |
+| One page for each turn, none in a fast scroll | WebKit blocks the main thread for about 20 ms while it starts a process: it asks macOS for the list of fonts each time. A frame has 16.7 |
+| What moved is shown before a page begins | Else the widgets and the text are shown one frame apart |
+| Used pages stay, unless they save | The app cannot know what a page holds. To keep the whole process would be right, but WebKit cannot store one. To guess, as by copying the fields, would lose the rest without a word |
+
+The last picture is that of `picture_of`, but with its clear parts. It is kept as a PNG, and unpacked only within one window of the screen. A snapshot that takes longer than 2 seconds is given up: then the page ends without one.
+
+The new page stands under the picture until it was loaded for 1.2 seconds and asked the web for nothing in that time, at most 10 seconds. That is time for a chart to grow in. To compare pictures, as below, would be exact, but WebKit would draw each new page ten times a second more, and that while the person scrolls. A new height is told only then. A click or a key ends it at once.
+
+WebKit takes the selection away when another view gets the keys, also for a click on the button that wants to quote it. So our script puts it back when it went together with the keys.
+
 ## Pictures
 
 A picture is a widget like the others, with the same document, guards and rule for its height. Only its window is another: it is never opened, so macOS shows nothing and no app loses the keys. WebKit stops animations in such a window and paints its controls grey. So ours says that it is on the screen and in use. It is closed after the picture.
@@ -185,11 +206,11 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 | | Needs | Covers |
 |---|---|---|
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
-| `check` | macOS | What we need from the inside of `ui`, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
+| `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
 | `tools/picture.sh` | macOS | The command: what it writes, its exit codes, that it never writes over the page, an endless page, and that it is no app in the Dock. On other systems: that it says no |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --alike` | the same, the web | The picture of a page against the screen with the same page open, pixel by pixel: light, dark, Chart.js, three.js, D3, Tailwind. No color may differ by more than 64 of 255. A page with one other digit must fail. The gate does not run this: run it after a change of `picture.m` |
 | `check --demo` | the same | The demo, with pictures |
-| `check --lag` | the same, macOS 14.4 | Records each refresh of its own window: a scroll, a scroll while text streams, a virtual list of 80 rows with 20 widgets, and a drag of the corner with a plain page and with that list. The page and the widget show the same ruler: their distance is read from the picture, in a drag also all four edges. `late` after the part shows that it would see an error: each widget then moves one frame late |
+| `check --lag` | the same, macOS 14.4 | Records each refresh of its own window: a chat with 30 widgets (`many`), a scroll, a scroll while text streams, a virtual list of 80 rows with 20 widgets, and a drag of the corner with a plain page and with that list. The page and the widget show the same ruler: their distance is read from the picture, in a drag also all four edges. `late` after the part shows that it would see an error: each widget then moves one frame late |
 
 Each refusal on the network and of files has a control: the same thing works in a plain web view, or with the option on. Speech has one too: there the question to the person is caught and counted. For a new window, another page, a second answer of a server, the camera and the screen, the check reads the refusal itself. The hidden check replaces three methods of AppKit in its own process, since AppKit gives keys only to a visible window in front. The keys part has a clipboard of its own: that of the person is never read or written. The path of a real key is in `check --window`.

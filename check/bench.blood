@@ -15,6 +15,10 @@ pub extern service Probe {
     fn plain(html: [u8], file: u32) = "check_plain"
     fn said(mut out: [u8]) -> u32 = "check_said"
     fn proxy(on: u32) = "check_proxy"
+    fn pages(window: u64) -> u32 = "check_pages"
+    fn focus_on(window: u64, which: u32) -> u32 = "check_focus_on"
+    fn where_is(window: u64, which: u32, what: u32) -> f32 = "check_where_is"
+    fn covers(window: u64) -> u32 = "check_covers"
     fn watch(window: u64) = "check_watch"
     fn living() -> u32 = "check_living"
     fn megabytes() -> u32 = "check_megabytes"
@@ -63,7 +67,7 @@ pub extern service Probe {
 const LONG: f64 = 10.0
 
 @derive(Copy, Eq)
-pub enum Msg { Search, Edit { letter: u32 }, Press, Close }
+pub enum Msg { Search, Edit { letter: u32 }, Press, Close, Typed }
 
 pub struct Page {
     show: Vec<webferatu.Id> = []
@@ -75,6 +79,7 @@ pub struct Page {
     reads: bool = false
     dialog: bool = false
     gone: bool = false
+    field: bool = false
     dark: bool = false
     searched: u64 = 0
     edited: u64 = 0
@@ -100,6 +105,7 @@ fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v =>
         v.scroll("page", ui.Box { w: if p.width == 0.0 { .Fill } else { .Fixed { pt: p.width } }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.button("press", "Blood button", .Press)
+            if p.field { v.field("field", "A field of Blood", "Words in a field", ui.FieldSpec {}) { move _s => .Typed } }
             if p.long { v.text("long", "A long text of Blood above the widget. ".repeat(12), ui.StyleId.none()) }
             for i in 0..p.above { v.text("a$i", "Blood line above $i", ui.StyleId.none()) }
             for id in p.show { web.draw(mut v, "w${id.number()}", id) }
@@ -115,6 +121,7 @@ fn update(mut p: Page, m: Msg) {
         .Edit { .. } => p.edited += 1
         .Press => p.pressed += 1
         .Close => p.dialog = false
+        .Typed => ()
     }
 }
 

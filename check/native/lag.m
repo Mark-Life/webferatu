@@ -4,12 +4,15 @@
 #import <QuartzCore/QuartzCore.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #include <mach/mach_time.h>
+#include <time.h>
 #include <math.h>
 #include <sys/event.h>
 #include <sys/sysctl.h>
 #include <objc/runtime.h>
 
 extern void *blood_mac_nswindow(uint64_t host);
+typedef struct { int pages; double megabytes, app, seconds; } Cost;
+extern Cost check_cost(void);
 extern void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase);
 
 enum { MANY = 8000, ROW = 40, ROWS = 128, BLOOD_X = 20, EDGE_X = 52, EDGE = 8, WEB_X = EDGE_X + EDGE, BAR = 4 };
@@ -18,14 +21,16 @@ typedef struct { double at; float blood[ROWS], web[ROWS], left, right, top, bott
 typedef struct { double from, to, step; bool single; } Part;
 static Shot *shots; static _Atomic int shot_count;
 static Part parts[128]; static int part_count;
-static double turns[MANY]; static int turn_count;
-static double began, ended; static bool scrolling; static uint64_t drawn;
+static double turns[MANY], work[MANY]; static int turn_count, turn_part[MANY];
+static double began, ended, work_began, work_ended; static bool scrolling; static uint64_t drawn;
 static uint64_t host; static NSWindow *win; static double scale, tick; static NSString *part;
 static SCStream *stream; static id sink;
 static _Atomic uint32_t result;
 
 static double seconds(uint64_t t) { static mach_timebase_info_data_t b; if (!b.denom) mach_timebase_info(&b); return (double)t * b.numer / b.denom / 1e9; }
 static double now(void) { return seconds(mach_absolute_time()); }
+// Without the time it sleeps.
+static double worked(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e9; }
 static void nap(double s) { [NSThread sleepForTimeInterval:s]; }
 static void until(double t) {
     static int queue; if (!queue) queue = kqueue();
@@ -193,16 +198,18 @@ static void single(int count, int down) {
 
 // How far the page moved since the picture before, from a row that both show. 0 when none is.
 static double moved(const float *a, const float *b) { for (int k = 0; k < ROWS; k++) if (!isnan(a[k]) && !isnan(b[k])) return b[k] - a[k]; return 0; }
-static double off(const Shot *s) {
+// `hole`: a widget in it has nothing to show yet, so its red edge says nothing.
+static double off(const Shot *s, bool hole) {
     double most = 0; int both = 0, blood = 0;
     for (int k = 0; k < ROWS; k++) { blood += !isnan(s->blood[k]); if (!isnan(s->blood[k]) && !isnan(s->web[k])) { both++; most = fmax(most, fabsf(s->blood[k] - s->web[k])); } }
+    if (hole) return most;
     if (!both && blood > 1) most = ROW;
     for (int i = 0; i < 3; i++) { float e = i == 0 ? s->left : i == 1 ? s->top : s->bottom; if (!isnan(e)) most = fmax(most, fabsf(e)); }
     return most;
 }
 
-typedef struct { int beside, seen, first_beside, first, steps, missed, narrower, narrower_off, wider, wider_off; double worst, right; } Sum;
-static void add(Sum *s, Part p, bool drag) {
+typedef struct { int empty, beside, seen, first_beside, first, steps, missed, narrower, narrower_off, wider, wider_off; double worst, right; } Sum;
+static void add(Sum *s, Part p, bool drag, bool many) {
     for (int i = 1; i < shot_count; i++) {
         const Shot *a = &shots[i - 1], *b = &shots[i];
         if (b->at < p.from || b->at > p.to + (drag ? 0 : 0.05)) continue;
@@ -215,7 +222,14 @@ static void add(Sum *s, Part p, bool drag) {
             if (b->red < a->red) { s->narrower++; s->narrower_off += wrong; } else { s->wider++; s->wider_off += wrong; }
             s->right = fmax(s->right, fabsf(b->right));
         }
-        double o = off(b); bool first = !p.single && !drag && b->at - p.from < 0.1;
+        // The ruler of the widget stands `EDGE` lower, so its last row can be below the window.
+        bool hole = false;
+        for (int k = 0; many && k + 1 < ROWS; k++) hole |= !isnan(b->blood[k]) && !isnan(b->blood[k + 1]) && isnan(b->web[k]);
+        s->empty += hole;
+        int last = 0; for (int k = 0; k < ROWS; k++) if (!isnan(b->blood[k])) last = k;
+        bool no_edge = hole || (many && isnan(b->web[last]));
+       
+        double o = off(b, no_edge); bool first = !p.single && !drag && b->at - p.from < 0.1;
         s->seen++; s->first += first; s->worst = fmax(s->worst, o);
         if (o > 0.6) { s->beside++; s->first_beside += first; }
     }
@@ -224,15 +238,28 @@ static void add(Sum *s, Part p, bool drag) {
 // `result` is read by a loop that sleeps until an event comes.
 static void end(uint32_t how) { result = how; check_wheel(host, 36, 350, 0, 0, 4); }
 
+static void rest(const char *when) {
+    Cost a = check_cost(); double from = now();
+    nap(8);
+    Cost b = check_cost();
+    printf("%s: %d web pages, %.0f MB in all, %.0f MB of it the app. At rest %.1f %% of one processor\n", when, b.pages, b.megabytes, b.app, (b.seconds - a.seconds) / (now() - from) * 100);
+    printf("COST\t%s\t%d\t%.0f\t%.0f\t%.1f\n", when, b.pages, b.megabytes, b.app, (b.seconds - a.seconds) / (now() - from) * 100);
+}
+
 static void plan(void) { @autoreleasepool {
     nap(0.8);
     __block bool seen; on_main(^{ seen = win.occlusionState & NSWindowOcclusionStateVisible; });
+    if ([part isEqual:@"many"]) { nap(3); rest("opened"); }
     if (!seen || !record()) { printf("not valid: %s\n", seen ? "the window cannot be recorded (macOS 14.4 or later can)" : "the window cannot be seen"); end(2); return; }
     nap(0.3);
-    bool drag = [part hasSuffix:@"drag"], bare = [part isEqual:@"bare"], good = true; Sum s = {0};
+    bool drag = [part hasSuffix:@"drag"], bare = [part isEqual:@"bare"], many = [part isEqual:@"many"], good = true; Sum s = {0};
     if (drag) {
         if ([part isEqual:@"list-drag"]) scroll(0.3, ^(double t) { return 12.0; });
-        double from = now(); good = resize(3); part_count = 0; add(&s, (Part){ from, now(), 0, false }, true);
+        double from = now(); good = resize(3); part_count = 0; add(&s, (Part){ from, now(), 0, false }, true, false);
+    } else if (many) {
+        // Through the whole chat and back as one reads it, then in throws.
+        scroll(5, ^(double t) { return 30.0; }); scroll(5, ^(double t) { return -30.0; });
+        for (int i = 0; i < 6; i++) scroll(1.2, ^(double t) { return (i < 3 ? 150 : -150) * exp(-t / 0.35); });
     } else if ([part isEqual:@"stream"]) {
         scroll(4, ^(double t) { return fmod(t, 1.5) < 0.75 ? 8.0 : -8.0; });
         single(60, 8);
@@ -245,12 +272,21 @@ static void plan(void) { @autoreleasepool {
     }
     [stream stopCaptureWithCompletionHandler:nil];
     nap(0.2);
-    for (int i = 0; i < part_count; i++) { Part p = parts[i]; if (i > 1 || [part isEqual:@"stream"]) p.step = 0; add(&s, p, false); }
+    if (many) { nap(3); rest("scrolled"); }
+    for (int i = 0; i < part_count; i++) { Part p = parts[i]; if (i > 1 || [part isEqual:@"stream"]) p.step = 0; add(&s, p, false, many); }
     __block bool still; on_main(^{ still = win.occlusionState & NSWindowOcclusionStateVisible; });
     int frames = turn_count; qsort(turns, (size_t)frames, sizeof *turns, by_size);
     if (!still || !good || (drag ? s.seen < 100 : s.seen < 150)) { printf("not valid: %d pictures seen%s\n", s.seen, good ? "" : ", no resize"); end(2); return; }
     if (!bare) printf("%s: beside its place in %d of %d pictures, at most %.0f points\n", part.UTF8String, s.beside, s.seen, s.worst);
     if (s.first && !bare) printf("  in the first 100 ms of a scroll: %d of %d\n", s.first_beside, s.first);
+    for (int trip = 0; many && trip < 3; trip++) {
+        Sum t = {0}; const char *name = (const char *[]){ "down", "up", "throws" }[trip];
+        for (int i = trip; i < (trip == 2 ? part_count : trip + 1); i++) { Part p = parts[i]; if (trip == 2) p.step = 0; add(&t, p, false, true); }
+        static double own[MANY]; int n = 0;
+        for (int i = 0; i < turn_count; i++) if (MIN(turn_part[i], 2) == trip) own[n++] = work[i];
+        qsort(own, (size_t)n, sizeof *own, by_size);
+        printf("  %s: a widget was empty in %d of %d pictures, beside its place in %d. %d of %d steps missed. Work of the main thread for a frame: half under %.2f ms, 99 of 100 under %.2f ms\nTRIP\t%s\t%d\t%d\t%d\t%d\t%d\t%.1f\t%.1f\n", name, t.empty, t.seen, t.beside, t.missed, t.steps, own[n / 2], own[n * 99 / 100], name, t.empty, t.seen, t.beside, t.missed, t.steps, own[n / 2], own[n * 99 / 100]);
+    }
     if (drag) printf("  right edge, at most %.0f points off: %d of %d while the window gets narrower, %d of %d while it gets wider\n", s.right, s.narrower_off, s.narrower, s.wider_off, s.wider);
     else printf("%s: %d of %d steps of the page missed. Main thread for each frame: half under %.2f ms, 99 of 100 under %.2f ms\n", part.UTF8String, s.missed, s.steps, turns[frames / 2], turns[frames * 99 / 100]);
     printf("LAG\t%s\t%d\t%d\t%.1f\t%d\t%d\t%d\t%d\t%d\t%d\t%.1f\t%d\t%d\t%.3f\t%.3f\n", part.UTF8String, s.beside, s.seen, s.worst, s.first_beside, s.first, s.narrower_off, s.narrower, s.wider_off, s.wider, s.right, s.missed, s.steps, drag ? 0 : turns[frames / 2], drag ? 0 : turns[frames * 99 / 100]);
@@ -276,7 +312,7 @@ void check_lag(uint64_t window, const uint8_t *name, size_t len, uint32_t late) 
     // No other app can hide the window, and none loses its place in front.
     win.level = NSFloatingWindowLevel; win.collectionBehavior |= NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
     [win orderFrontRegardless];
-    CFRunLoopObserverRef o = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopEntry | kCFRunLoopBeforeTimers, true, -2000000, ^(CFRunLoopObserverRef x, CFRunLoopActivity a) { if (!ended) ended = now(); });
+    CFRunLoopObserverRef o = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopEntry | kCFRunLoopBeforeTimers, true, -2000000, ^(CFRunLoopObserverRef x, CFRunLoopActivity a) { if (!ended) { ended = now(); work_ended = worked(); } });
     CFRunLoopAddObserver(CFRunLoopGetMain(), o, kCFRunLoopCommonModes);
     Method m = class_getInstanceMethod(NSClassFromString(@"WFSlot"), NSSelectorFromString(@"stand:shown:"));
     if (late && m) stand = (void (*)(id, SEL, NSRect, NSRect))method_setImplementation(m, (IMP)stand_late);
@@ -287,6 +323,6 @@ uint32_t check_lag_done(void) { return result; }
 // Called when a turn of the loop is over. A frame is drawn from here until the loop waits for input.
 void check_lag_turn(uint64_t frames) {
     double t = now();
-    if (scrolling && frames != drawn && began && turn_count < MANY) turns[turn_count++] = ((ended ?: t) - began) * 1e3;
-    drawn = frames; began = t; ended = 0;
+    if (scrolling && frames != drawn && began && turn_count < MANY) turn_part[turn_count] = part_count, work[turn_count] = ((ended ? work_ended : worked()) - work_began) * 1e3, turns[turn_count++] = ((ended ?: t) - began) * 1e3;
+    drawn = frames; began = t; ended = 0; work_began = worked();
 }

@@ -28,11 +28,13 @@ layer Written: Engine needs { Book } {
     fn picture(at: Spot, within: f32, _color: str) -> () { Book.write("picture${at.n}:${within.to_u64()}") }
     fn wait(_seconds: f64) -> () { () }
     fn close(at: Spot) -> () { Book.write("close${at.n}@${at.window}") }
+    fn drop(at: Spot, _color: str) -> () { Book.write("drop${at.n}") }
+    fn unselect(at: Spot) -> () { Book.write("unselect${at.n}") }
     fn style(at: Spot, _css: str, dark: bool) -> () { Book.write("style${at.n}:$dark") }
     fn tell(at: Spot, json: str) -> () { Book.write("tell${at.n}:$json") }
     fn run(at: Spot, script: str, ticket: u32) -> () { Book.write("run${at.n}:$script#$ticket") }
     fn place(_at: Spot, _place: Option<Place>) -> () { () }
-    fn settle(_window: u64, _near: bool) -> () { () }
+    fn settle(_window: u64, _near: bool, _again: f32) -> () { () }
     fn waits(_window: u64, _on: bool) -> () { () }
     fn unfocus(_window: u64) -> () { () }
     fn next(_window: u64) -> Option<(u32, Note)> { Book.take() }

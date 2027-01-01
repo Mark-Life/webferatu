@@ -29,6 +29,10 @@ uint32_t check_questions(void) { return 0; }
 void check_plain(const uint8_t *html, size_t len, uint32_t file) {}
 uint32_t check_said(uint8_t *out, size_t len) { return 0; }
 void check_proxy(uint32_t on) {}
+uint32_t check_pages(uint64_t h) { return 0; }
+uint32_t check_focus_on(uint64_t h, uint32_t i) { return 0; }
+float check_where_is(uint64_t h, uint32_t i, uint32_t what) { return 0; }
+uint32_t check_covers(uint64_t h) { return 0; }
 void check_watch(uint64_t window) {}
 uint32_t check_living(void) { return 0; }
 uint32_t check_megabytes(void) { return 0; }

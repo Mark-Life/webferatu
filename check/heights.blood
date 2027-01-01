@@ -31,10 +31,10 @@ fn heights(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys
     b.is("doctype", "\"CSS1Compat\"", b.ask(mut r, text, "return document.compatMode"))
     b.end(mut r, text)
 
-    b.page.above = 60
+    b.page.above = 40
     b.page.width = 250.0
     let below = b.show(mut r, TEXT, webferatu.Options {})
-    b.high(mut r, "never seen: as high as in its place", 105, below)
+    b.high(mut r, "below the window: as high as in its place", 105, below)
     b.is("  and as wide", "250", b.ask(mut r, below, "return innerWidth"))
     b.page.above = 0
     r.invalidate(ui.app.MAIN)

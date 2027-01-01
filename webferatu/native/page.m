@@ -18,7 +18,7 @@ static NSString *const SIZE_JS =
      "const ready=()=>{if(document.body)see.observe(document.body);measure();tell.postMessage('ready')};"
      "document.readyState==='loading'?addEventListener('DOMContentLoaded',ready,{once:true}):ready()})()";
 
-// What a page may use: `webferatu.send(value)` and `webferatu.onmessage = value => {}`. And its console.
+// What a page may use: `webferatu.send(value)`, `webferatu.save(value)`, `webferatu.saved` and `webferatu.onmessage = value => {}`. And its console.
 static NSString *const PAGE_JS =
     @"(()=>{const port=webkit.messageHandlers.webferatu,post=port.postMessage.bind(port),text=JSON.stringify;"
      "const say=(level,s)=>post(level+':'+String(s).slice(0,8192).replace(/[\\0\\p{Surrogate}]/gu,'\\ufffd'));"
@@ -26,7 +26,7 @@ static NSString *const PAGE_JS =
      "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}"
      "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);"
      "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
-     "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},onmessage:null})})})()";
+     "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},save(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a value longer than 1 MB was not saved'):post('saved:'+s)},saved:null,onmessage:null})})})()";
 
 WKContentWorld *wf_world(void) { return [WKContentWorld worldWithName:@"webferatu"]; }
 
@@ -39,9 +39,11 @@ WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
     c.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAll;
     WKUserContentController *all = c.userContentController;
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:wf_world() name:@"size"];
+    [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:wf_world() name:@"select"];
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:WKContentWorld.pageWorld name:@"webferatu"];
     [all addUserScript:[[WKUserScript alloc] initWithSource:SIZE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     [all addUserScript:[[WKUserScript alloc] initWithSource:PAGE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:WKContentWorld.pageWorld]];
+    [all addUserScript:[[WKUserScript alloc] initWithSource:WF_SELECT_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     if (slot.room) [all addUserScript:[[WKUserScript alloc] initWithSource:WF_NO_CURSOR injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:wf_world()]];
     return c;
 }
@@ -64,7 +66,7 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 }
 
 @implementation WFPage
-- (void)touch { self.slot.touched = CACurrentMediaTime(); [self.slot watch]; }
+- (void)touch { self.slot.touched = CACurrentMediaTime(); [self.slot used_by_person]; [self.slot watch]; }
 // It is asked before the page and before the menu bar. NO sends the key on: to the menu bar, then to `keyDown:`.
 // Nothing here may send an event to the window or the app again: WebKit does that itself for each key the page left, and it would never end.
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
@@ -79,7 +81,7 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
     if (wf_app_shortcut(e, &letter)) {
         NSEventModifierFlags f = e.modifierFlags;
         unsigned mods = 1 | (f & NSEventModifierFlagShift ? 2 : 0) | (f & NSEventModifierFlagOption ? 4 : 0) | (f & NSEventModifierFlagControl ? 8 : 0) | (e.isARepeat ? 16 : 0);
-        wf_note(self.slot, KEY, letter, e.keyCode, mods, nil);
+        wf_note(self.slot, KEY, letter, e.keyCode, mods, 0, nil);
         return;
     }
     [super keyDown:e];

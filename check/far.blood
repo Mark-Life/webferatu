@@ -1,0 +1,177 @@
+/// Widgets far from the screen: which pages run, what stands in for the others, and what they keep.
+namespace webferatu.check
+
+/// So many lines push a widget more than five windows down.
+const DOWN: u64 = 130
+/// Another number in each load. It is higher at the end than at the start.
+const BORN: str = "<div id=d style='height:40px;background:linear-gradient(90deg,#c33,#3c3,#33c)'></div><script>const born=Math.random();let got='';webferatu.onmessage=v=>got+=v;setTimeout(()=>d.style.height='300px',150)</script>"
+const KEEPS: str = "<p id=p></p><script>let n=webferatu.saved?.n??0;p.textContent=n;const add=()=>{n++;webferatu.save({n,end:'<\\/script>'})}</script>"
+
+fn Bench.move_by(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, lines: u64) needs { ui.WindowHost, webferatu.Engine } {
+    b.page.above = lines
+    r.invalidate(ui.app.MAIN)
+    b.turn(mut r)
+    b.turn(mut r)
+}
+
+/// Moves it slowly for a moment, by a line each 30 ms.
+fn Bench.drift(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, lines: u64) needs { ui.WindowHost, webferatu.Engine } {
+    let from = ui.WindowHost.now_ns()
+    let gone: u64 = 0
+    while gone < 10 {
+        gone = (ui.WindowHost.now_ns() - from) / 30000000
+        b.page.above = lines + gone
+        r.invalidate(ui.app.MAIN)
+        b.turn(mut r)
+    }
+}
+
+fn Bench.ends(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> bool needs { ui.WindowHost, webferatu.Engine } {
+    b.seen.clear()
+    b.move_by(mut r, DOWN)
+    b.until(mut r, id, LONG) { w => w == .Dropped } is .Some(_)
+}
+
+fn far(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.ghost(window)
+    b.web.keep_loaded(1000)
+    let many: Vec<webferatu.Id> = [b.web.open(BORN, webferatu.Options { first: 300.0 }) for _ in 0..30u64]
+    b.page.show = many.clone()
+    r.invalidate(ui.app.MAIN)
+    b.yes("a chat with 30 widgets opens", b.till(mut r) { b => b.web.height(many[0]) == 300.0 })
+    b.wait(mut r, 1.0)
+    let pages = Probe.pages(window)
+    b.yes("only those near the window run: $pages", pages >= 3 && pages <= 9)
+    b.web.keep_loaded(0)
+    for id in many { b.web.close(id) }
+    b.page.show = []
+    r.invalidate(ui.app.MAIN)
+    b.turn(mut r)
+
+    let id = b.show(mut r, BORN, webferatu.Options {})
+    b.high(mut r, "a widget", 300, id)
+    let born = b.ask(mut r, id, "return got+born")
+    b.move_by(mut r, DOWN)
+    b.wait(mut r, 1.0)
+    b.is("one that a script was given stays, far from the screen", born, b.ask(mut r, id, "return got+born"))
+    b.end(mut r, id)
+    comes_back(mut b, mut r, window)
+    keeps(mut b, mut r, window)
+    b.web.keep_loaded(10)
+}
+
+fn comes_back(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.page.above = 0
+    let id = b.show(mut r, BORN, webferatu.Options {})
+    b.high(mut r, "another one", 300, id)
+    b.web.picture_of(id)
+    let before = b.photo(mut r, id)
+    let process = Probe.process(window)
+    b.yes("nobody used it: far from the screen its page ends, and the app hears it", b.ends(mut r, id))
+    b.yes("  its process too", b.until_true(mut r) { Probe.alive(process) == 0 && Probe.pages(window) == 0 })
+    b.is("  its height stays", "300", "${b.web.height(id).to_u64()}")
+    b.web.picture_of(id)
+    let after = b.photo(mut r, id)
+    b.yes("  a picture of it is its last one", Probe.unlike(before, after, 0) == 0.0 && after.len() > 0)
+    b.web.tell(id, "7")
+    b.wait(mut r, 0.3)
+    b.is("  a message alone does not bring it back", "0", "${Probe.pages(window)}")
+
+    b.seen.clear()
+    b.drift(mut r, DOWN)
+    b.drift(mut r, 0)
+    b.is("near again, while the page of Blood moves: the picture stands there, and no page begins", "1 0", "${Probe.covers(window)} ${Probe.pages(window)}")
+    b.move_by(mut r, 0)
+    b.yes("  and the page begins", b.until_true(mut r) { Probe.pages(window) == 1 })
+    b.is("  under the picture", "1", "${Probe.covers(window)}")
+    b.yes("  which goes when the page is drawn", b.until_true(mut r) { Probe.covers(window) == 0 })
+    b.becomes(mut r, "  the message has arrived, once", "[\"7\",\"300px\"]", id, "return [got,d.style.height]")
+    b.is("  the height never changed", "0", "${b.count(id, { w => w is .Height { .. } })}")
+    b.move_by(mut r, DOWN)
+    b.wait(mut r, 1.0)
+    b.is("  and now it holds that message, so it stays", "1", "${Probe.pages(window)}")
+    b.end(mut r, id)
+
+    b.page.above = 0
+    let asked = b.show(mut r, BORN, webferatu.Options {})
+    b.high(mut r, "one more", 300, asked)
+    b.yes("  ends", b.ends(mut r, asked))
+    b.is("a script gets its answer also then", "1", b.ask(mut r, asked, "return 1"))
+    b.end(mut r, asked)
+
+    b.page.above = 0
+    let dark = b.show(mut r, "<style>body{background:var(--background)}</style><p>x", webferatu.Options {})
+    b.high(mut r, "one with the colors of the app", 49, dark)
+    b.yes("  ends", b.ends(mut r, dark))
+    b.web.restyle(dark, webferatu.Theme.dark())
+    b.web.picture_of(dark)
+    let night = b.photo(mut r, dark)
+    b.yes("new colors: its picture is a new one, in these", Probe.pixel(night, 2, 2) & 255u32 < 64)
+    b.end(mut r, dark)
+
+    b.page.above = 0
+    let text = b.show(mut r, TEXT, webferatu.Options {})
+    b.high(mut r, "a text", 42, text)
+    b.yes("  ends", b.ends(mut r, text))
+    b.page.width = 250.0
+    b.move_by(mut r, 0)
+    b.high(mut r, "  comes back in a narrower place, and has the height for it", 105, text)
+    b.page.width = 700.0
+    b.end(mut r, text)
+
+    let hung = b.show(mut r, "<p>x<script>webferatu.send(1);setTimeout(()=>{for(;;);},300)</script>", webferatu.Options {})
+    b.yes("a page that will hang", b.until(mut r, hung, LONG) { w => w is .Message { .. } } is .Some(_))
+    b.wait(mut r, 0.5)
+    let busy = Probe.process(window)
+    b.yes("  ends too, without a picture", b.ends(mut r, hung))
+    b.yes("  and its process", b.until_true(mut r) { Probe.alive(busy) == 0 })
+    b.move_by(mut r, 0)
+    b.yes("  and begins again", b.until(mut r, hung, LONG) { w => w is .Message { .. } } is .Some(_))
+    b.end(mut r, hung)
+}
+
+fn keeps(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.page.above = 0
+    let id = b.show(mut r, TALK, webferatu.Options {})
+    b.high(mut r, "a page with a field", b.web.height(id).to_u64(), id)
+    b.yes("  is there", b.till(mut r) { b => b.count(id, { w => w is .Height { .. } }) > 0 })
+    b.yes("  and has the keys", Probe.focus(window) == 1)
+    Probe.key(window, 97, 0, 0)
+    b.wait(mut r, 0.3)
+    b.yes("a person pressed a key in it: it does not end", !b.ends_soon(mut r, id))
+    b.end(mut r, id)
+
+    b.page.above = 0
+    let saves = b.show(mut r, KEEPS, webferatu.Options { network: false })
+    b.is("a page that counts", "0", b.ask(mut r, saves, "return n"))
+    let _ = b.ask(mut r, saves, "add();add()")
+    let heard = b.until(mut r, saves, LONG) { w => w is .Saved { json } && json.contains("2") }
+    let saved = if heard is .Some(w) && w is .Saved { json } { json.clone() } else { "" }
+    b.is("  saves what it has, and the app hears it", "{\"n\":2,\"end\":\"</script>\"}", saved)
+    b.yes("  so it can end, also after a script", b.ends(mut r, saves))
+    b.move_by(mut r, 0)
+    b.is("  and goes on where it was", "2", b.ask(mut r, saves, "return n"))
+    b.web.reload(saves)
+    b.is("  also after a reload", "2", b.ask(mut r, saves, "return n"))
+    b.end(mut r, saves)
+    let stored = b.show(mut r, KEEPS, webferatu.Options { saved: .Some(saved) })
+    b.is("  and from what the app stored", "2", b.ask(mut r, stored, "return n"))
+    b.end(mut r, stored)
+}
+
+/// For one that must not end: as long as an end took, and more.
+fn Bench.ends_soon(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> bool needs { ui.WindowHost, webferatu.Engine } {
+    b.seen.clear()
+    b.move_by(mut r, DOWN)
+    b.until(mut r, id, 1.5) { w => w == .Dropped } is .Some(_)
+}
+
+/// The bytes of the next picture of a widget.
+fn Bench.photo(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> Vec<u8> needs { ui.WindowHost, webferatu.Engine } {
+    let found = b.until(mut r, id, LONG) { w => w is .Picture { .. } }
+    let png: Vec<u8> = []
+    if found is .Some(w) { if w is .Picture { picture } { png = picture.png.clone() } }
+    b.seen.clear()
+    png
+}

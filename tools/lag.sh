@@ -3,19 +3,13 @@
 # Needs a Mac with macOS 14.4 and a free screen: a window is open for about 90 seconds in each run. RUN: what starts each part.
 set -eu
 cd "$(dirname "$0")/.."
-rev="${1:-main}" runs="${2:-6}" out="$PWD/.deps/lag" cache="${BLOOD_DB:-${XDG_CACHE_HOME:-$HOME/.cache}/webferatu/lag}"
+rev="${1:-main}" runs="${2:-6}"
 parts='scroll stream list drag list-drag bare'
-mkdir -p "$out/then" "$cache"
-rm -f "$out"/*.txt
-# The program that measures is the same for both: only the library differs.
-git archive "$rev" | tar xf - -C "$out/then"
-rm -r "$out/then/check"; cp -R check "$out/then/check"
-BLOOD_DB="$cache-now" blood build webferatu.check.main -o "$out/now"
-(cd "$out/then" && BLOOD_DB="$cache-then" blood build webferatu.check.main -o "$out/before")
+. tools/both.sh
 bad=0 n=1
 while [ "$n" -le "$runs" ]; do
     for part in $parts; do for side in then now; do
-        program="$out/now"; [ "$side" = now ] || program="$out/before"
+        program="$now"; [ "$side" = now ] || program="$then"
         until ${RUN:-caffeinate -d} "$program" --lag "$part" >"$out/$part-$side-$n.txt"; do bad=$((bad + 1)); [ "$bad" -lt 10 ] || { echo "too many runs are not valid"; exit 1; }; done
     done; done
     echo "$n of $runs"; n=$((n + 1))
