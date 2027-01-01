@@ -1,0 +1,108 @@
+/// Panels where something goes wrong: an address that lies, a way back from an error, more than one window for a click.
+namespace webferatu.check
+
+/// The page that is seen, with its address. Else what stands in its way.
+fn Bench.stands(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, title: str, address: str, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let _ = b.till(mut r) { b => b.web.page(id).title == title && b.web.page(id).address == address && !b.web.page(id).loading && Probe.hidden(window) == 0 }
+    let p = b.web.page(id)
+    b.is(what, "$title at $address", if p.trouble is .Some(t) { "$t" } else if Probe.hidden(window) == 1 { "hidden" } else { "${p.title} at ${p.address}" })
+}
+
+fn Bench.opens(b: Bench) -> u64 {
+    let n: u64 = 0
+    for e in b.seen { if e.what is .Opened { .. } { n += 1 } }
+    n
+}
+
+fn astray(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let safe = Probe.catch_questions() == 1
+    b.yes("questions to the person can be caught", safe)
+    if !safe { return }
+    let gone = "http://127.0.0.1:${Probe.site_port()}/x"
+    let port = Probe.site_port()
+    let (at, far) = ("http://127.0.0.1:$port", "http://localhost:$port")
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.is("a script right after `browse` waits for the page", "\"/b page b\"", b.ask(mut r, id, "return location.pathname+' '+document.title"))
+    windows(mut b, mut r, id, far)
+
+    let _ = b.ask(mut r, id, "setTimeout(()=>location='$far/held');return 1")
+    b.yes("a page goes to another site that does not answer", b.till(mut r) { b => b.web.page(id).loading })
+    b.wait(mut r, 0.3)
+    b.is("  until then it has its own address", "$at/b", b.web.page(id).address)
+    Probe.site_go_on()
+    b.stands(mut r, "  and then the new one", "held", "$far/held", id)
+
+    b.web.go(id, .To { address: "$at/a" })
+    b.stands(mut r, "a page", "page a", "$at/a", id)
+    b.web.go(id, .To { address: gone.clone() })
+    b.fails(mut r, "an address that fails", .NoServer, id)
+    b.web.go(id, .To { address: "$at/a#x" })
+    b.stands(mut r, "  then a place in the page before", "page a", "$at/a#x", id)
+    let _ = b.ask(mut r, id, "history.pushState(0,'','/a?2');return 1")
+    b.stands(mut r, "a page with two places", "page a", "$at/a?2", id)
+    b.web.go(id, .Back)
+    b.stands(mut r, "  back to the first", "page a", "$at/a#x", id)
+    b.web.go(id, .To { address: gone.clone() })
+    b.fails(mut r, "  an address that fails", .NoServer, id)
+    b.web.go(id, .Forward)
+    b.stands(mut r, "  forward to the second", "page a", "$at/a?2", id)
+
+    b.yes("its process is ended", Probe.kill(window) == 1 && b.until(mut r, id, LONG) { w => w is .Stopped { .. } } is .Some(_))
+    b.web.go(id, .To { address: gone.clone() })
+    b.fails(mut r, "  an address that fails", .NoServer, id)
+    b.web.go(id, .Back)
+    b.stands(mut r, "  back loads the page again", "page a", "$at/a?2", id)
+
+    let _ = b.ask(mut r, id, "setTimeout(()=>{fired=1;location='/b'},700);return 1")
+    b.web.go(id, .To { address: gone.clone() })
+    b.fails(mut r, "a page with a timer, and an address that fails", .NoServer, id)
+    b.becomes(mut r, "  the timer goes on", "1", id, "return self.fired||0")
+    b.wait(mut r, 0.5)
+    b.is("  but the error stays", "${Option<webferatu.Trouble>.Some(.NoServer)} $gone", "${b.web.page(id).trouble} ${b.web.page(id).address}")
+    b.web.go(id, .To { address: "$at/b" })
+    b.stands(mut r, "  and the app can go on", "page b", "$at/b", id)
+    let _ = b.ask(mut r, id, "setTimeout(()=>location='/a',50);return 1")
+    b.stands(mut r, "  control: without an error the page can too", "page a", "$at/a", id)
+
+    b.web.go(id, .To { address: "$far/b" })
+    b.stands(mut r, "a site that the person clicks on", "page b", "$far/b", id)
+    b.press(mut r)
+    b.web.go(id, .To { address: "$at/framed?$port" })
+    b.titled(mut r, "the same site in a frame of another", "ready", id)
+    b.press(mut r)
+    let _ = b.till(mut r) { b => b.web.page(id).title.starts_with("access") || Probe.questions() > 0 }
+    b.is("  asks for its cookies: no, without a question", "access no, 0", "${b.web.page(id).title}, ${Probe.questions()}")
+
+    b.yes("the panel has the keys", Probe.focus(window) == 1 && Probe.focused(window) == 1)
+    b.page.dialog = true
+    r.invalidate(ui.app.MAIN)
+    b.yes("  a dialog of the app takes them", b.until_true(mut r) { Probe.focused(window) == 0 })
+    b.page.dialog = false
+    b.page.side = .None
+    b.web.close(id)
+    r.invalidate(ui.app.MAIN)
+    b.turn(mut r)
+}
+
+fn windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, far: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.ask(mut r, id, "document.body.innerHTML='<a style=\"position:fixed;inset:0\">x</a>';tries=0;onmousedown=onmouseup=onclick=()=>{tries++;open('/child')};return 1")
+    b.seen.clear()
+    b.press(mut r)
+    b.becomes(mut r, "a page tries to open three windows at one click", "3", id, "return tries")
+    b.is("  and gets one", "1", "${b.opens()}")
+    let _ = b.ask(mut r, id, "onmousedown=onmouseup=null;onclick=()=>open('mailto:a@b.c');return 1")
+    b.seen.clear()
+    b.press(mut r)
+    b.yes("a window with a mail is told as a link", b.until(mut r, id, LONG) { w => w == .Link { address: "mailto:a@b.c" } } is .Some(_) && b.opens() == 0)
+    let _ = b.ask(mut r, id, "onclick=()=>{w=open('$far/held');setTimeout(()=>w.document.body.textContent='mine',50)};return 1")
+    b.seen.clear()
+    b.press(mut r)
+    let .Some(child) = b.child(mut r, id) else { b.yes("a window of another site", false); return }
+    b.becomes(mut r, "a page writes into a window of a site that does not answer", "\"mine\"", child, "return document.body.textContent")
+    b.is("  which has no address of that site", "about:blank true", "${b.web.page(child).address} ${b.web.page(child).loading}")
+    b.web.close(child)
+}

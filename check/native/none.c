@@ -37,6 +37,8 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
 void check_button(uint64_t h, float x, float y, uint32_t kind) {}
+uint32_t check_guard_keychain(void) { return 0; }
+uint32_t check_keys_given(void) { return 0; }
 void check_let_go(void) {}
 uint32_t check_ready(uint64_t h, uint32_t n) { return 0; }
 uint32_t check_focus_on(uint64_t h, uint32_t i) { return 0; }
@@ -56,7 +58,7 @@ void check_fold(uint64_t h, float narrower, float lower) {}
 uint32_t check_folded(void) { return 0; }
 float check_during(void) { return 0; }
 void check_drag(uint64_t window, float right, float down) {}
-void check_lag(uint64_t window, const uint8_t *part, size_t len, uint32_t late) {}
+void check_lag(uint64_t window, const uint8_t *part, size_t len, uint32_t late, uint32_t beside) {}
 void check_lag_turn(uint64_t frames) {}
 uint32_t check_lag_done(void) { return 2; }
 uint32_t check_camera(uint64_t h) { return 0; }
@@ -70,3 +72,16 @@ uint32_t check_on_screen(void) { return 0; }
 uint32_t check_rooms(void) { return 0; }
 uint32_t check_footprint(uint32_t pid) { return 0; }
 uint32_t check_without_names(uint32_t on) { return 0; }
+uint32_t check_site_port(void) { return 0; }
+uint32_t check_site_open(void) { return 0; }
+void check_site_go_on(void) {}
+uint32_t check_hidden(uint64_t h) { return 0; }
+uint32_t check_answers_for_keychain(uint64_t h) { return 0; }
+uint32_t check_catch_file_windows(void) { return 0; }
+uint32_t check_file_windows(void) { return 0; }
+uint32_t check_again(const uint8_t *name, size_t len, uint32_t port, const uint8_t *path, size_t path_len) { return 0; }
+uint32_t check_again_said(uint8_t *out, size_t len) { return 1; }
+void check_say(const uint8_t *s, size_t len) {}
+uint32_t check_on_disk(const uint8_t *name, size_t len) { return 0; }
+void check_remove_store(const uint8_t *name, size_t len) {}
+void check_lost_key(uint64_t h, uint32_t n) {}

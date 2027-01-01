@@ -15,14 +15,14 @@ typedef struct { int pages; double megabytes, app, seconds; } Cost;
 extern Cost check_cost(void);
 extern void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase);
 
-enum { MANY = 8000, ROW = 40, ROWS = 128, BLOOD_X = 20, EDGE_X = 52, EDGE = 8, WEB_X = EDGE_X + EDGE, BAR = 4 };
-// `blood`, `web`: where the rows of the ruler stand, or NAN. `left` to `bottom`: how much too wide the red edge around a widget is. `red`: where it ends on the right.
-typedef struct { double at; float blood[ROWS], web[ROWS], left, right, top, bottom, red; } Shot;
+enum { MANY = 8000, ROW = 40, ROWS = 128, BLOOD_X = 20, EDGE_X = 52, EDGE = 8, WEB_X = EDGE_X + EDGE, BAR = 4, GRAY = 10 };
+// `blood`, `web`: where the rows of the ruler stand, or NAN. `left` to `bottom`: how much too wide the red edge around a widget is. `side`: the same for a panel, on its left. `red`: where the edge of the widget ends on the right.
+typedef struct { double at; float blood[ROWS], web[ROWS], left, right, top, bottom, side, red; } Shot;
 typedef struct { double from, to, step; bool single; } Part;
 static Shot *shots; static _Atomic int shot_count;
 static Part parts[128]; static int part_count;
 static double turns[MANY], work[MANY]; static int turn_count, turn_part[MANY];
-static double began, ended, work_began, work_ended; static bool scrolling; static uint64_t drawn;
+static double began, ended, work_began, work_ended; static bool scrolling, panel; static uint64_t drawn;
 // When each step of the wheel was sent, and how far all steps of its scroll go then.
 static struct { double at, sum; int part; } sent[MANY]; static int sent_count;
 static uint64_t host; static NSWindow *win; static double scale, tick; static NSString *part;
@@ -69,14 +69,17 @@ static bool red(const uint8_t *p) { return p[2] > 180 && p[1] < 100 && p[0] < 10
 static bool page(const uint8_t *p) { return abs(p[0] - 128) < 25 && abs(p[1] - 128) < 25 && abs(p[2] - 128) < 25; }
 // The red edge is 8 points wide where the widget is exact. Missing on the side: the widget covers it.
 static void edges(const uint8_t *px, size_t stride, int width, int height, Shot *s) {
-    s->left = s->right = s->top = s->bottom = s->red = NAN;
+    s->left = s->right = s->top = s->bottom = s->side = s->red = NAN;
     int at = -1; for (int k = 0; k < ROWS; k++) if (!isnan(s->blood[k])) at = (int)((s->blood[k] + ROW / 2) * scale);
     if (at >= 0 && at < height) {
         const uint8_t *line = px + (size_t)at * stride; int x = (int)(EDGE_X * scale), n = 0;
         while (x + n < width && red(line + (x + n) * 4)) n++;
         s->left = (float)(n / scale - EDGE);
-        x = width - 1; while (x > 0 && page(line + x * 4) == false) x--;
-        while (x > 0 && page(line + x * 4)) x--;
+        // The gray between the widget and what stands right of it. Letters in a panel have gray points too, but never so many in a row.
+        int gray = 0; x = width - 1;
+        while (x > 0 && (gray < GRAY * scale || page(line + x * 4))) { gray = page(line + x * 4) ? gray + 1 : 0; x--; }
+        for (n = 0; x + 1 + gray + n < width && red(line + (x + 1 + gray + n) * 4);) n++;
+        s->side = (float)(n / scale - EDGE);
         n = 0; while (x - n > 0 && red(line + (x - n) * 4)) n++;
         s->red = (float)(x / scale); s->right = (float)(n / scale - EDGE);
     }
@@ -213,7 +216,7 @@ static double off(const Shot *s, bool hole) {
     return most;
 }
 
-typedef struct { int empty, beside, seen, first_beside, first, steps, missed, narrower, narrower_off, wider, wider_off; double worst, right; } Sum;
+typedef struct { int empty, beside, seen, first_beside, first, steps, missed, narrower, narrower_off, wider, wider_off, side_off; double worst, right, side; } Sum;
 // `some`: pages in it can begin while it scrolls.
 static void add(Sum *s, Part p, bool drag, bool some) {
     for (int i = 1; i < shot_count; i++) {
@@ -227,6 +230,7 @@ static void add(Sum *s, Part p, bool drag, bool some) {
             bool wrong = fabsf(b->right) > 0.6;
             if (b->red < a->red) { s->narrower++; s->narrower_off += wrong; } else { s->wider++; s->wider_off += wrong; }
             s->right = fmax(s->right, fabsf(b->right));
+            s->side_off += fabsf(b->side) > 0.6; s->side = fmax(s->side, fabsf(b->side));
         }
         // The ruler of the widget stands `EDGE` lower, so its last row can be below the window.
         bool hole = false;
@@ -314,7 +318,8 @@ static void plan(void) { @autoreleasepool {
         printf("  %s: a widget was empty in %d of %d pictures, beside its place in %d. %d of %d steps missed. Work of the main thread for a frame: half under %.2f ms, 99 of 100 under %.2f ms\nTRIP\t%s\t%d\t%d\t%d\t%d\t%d\t%.1f\t%.1f\n", name, t.empty, t.seen, t.beside, t.missed, t.steps, own[n / 2], own[n * 99 / 100], name, t.empty, t.seen, t.beside, t.missed, t.steps, own[n / 2], own[n * 99 / 100]);
     }
     if (drag) printf("  right edge, at most %.0f points off: %d of %d while the window gets narrower, %d of %d while it gets wider\n", s.right, s.narrower_off, s.narrower, s.wider_off, s.wider);
-    else printf("%s: %d of %d steps of the page missed. Main thread for each frame: half under %.2f ms, 99 of 100 under %.2f ms\n", part.UTF8String, s.missed, s.steps, turns[frames / 2], turns[frames * 99 / 100]);
+    if (drag && panel) printf("  left edge of the panel, at most %.0f points off: %d of %d\nSIDE\t%d\t%d\t%.1f\n", s.side, s.side_off, s.narrower + s.wider, s.side_off, s.narrower + s.wider, s.side);
+    if (!drag) printf("%s: %d of %d steps of the page missed. Main thread for each frame: half under %.2f ms, 99 of 100 under %.2f ms\n", part.UTF8String, s.missed, s.steps, turns[frames / 2], turns[frames * 99 / 100]);
     printf("LAG\t%s\t%d\t%d\t%.1f\t%d\t%d\t%d\t%d\t%d\t%d\t%.1f\t%d\t%d\t%.3f\t%.3f\t%d\n", part.UTF8String, s.beside, s.seen, s.worst, s.first_beside, s.first, s.narrower_off, s.narrower, s.wider_off, s.wider, s.right, s.missed, s.steps, drag ? 0 : turns[frames / 2], drag ? 0 : turns[frames * 99 / 100], s.empty);
     if (sent_count && [part hasSuffix:@"starts"]) {
         static double all[MANY], first[MANY]; int n = delays(all, false), m = delays(first, true);
@@ -332,7 +337,8 @@ static void stand_late(id slot, SEL name, NSRect all, NSRect shown) {
 }
 
 // Measures one page. `check_lag_done` gives 0 until it is over, then 1, or 2 when it is not valid.
-void check_lag(uint64_t window, const uint8_t *name, size_t len, uint32_t late) {
+void check_lag(uint64_t window, const uint8_t *name, size_t len, uint32_t late, uint32_t beside) {
+    panel = beside;
     host = window; win = (__bridge NSWindow *)blood_mac_nswindow(window); part = [[NSString alloc] initWithBytes:name length:len encoding:NSUTF8StringEncoding];
     scale = win.backingScaleFactor; tick = 1.0 / (double)win.screen.maximumFramesPerSecond;
     shots = calloc(MANY, sizeof *shots);

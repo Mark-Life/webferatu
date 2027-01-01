@@ -99,7 +99,7 @@ pub enum Why {
 pub enum What {
     /// `points` is the place it takes now, `content` the height of the page. The page is cut when `content` is larger.
     Height { points: f32, content: f32 }
-    /// A person clicked a link. The widget stays where it is: open the address, or not.
+    /// A person clicked a link. The widget stays where it is: open the address, or not. From a panel: one that is not of the web, as `mailto:`.
     Link { address: str }
     /// The page called `webferatu.send(value)`.
     Message { json: str }
@@ -114,6 +114,12 @@ pub enum What {
     Console { level: str, text: str }
     /// What `Widgets.run` with this ticket gave: JSON, or the message of the error.
     Answer { ticket: u32, result: Result<str, str> }
+    /// Something in `Widgets.page` of a panel is new.
+    Page
+    /// A person clicked something in the panel `by` that opens a window. It is this panel now: `fill` a place with it, or `close` it.
+    Opened { by: Id }
+    /// The page has closed its panel, as a sign-in does when it is done. Its id is no longer used.
+    Closed
     /// Show a button that calls `Widgets.reload`.
     Stopped { why: Why }
     Awake

@@ -249,7 +249,7 @@ static void stored(WFSlot *s) {
 }
 
 void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t *color, size_t len) { @autoreleasepool {
-    WFSlot *s = wf_find(window, n);
+    WFSlot *s = wf_widget(window, n);
     if (s.cover) { stored(s); return; }
     if (!s || s.dead) return;
     if (within <= 0 && !s.ready) { within = LOADS; wf_follow_loads(s); }

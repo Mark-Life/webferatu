@@ -1,6 +1,6 @@
 # Webferatu
 
-HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/blood) language: a calculator, a slider, a chart, between two texts of a page drawn by `ui`.
+HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/blood) language: a calculator, a slider, a chart, between two texts of a page drawn by `ui`. And [panels](#panels): browser pages beside it.
 
 ![The demo: a chat with three widgets, light and dark](docs/demo.png)
 
@@ -62,7 +62,7 @@ pub fn main() -> u8 {
 
 ```sh
 blood build webferatu.example.main -o example-app && ./example-app
-blood build webferatu.demo.main -o demo-app && ./demo-app
+blood build webferatu.demo.main -o demo-app && ./demo-app localhost:3000   # the page beside the chat
 ```
 
 ## What it does
@@ -171,6 +171,79 @@ Measured with 30 widgets in one chat (sliders with SVG, Chart.js, D3, three.js, 
 
 All pages come from one pool of WebKit. With a pool for each, macOS would read the list of all fonts for each page: about 20 ms of the main thread, more than a frame has. So that is done once, and a page costs about 2 ms. Each page still has a process, a store and a way to the web of its own: the part `apart` of the check looks at that.
 
+## Panels
+
+A panel is a browser page beside your own: your app on `localhost`, or any site. It goes where links lead, and a person stays signed in.
+
+![The demo with a panel beside the chat, light and dark](docs/panel.png)
+
+```blood
+let id = web.browse("localhost:3000", webferatu.Panel {})
+// in `draw`: fills the place around it
+web.fill(mut v, "page", id)
+// in `update`
+web.go(id, .To { address: s.typed.clone() })       // or .Back, .Forward, .Reload, .Stop
+// in your events
+.Page => { s.typed = web.page(id).address; r.invalidate(ui.app.MAIN) }
+```
+
+Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/browser.blood) has them in 100 lines, to copy.
+
+| You call | It does |
+|---|---|
+| `web.browse(address, panel)` | Loads a page. Gives an `Id`. `localhost:3000` and `example.com` are made whole: `http` for this computer, else `https` |
+| `web.fill(mut v, key, id)` | Shows it, as large as the place around it. A panel that you do not draw goes on running |
+| `web.go(id, how)` | `.To`, `.Back`, `.Forward`, `.Reload`, `.Stop`. `Reload` after an error tries the address that failed. It sends a form again without a question |
+| `web.page(id)` | `address`: of the page that is there, or the one you asked for. `title`, `loading`, `back`, `forward`, and `trouble`: why there is no page |
+| `web.zoom(id, 1.25)` | 0.25 to 5 |
+| `web.forget("panels")` | Takes all that sites stored under this name off the disk. Its folder goes too, but for an empty one when a panel or a service worker still uses it |
+| `run`, `close`, `reload`, `stopped`, `events` | As for a widget. `tell`, `resize`, `restyle`, `unselect` and the pictures do nothing for a panel |
+
+| Field of `Panel` | Default | |
+|---|---|---|
+| `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14. Programs without a bundle share it when their files have the same name: give each its own, as `.Named { name: "com.example.shop" }`. `.Memory`: gone when the panel is closed |
+| `zoom`, `radius` | 1, 0 | |
+| `browser` | that of Safari | The name that sites see after `AppleWebKit/... `. Some refuse one they do not know |
+
+| `trouble` | |
+|---|---|
+| `NoServer` | Nobody answers there: on `localhost` your server does not run |
+| `NoName`, `Offline`, `TimeUp` | No computer has this name. No connection. The server took too long |
+| `BadCertificate` | The server cannot prove who it is |
+| `NotSecure` | macOS lets your app load only `https`: see below |
+| `BadAddress`, `NoPage` | No address of a page. A file, not a page |
+| `Halted`, `Other` | Stopped before there was a page. Something else, in the words of macOS |
+
+With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself.
+
+Three limits. Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there. "Open Link in New Window" does nothing when its menu was open for more than 5 seconds. `loading` can stay true after a page went to an address like `vscode:`.
+
+| Event | |
+|---|---|
+| `Page` | Something in `web.page(id)` is new |
+| `Opened { by }` | A click in the panel `by` opened a window. This event has the id of a new panel: draw it, or close it |
+| `Closed` | The page closed itself, as a sign-in does when it is done. Its id is gone |
+| `Link` | A click on an address that is not of the web, such as `mailto:` |
+| `Console` | What was refused: a download, a window or a `mailto:` without a click. Not yet the console of the page |
+| `Answer`, `Stopped`, `Awake` | As for a widget |
+
+**Keys.** The page gets each key first. A shortcut with Command that it does not use goes to your app, and Escape that it does not use gives the keys back. So Command and K of your app works, unless the page has one of its own.
+
+**An app in a bundle** can load `http://localhost` only with these lines in its `Info.plist`. A program without a bundle needs nothing:
+
+```xml
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
+```
+
+Not yet: questions of a page (alert, confirm, password of a server, a certificate) get a no, and so do file fields, downloads, camera and microphone. No window of macOS opens. Later parts bring these to the app, and pointing at an element, and acts of an agent.
+
+Limits:
+
+- The store belongs to your app, not to Safari: a person signs in once more. Cookies without an end date are gone when the app ends.
+- Passkeys need a right that Apple gives only to browsers. Google may refuse "Sign in with Google" in a view inside an app. Not tried.
+- A panel lives in one window. When that closes, the next window loads its address again, without the pages before it.
+- No files of the disk, full screen video or print.
+
 ## Quotes
 
 ![Text selected in a widget of the demo, with the button of the app below it](docs/quote.png)
@@ -241,7 +314,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 ## Always
 
 - No files are read. The page of a widget loads once: no script, form or server puts another one in its place. A script cannot open a link without a click or key of a person just before.
-- Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again.
+- Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again. Nothing goes into the keychain, but for one case on macOS before 15: a service worker of a site in a frame that stores a crypto key. There WebKit asks nobody.
 - No camera, microphone, speech recognition, picture of the screen, downloads or new windows.
 - Each widget has a process of its own. When that crashes or hangs, the app goes on.
 
@@ -273,7 +346,8 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
 - VoiceOver, and a pinch with two fingers: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- It uses eight names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
+- Panels use nine names of WebKit that Apple does not document: `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
+- Widgets use ten: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests
 
@@ -282,8 +356,9 @@ sh tools/gate.sh                             # all that needs no person, no visi
 .deps/build/webferatu-check --window .       # mouse, wheel, dialog above: a window on the screen for 15 seconds
 .deps/build/webferatu-check --alike          # are pictures what the screen shows, also with Chart.js, three.js, D3 and Tailwind: a window for 25 seconds
 .deps/build/webferatu-check --times          # how long pictures take. No visible window
-.deps/build/webferatu-check --demo .         # the demo, and pictures of it
-.deps/build/webferatu-check --lag stream     # are widgets beside their place: starts, list-starts, scroll, stream, list, many, drag or list-drag. macOS 14.4
+.deps/build/webferatu-check --demo .         # the demo, and pictures of it. `--demo . panel`: with a panel beside
+.deps/build/webferatu-check --panel          # keys, wheel and size of a panel beside a widget: a window for 20 seconds
+.deps/build/webferatu-check --lag stream     # are widgets beside their place: starts, list-starts, scroll, stream, list, many, drag or list-drag. With `panel` behind it: a live one beside. macOS 14.4
 sh tools/many.sh main                        # a chat with 30 widgets, this checkout and main, 3 runs of each: 5 minutes
 sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 30 minutes. PARTS=list: only that
 ```

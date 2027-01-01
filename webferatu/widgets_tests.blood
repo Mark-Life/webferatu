@@ -28,6 +28,9 @@ layer Written: Engine needs { Book } {
     fn picture(at: Spot, within: f32, _color: str) -> () { Book.write("picture${at.n}:${within.to_u64()}") }
     fn wait(_seconds: f64) -> () { () }
     fn close(at: Spot) -> () { Book.write("close${at.n}@${at.window}") }
+    fn browse(at: Spot, address: str, panel: Panel) -> bool { Book.write("browse${at.n}@${at.window}:$address:${panel.store}"); panel.store != (Store.Named { name: "old system" }) }
+    fn ask(at: Spot, what: Do) -> () { Book.write("${what}${at.n}") }
+    fn forget(store: str) -> () { Book.write("forget:$store") }
     fn drop(at: Spot, _color: str) -> () { Book.write("drop${at.n}") }
     fn stay(at: Spot) -> () { Book.write("stay${at.n}") }
     fn unselect(at: Spot) -> () { Book.write("unselect${at.n}") }

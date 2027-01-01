@@ -26,6 +26,9 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
             w.focus = focus
             if focus != ui.Id.none() { Engine.unfocus(w.window) }
         }
+        let dialogs = ui.engine.active_modal_range(lw.session.scene.slab.v.decl, lw.session.scene.slab.shown).depth
+        if dialogs > w.dialogs { Engine.unfocus(w.window) }
+        w.dialogs = dialogs
         let selects = if lw.session.scene.eph.selection is .Some(s) { s.anchor != s.head } else { false }
         if w.one_selection(selects) { lw.session.scene.eph.selection = .None; stale = true }
         let window = lw.session.scene.slab.v.vh
@@ -34,6 +37,13 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
                 .Some(p) => { if points_away(p.rect, window) < window { near = true }; tops.push(p.rect.y); away.push(heights_away(p.rect, window)); places.push(.Some(placed(p, w.list[i].fit.view(), zoom, scale))) }
                 .None => { tops.push(std.f32.INFINITY); away.push(std.f32.INFINITY); places.push(.None) }
             }
+        }
+        let panels: Vec<Option<Place>> = []
+        for t in w.tabs {
+            // A panel moves with the edge that it shares with the page, and with the window.
+            let p = lw.session.scene.surface(SURFACES + t.id.n)
+            if p is .Some(_) { near = true }
+            panels.push(match p { .Some(p) => .Some(placed(p, 0.0, zoom, scale).larger(t.panel.zoom)), .None => .None })
         }
         // `ui` shows a frame with a moved surface in our transaction, and any other by a faster road, where it can overtake. Now it takes all for moved.
         if near { lw.sh.core.last_surfaces.clear() }
@@ -44,6 +54,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
         if w.opens() { w.put(places); Engine.settle(w.window, near, again) }
         w.send(false)
         w.put(places)
+        for i in 0..panels.len() { if i < w.tabs.len() { Engine.place(Spot { window: w.window, n: w.tabs[i].id.n }, panels[i]) } }
     }
     Engine.settle(w.window, near, again)
     if stale || std.mem.replace(mut w.stale, false) { r.invalidate(id) }
@@ -60,7 +71,7 @@ struct Away { on: bool = false, reads: bool = false, frames: u64 = 0, size: ui.S
 /// Nor a page that reads the size of the window, as each virtual list does. It is told that this one does not: then the page of the last `draw` is laid out in the new size.
 /// Not while a page still scrolls: the engine could not follow that. And not when the app has a surface of its own.
 pub fn Widgets.leave<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) needs { Engine } {
-    if w.window == 0 || w.list.is_empty() { return }
+    if w.window == 0 || (w.list.is_empty() && w.tabs.is_empty()) { return }
     let .Some(slot) = r.find_slot(id) else { return }
     let leased = r.take_slot(slot)
     if move leased is .Some(lw) {

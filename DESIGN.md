@@ -7,6 +7,7 @@
 ```
 example, demo ──> chat ──> webferatu ──> ui, ui.app
 picture (the command) ───>  widgets   the list, requests, events
+                            panel     browser pages: where they go, what they tell
                             picture   widgets that nobody sees
                             fit       heights
                             far       which pages run
@@ -19,7 +20,7 @@ picture (the command) ───>  widgets   the list, requests, events
                             native/   WKWebView (macOS), nothing (Linux, Windows)
 ```
 
-`Engine` is a service of fourteen functions: open, close, drop, unselect, style, tell, run, picture, place, settle, waits, unfocus, next, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
+`Engine` is a service of eighteen functions: open, close, drop, stay, unselect, style, tell, run, picture, place, settle, waits, unfocus, next, browse, ask, forget, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
 
 ## One turn
 
@@ -252,6 +253,30 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 
 `localhost: false` uses a block list for the names and numbers of this computer, and the last guard.
 
+## Panels
+
+A panel has its own list in `Widgets`, its own state in `panel.blood`, and its own view in `native/panel.m`.
+
+```
+WFPlace   place.m   where it stands, who has the keys, does it still answer, one script
+  WFSlot    widget.m, page.m, guard.m, far.m, hold.m, select.m     widget
+  WFPanel   panel.m                                                 panel
+```
+
+| Shared on purpose | Not shared |
+|---|---|
+| Place, round corners, the moving together, the queue of notes, the watch for pages that hang, `run` | Configuration, store, pool of processes, guards, rules for links, height, last picture |
+| `wf_leave_out`: speech and the picture of the screen are off in both, as macOS would ask the person | Keys: a widget gives shortcuts to the app first, a panel last |
+
+- **A page that fails** is not in the list of pages that WebKit keeps, and WebKit still shows the one before. That would stand under an address that is not its own. So we hide it, keep the address for `Reload`, and `Back` shows it again without a load, or loads it when its process has ended. Until the app asks for something, the hidden page may not go anywhere.
+- **The address** is that of the page that is there. WebKit already names the one that is coming, so a page could stand under the name of another site. Only an address that the app asked for is told before its page comes.
+- **Keys.** WebKit sends a key that the page left to the app once more, as the same object. So the second time we know it: a shortcut is told to Blood, Escape gives the keys back. Nothing of ours sends an event again.
+- **New windows.** WebKit wants a view with the configuration that it gives, or the two pages could not talk, and it wants it at once. So the engine makes the panel and tells of it, with a number of its own, from `0x4000_0000` on. One window for each click.
+- **The end.** Pages that opened each other can share a process. So a panel is asked for an answer once more when it is closed, and its process is ended only if none comes in 2 seconds and no other page lives there. A page that hangs is ended before it is sent somewhere else.
+- **The store** is `WKWebsiteDataStore` with an identifier made from its name. After each load the cookies are written to disk, as a program that ends at once would lose the newest.
+- **Crypto keys** that a page stores are locked with a secret of the app. WebKit would put one into the login keychain of the person. Ours is made from the name of the store. It is not secret, and nothing is lost by that: who can read the store on disk has the cookies too, and could read a file with a secret beside it. A page asks its delegate for it, a service worker asks the delegate of the store, from macOS 15 on.
+- **Near.** A panel that is drawn counts as near, so it moves together with the page of `ui`, and with the edge of the window.
+
 ## Broken pages
 
 - Each web view has its own process. When that ends: `Stopped { why: .Crashed }`.
@@ -265,11 +290,12 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 | | Needs | Covers |
 |---|---|---|
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
-| `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
+| `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
 | `tools/picture.sh` | macOS | The command: what it writes, its exit codes, that it never writes over the page, an endless page, and that it is no app in the Dock. On other systems: that it says no |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --alike` | the same, the web | The picture of a page against the screen with the same page open, pixel by pixel: light, dark, Chart.js, three.js, D3, Tailwind. No color may differ by more than 64 of 255. A page with one other digit must fail. The gate does not run this: run it after a change of `picture.m` |
+| `check --panel` | the same | Keys as AppKit gives them, wheel, click, a drag of the corner, a dark window, for a panel beside a widget |
 | `check --demo` | the same | The demo, with pictures |
-| `check --lag` | the same, macOS 14.4 | Records each refresh of its own window: a chat with 30 widgets (`many`), a scroll, a scroll while text streams, a virtual list of 80 rows with 20 widgets, and a drag of the corner with a plain page and with that list. The page and the widget show the same ruler: their distance is read from the picture, in a drag also all four edges. `late` after the part shows that it would see an error: each widget then moves one frame late |
+| `check --lag` | the same, macOS 14.4 | Records each refresh of its own window: a chat with 30 widgets (`many`), a scroll, a scroll while text streams, a virtual list of 80 rows with 20 widgets, and a drag of the corner with a plain page and with that list. The page and the widget show the same ruler: their distance is read from the picture, in a drag also all four edges. `late` after the part shows that it would see an error: each widget then moves one frame late. With `panel` a live one stands at the right, and a drag also reads its left edge |
 
 Each refusal on the network and of files has a control: the same thing works in a plain web view, or with the option on. Speech has one too: there the question to the person is caught and counted. For a new window, another page, a second answer of a server, the camera and the screen, the check reads the refusal itself. The hidden check replaces three methods of AppKit in its own process, since AppKit gives keys only to a visible window in front. The keys part has a clipboard of its own: that of the person is never read or written. The path of a real key is in `check --window`.

@@ -8,6 +8,9 @@ typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
 uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) { return 0; }
 void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t *color, size_t len) {}
 void webferatu_wait(double seconds) {}
+uint32_t webferatu_browse(uint64_t window, uint32_t n, const uint8_t *store, size_t store_len, const uint8_t *browser, size_t browser_len, const uint8_t *address, size_t len) { return 0; }
+void webferatu_go(uint64_t window, uint32_t n, uint32_t how, const uint8_t *address, size_t len) {}
+void webferatu_forget(const uint8_t *store, size_t len) {}
 void webferatu_close(uint64_t window, uint32_t n) {}
 void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) {}
 void webferatu_stay(uint64_t window, uint32_t n) {}

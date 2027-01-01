@@ -12,7 +12,7 @@ pub struct Guard { pub network: bool, pub localhost: bool, pub dark: bool }
 @derive(Copy, Eq)
 pub struct Room { pub width: f32, pub scale: f32 }
 
-/// What an engine tells about a widget.
+/// What an engine tells about a widget or a panel.
 pub enum Note {
     /// The height and the width of the page.
     Size { content: f32, wide: f32 }
@@ -27,6 +27,10 @@ pub enum Note {
     Stays
     /// The page could not save what it has now.
     Unsaved
+    Page { page: Page }
+    /// The page `by` has opened this one.
+    Opened { by: u32 }
+    Closed
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
@@ -36,6 +40,10 @@ pub service Engine {
     /// False: this system has none. Without a `room` it goes into the window. After `drop` the last picture stands there until the new page is drawn.
     fn open(at: Spot, page: str, guard: Guard, room: Option<Room>) -> bool
     fn close(at: Spot) -> ()
+    /// A panel. False: this system has none, or none with such a store. `close`, `run`, `place` and `next` are for it too.
+    fn browse(at: Spot, address: str, panel: Panel) -> bool
+    fn ask(at: Spot, what: Do) -> ()
+    fn forget(store: str) -> ()
     /// Ends the page, but keeps its last picture in its place. `color` as in `picture`. One answer comes: `Dropped`, or `Stays` when a person used the page before it was gone. Until then nothing else is asked of the page, only `stay` or `close`.
     fn drop(at: Spot, color: str) -> ()
     /// Calls `drop` off, if the page is not gone yet.
@@ -70,6 +78,9 @@ pub extern service Native {
     fn picture(window: u64, n: u32, within: f32, color: [u8]) = "webferatu_picture"
     fn wait(seconds: f64) = "webferatu_wait"
     fn close(window: u64, n: u32) = "webferatu_close"
+    fn browse(window: u64, n: u32, store: [u8], browser: [u8], address: [u8]) -> u32 = "webferatu_browse"
+    fn go(window: u64, n: u32, how: u32, address: [u8]) = "webferatu_go"
+    fn forget(store: [u8]) = "webferatu_forget"
     fn drop(window: u64, n: u32, color: [u8]) = "webferatu_drop"
     fn stay(window: u64, n: u32) = "webferatu_stay"
     fn unselect(window: u64, n: u32) = "webferatu_unselect"
@@ -98,6 +109,21 @@ pub layer Engine.System: Engine needs { Native } {
     fn picture(at: Spot, within: f32, color: str) -> () { Native.picture(at.window, at.n, within, color) }
     fn wait(seconds: f64) -> () { Native.wait(seconds) }
     fn close(at: Spot) -> () { Native.close(at.window, at.n) }
+    fn browse(at: Spot, address: str, panel: Panel) -> bool {
+        // An empty name is the memory.
+        if panel.store is .Named { name } && name.is_empty() { return false }
+        Native.browse(at.window, at.n, match panel.store { .Named { name } => name.clone(), .Memory => "" }, panel.browser ?? "", address) == 1
+    }
+    fn ask(at: Spot, what: Do) -> () {
+        match what { .Go { how } => match how {
+            .To { address } => Native.go(at.window, at.n, 0, address)
+            .Back => Native.go(at.window, at.n, 1, "")
+            .Forward => Native.go(at.window, at.n, 2, "")
+            .Reload => Native.go(at.window, at.n, 3, "")
+            .Stop => Native.go(at.window, at.n, 4, "")
+        } }
+    }
+    fn forget(store: str) -> () { Native.forget(store) }
     fn drop(at: Spot, color: str) -> () { Native.drop(at.window, at.n, color) }
     fn stay(at: Spot) -> () { Native.stay(at.window, at.n) }
     fn unselect(at: Spot) -> () { Native.unselect(at.window, at.n) }
@@ -141,8 +167,31 @@ fn note(h: Head, move text: str) -> Note {
         15 => .Unsaved
         12 => .Told { what: .Saved { json: move text } }
         13 => .Told { what: .Selected { text: move text, x: h.a.to_f32(), y: h.b.to_f32(), w: h.c.to_f32(), h: h.d.to_f32() } }
+        16 => .Page { page: page_of(h.a.to_u64(), h.b.to_u64(), text) }
+        17 => .Opened { by: h.a.to_u32() }
+        18 => .Closed
         _ => .Told { what: line(move text) }
     }
+}
+
+/// `text`: the address, the title, and why it did not load.
+fn page_of(can: u64, trouble: u64, text: str) -> Page {
+    let parts = text.split("\n")
+    for _ in parts.len()..3 { parts.push("") }
+    let wrong: Option<Trouble> = match trouble {
+        0 => .None
+        1 => .Some(.NoServer)
+        2 => .Some(.NoName)
+        3 => .Some(.Offline)
+        4 => .Some(.TimeUp)
+        5 => .Some(.BadCertificate)
+        6 => .Some(.NotSecure)
+        7 => .Some(.BadAddress)
+        8 => .Some(.NoPage)
+        9 => .Some(.Halted)
+        _ => .Some(.Other { why: parts[2].clone() })
+    }
+    Page { address: parts[0].clone(), title: parts[1].clone(), loading: can & 1 != 0, back: can & 2 != 0, forward: can & 4 != 0, trouble: wrong }
 }
 
 fn end(c: f64) -> End { if c == 0.0 { .Ready } else if c == 1.0 { .Moving } else if c == 2.0 { .TimeUp } else if c == 3.0 { .Now } else if c == 4.0 { .Waiting } else { .Stopped { why: .Hung } } }

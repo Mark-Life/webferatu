@@ -1,0 +1,117 @@
+/// Panels with an engine that only writes down what it is asked.
+namespace webferatu
+
+test "an address as a person types it" {
+    for pair in [("localhost:3000", "http://localhost:3000"), ("localhost", "http://localhost"), (" example.com ", "https://example.com"), ("example.com:8080/a?b=c:d", "https://example.com:8080/a?b=c:d"),
+        ("127.0.0.1:5173/x.y", "http://127.0.0.1:5173/x.y"), ("shop.localhost/a", "http://shop.localhost/a"), ("pi.local", "http://pi.local"), ("[::1]:80", "http://[::1]:80"), ("localhost/a.b", "http://localhost/a.b"), ("localhost?a=b.c", "http://localhost?a=b.c"),
+        ("http://a.b", "http://a.b"), ("localhost:3000/login?next=http://localhost:3000/a", "http://localhost:3000/login?next=http://localhost:3000/a"), ("example.com/?u=https://a.b/", "https://example.com/?u=https://a.b/"), ("about:blank", "about:blank"), ("", ""), ("  ", "")] { assert whole(pair.0) == pair.1 }
+}
+
+test "a panel loads without a place, and only the last address of those asked before" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Memory })
+        assert w.page(id).loading && w.page(id).address == "https://a.b"
+        w.go(id, .To { address: "localhost:1" })
+        w.go(id, .To { address: "localhost:2" })
+        let ticket = w.run(id, "return 1")
+        w.move_to(5)
+        w.send(false)
+        assert Book.read() == "browse1@5:http://localhost:2:${Store.Memory} run1:return 1#$ticket "
+        w.go(id, .Back)
+        w.reload(id)
+        w.forget("panels")
+        w.send(false)
+        assert Book.read() == "forget:panels ${Do.Go { how: .Back }}1 ${Do.Go { how: .Reload }}1 "
+        w.close(id)
+        w.send(false)
+        assert Book.read() == "close1@5 " && w.page(id) == (Page {})
+    }
+}
+
+test "panels and widgets do not get what is meant for the other" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let (a, b) = (w.open("a", Options {}), w.browse("a.b", Panel { store: .Memory }))
+        w.move_to(5)
+        w.send(false)
+        let _ = Book.read()
+        w.go(a, .Back)
+        w.zoom(a, 2.0)
+        w.tell(b, "1")
+        w.restyle(b, Theme.dark())
+        w.resize(b, .Fixed { points: 5.0 })
+        w.unselect(b)
+        w.picture_of(b)
+        w.send(false)
+        assert Book.read() == "" && w.height(b) == 0.0 && w.page(a) == (Page {})
+        // A note of the other kind changes nothing.
+        Book.give(a.n, .Closed)
+        Book.give(a.n, .Page { page: Page { title: "x" } })
+        Book.give(b.n, .Dropped { drawn: true })
+        Book.give(b.n, .Size { content: 9.0, wide: 9.0 })
+        let _ = w.listen()
+        assert w.events().is_empty() && w.list.len() == 1 && w.tabs.len() == 1
+    }
+}
+
+test "a page opens a panel, and closes it" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let a = w.browse("a.b", Panel { store: .Named { name: "x" }, zoom: 2.0 })
+        w.move_to(5)
+        w.send(false)
+        let _ = Book.read()
+        Book.give(OPENED, .Opened { by: a.n })
+        Book.give(OPENED, .Page { page: Page { address: "https://c.d", back: true } })
+        let _ = w.listen()
+        let b = Id { n: OPENED }
+        assert w.events() == [Event { id: b, what: .Opened { by: a } }, Event { id: b, what: .Page }] && w.page(b).back
+        w.send(false)
+        assert Book.read() == ""
+        // In another window there is nothing to open it again but its address and its store.
+        w.move_to(6)
+        w.send(false)
+        let store = Store.Named { name: "x" }
+        assert Book.read() == "close1@5 close$OPENED@5 browse1@6:https://a.b:$store browse$OPENED@6:https://c.d:$store "
+        Book.give(OPENED, .Closed)
+        let _ = w.listen()
+        assert w.events() == [Event { id: b, what: .Closed }]
+        w.send(false)
+        assert Book.read() == "close$OPENED@6 " && w.tabs.len() == 1
+    }
+}
+
+test "each script of a panel has one answer" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel {})
+        w.move_to(5)
+        let (a, b) = (w.run(id, "1"), w.run(id, "2"))
+        w.send(false)
+        Book.give(id.n, .Told { what: .Answer { ticket: a, result: .Ok("1") } })
+        Book.give(id.n, .Told { what: .Stopped { why: .Crashed } })
+        Book.give(id.n, .Told { what: .Answer { ticket: b, result: .Err("late") } })
+        let _ = w.listen()
+        let c = w.run(id, "3")
+        let answers: Vec<u32> = []
+        for e in w.events() { if e.what is .Answer { ticket, .. } { answers.push(ticket) } }
+        assert answers == [a, b, c] && w.stopped(id) == .Some(Why.Crashed)
+        let _ = Book.read()
+        w.reload(id)
+        w.send(false)
+        assert w.stopped(id) is .None && Book.read() == "${Do.Go { how: .Reload }}1 "
+    }
+}
+
+test "a store that this system does not have is told once" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Named { name: "old system" } })
+        w.move_to(5)
+        w.send(false)
+        w.go(id, .Reload)
+        w.send(false)
+        assert w.events() == [Event { id, what: .Stopped { why: .NotSupported } }] && w.stopped(id) == .Some(Why.NotSupported)
+    }
+}

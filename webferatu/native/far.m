@@ -80,7 +80,7 @@ WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size) {
 @end
 
 void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) { @autoreleasepool {
-    WFSlot *s = wf_find(window, n);
+    WFSlot *s = wf_widget(window, n);
     if (!s || s.dead) return;
     s.leaving = true;
     uint64_t departure = ++s.departure;
@@ -88,4 +88,4 @@ void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t le
     wf_last_picture(s, [[NSString alloc] initWithBytes:color length:len encoding:NSUTF8StringEncoding] ?: @"", ^(WFCover *c) { if (s.leaving && s.departure == departure) [s leave:c]; });
 } }
 
-void webferatu_stay(uint64_t window, uint32_t n) { @autoreleasepool { [wf_find(window, n) stay]; } }
+void webferatu_stay(uint64_t window, uint32_t n) { @autoreleasepool { [wf_widget(window, n) stay]; } }

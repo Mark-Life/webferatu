@@ -6,6 +6,9 @@ layer Missing: Engine {
     fn picture(_at: Spot, _within: f32, _color: str) -> () { () }
     fn wait(_seconds: f64) -> () { () }
     fn close(_at: Spot) -> () { () }
+    fn browse(_at: Spot, _address: str, _panel: Panel) -> bool { false }
+    fn ask(_at: Spot, _what: Do) -> () { () }
+    fn forget(_store: str) -> () { () }
     fn drop(_at: Spot, _color: str) -> () { () }
     fn stay(_at: Spot) -> () { () }
     fn unselect(_at: Spot) -> () { () }

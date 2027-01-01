@@ -1,0 +1,95 @@
+/// The browser beside the chat: a bar, a tab for each panel, and what is wrong when there is no page.
+namespace webferatu.chat
+
+pub struct Browser { pub tabs: Vec<webferatu.Id> = [], pub shown: u64 = 0, pub typed: str = "", at: str = "" }
+
+pub enum Step { Typed { text: str }, Enter, Go { how: webferatu.Go }, Show { tab: u64 }, Close { tab: u64 } }
+
+pub fn Browser.new(mut web: webferatu.Widgets, address: str, move panel: webferatu.Panel) -> Browser { Browser { tabs: [web.browse(address, move panel)], typed: address.clone() } }
+
+pub fn Browser.id(b: Browser) -> Option<webferatu.Id> { if b.shown < b.tabs.len() { .Some(b.tabs[b.shown]) } else { .None } }
+
+pub fn Browser.step(mut b: Browser, mut web: webferatu.Widgets, move s: Step) {
+    match move s {
+        .Typed { text } => b.typed = move text
+        .Enter => if b.id() is .Some(id) { web.go(id, .To { address: b.typed.clone() }) }
+        .Go { how } => if b.id() is .Some(id) { web.go(id, move how) }
+        .Show { tab } => { b.shown = tab; b.follow(web) }
+        .Close { tab } => if tab < b.tabs.len() { let id = b.tabs[tab]; web.close(id); b.left(web, id) }
+    }
+}
+
+/// The bar shows where the page is, but what a person types stays until the page goes somewhere.
+fn Browser.follow(mut b: Browser, web: webferatu.Widgets) {
+    let .Some(id) = b.id() else { return }
+    let now = web.page(id).address
+    if now != b.at { b.typed = now.clone(); b.at = move now }
+}
+
+fn Browser.left(mut b: Browser, web: webferatu.Widgets, id: webferatu.Id) {
+    b.tabs.retain({ t => t != id })
+    b.shown = std.num.min(b.shown, b.tabs.len().saturating_sub(1))
+    b.follow(web)
+}
+
+/// True when the event was of one of its panels.
+pub fn Browser.hear(mut b: Browser, web: webferatu.Widgets, e: webferatu.Event) -> bool {
+    if e.what is .Opened { by } && b.tabs.contains(by) { b.tabs.push(e.id); b.shown = b.tabs.len() - 1; return true }
+    if !b.tabs.contains(e.id) { return false }
+    if e.what is .Closed { b.left(web, e.id) }
+    if e.what is .Page && b.id() == .Some(e.id) { b.follow(web) }
+    true
+}
+
+/// What a person can do about it.
+fn words(t: webferatu.Trouble) -> str {
+    match t {
+        .NoServer => "Nobody answers at this address. Is the server running?"
+        .NoName => "No computer has this name."
+        .Offline => "This computer is not connected."
+        .TimeUp => "The server took too long."
+        .BadCertificate => "The server cannot prove who it is."
+        .NotSecure => "This app may load only https."
+        .BadAddress => "This is no address of a page."
+        .NoPage => "This is a file, not a page."
+        .Halted => "Stopped."
+        .Other { why } => why.clone()
+    }
+}
+
+fn short(s: str) -> str {
+    let out = ""
+    for c in s.chars() { if out.len() >= 24 { out.push("..."); break }; out.push_char(c) }
+    out
+}
+
+fn beside(b: Browser, web: webferatu.Widgets, dark: bool, mut v: ui.View<Msg>) {
+    let .Some(id) = b.id() else { return }
+    let (t, page, theme) = (colors(dark), web.page(id), tokens(dark))
+    let quiet = v.style(ui.Style { color: .Some(t.muted) })
+    let plain = ui.kit.ButtonStyle { kind: .Secondary }
+    let typing = v.style(ui.Style { pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, bg: .Some(t.surface), color: .Some(t.text) })
+    v.col("browser", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 0.0, top: 8.0, right: 8.0, bottom: 8.0 }, gap: 8.0 }) { mut v =>
+        v.row("bar", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+            ui.kit.button(mut v, "back", "<", ui.kit.ButtonStyle { kind: .Secondary, disabled: !page.back }, theme, .Browser { step: .Go { how: .Back } })
+            ui.kit.button(mut v, "forward", ">", ui.kit.ButtonStyle { kind: .Secondary, disabled: !page.forward }, theme, .Browser { step: .Go { how: .Forward } })
+            if page.loading { ui.kit.button(mut v, "stop", "Stop", plain, theme, .Browser { step: .Go { how: .Stop } }) } else { ui.kit.button(mut v, "reload", "Reload", plain, theme, .Browser { step: .Go { how: .Reload } }) }
+            v.field("address", "Address", b.typed, ui.FieldSpec { style: typing }, { move text => Msg.Browser { step: .Typed { text: move text } } })
+            v.on_key(.Enter, ui.Mods {}, .Browser { step: .Enter })
+        }
+        if b.tabs.len() > 1 {
+            v.row("tabs", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                for i in 0..b.tabs.len() { ui.kit.button(mut v, "tab$i", short(web.page(b.tabs[i]).title), ui.kit.ButtonStyle { kind: if i == b.shown { .Primary } else { .Secondary } }, theme, .Browser { step: .Show { tab: i } }) }
+                ui.kit.button(mut v, "close", "Close tab", plain, theme, .Browser { step: .Close { tab: b.shown } })
+            }
+        }
+        let wrong = if page.trouble is .Some(t) { words(t) } else if web.stopped(id) is .Some(why) { if why == .NotSupported { "Pages need macOS 14." } else if why == .Hung { "" } else { "This page has stopped." } } else { "" }
+        if wrong.is_empty() { web.fill(mut v, "page", id) } else {
+            v.col("wrong", ui.Box { w: .Fill, h: .Fill, gap: 12.0, align: .Center, justify: .Center }) { mut v =>
+                v.text("words", wrong, ui.StyleId.none())
+                v.text("where", page.address, quiet)
+                ui.kit.button(mut v, "again", "Try again", plain, theme, .Browser { step: .Go { how: .Reload } })
+            }
+        }
+    }
+}
