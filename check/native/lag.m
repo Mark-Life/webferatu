@@ -209,7 +209,8 @@ static double off(const Shot *s, bool hole) {
 }
 
 typedef struct { int empty, beside, seen, first_beside, first, steps, missed, narrower, narrower_off, wider, wider_off; double worst, right; } Sum;
-static void add(Sum *s, Part p, bool drag, bool many) {
+// `some`: pages in it can begin while it scrolls.
+static void add(Sum *s, Part p, bool drag, bool some) {
     for (int i = 1; i < shot_count; i++) {
         const Shot *a = &shots[i - 1], *b = &shots[i];
         if (b->at < p.from || b->at > p.to + (drag ? 0 : 0.05)) continue;
@@ -224,10 +225,10 @@ static void add(Sum *s, Part p, bool drag, bool many) {
         }
         // The ruler of the widget stands `EDGE` lower, so its last row can be below the window.
         bool hole = false;
-        for (int k = 0; many && k + 1 < ROWS; k++) hole |= !isnan(b->blood[k]) && !isnan(b->blood[k + 1]) && isnan(b->web[k]);
+        for (int k = 0; some && k + 1 < ROWS; k++) hole |= !isnan(b->blood[k]) && !isnan(b->blood[k + 1]) && isnan(b->web[k]);
         s->empty += hole;
         int last = 0; for (int k = 0; k < ROWS; k++) if (!isnan(b->blood[k])) last = k;
-        bool no_edge = hole || (many && isnan(b->web[last]));
+        bool no_edge = hole || (some && isnan(b->web[last]));
        
         double o = off(b, no_edge); bool first = !p.single && !drag && b->at - p.from < 0.1;
         s->seen++; s->first += first; s->worst = fmax(s->worst, o);
@@ -273,11 +274,12 @@ static void plan(void) { @autoreleasepool {
     [stream stopCaptureWithCompletionHandler:nil];
     nap(0.2);
     if (many) { nap(3); rest("scrolled"); }
-    for (int i = 0; i < part_count; i++) { Part p = parts[i]; if (i > 1 || [part isEqual:@"stream"]) p.step = 0; add(&s, p, false, many); }
+    for (int i = 0; i < part_count; i++) { Part p = parts[i]; if (i > 1 || [part isEqual:@"stream"]) p.step = 0; add(&s, p, false, many || [part isEqual:@"list"]); }
     __block bool still; on_main(^{ still = win.occlusionState & NSWindowOcclusionStateVisible; });
     int frames = turn_count; qsort(turns, (size_t)frames, sizeof *turns, by_size);
     if (!still || !good || (drag ? s.seen < 100 : s.seen < 150)) { printf("not valid: %d pictures seen%s\n", s.seen, good ? "" : ", no resize"); end(2); return; }
     if (!bare) printf("%s: beside its place in %d of %d pictures, at most %.0f points\n", part.UTF8String, s.beside, s.seen, s.worst);
+    if ([part isEqual:@"list"]) printf("  the page of a widget was not there yet in %d of %d\n", s.empty, s.seen);
     if (s.first && !bare) printf("  in the first 100 ms of a scroll: %d of %d\n", s.first_beside, s.first);
     for (int trip = 0; many && trip < 3; trip++) {
         Sum t = {0}; const char *name = (const char *[]){ "down", "up", "throws" }[trip];
@@ -289,7 +291,7 @@ static void plan(void) { @autoreleasepool {
     }
     if (drag) printf("  right edge, at most %.0f points off: %d of %d while the window gets narrower, %d of %d while it gets wider\n", s.right, s.narrower_off, s.narrower, s.wider_off, s.wider);
     else printf("%s: %d of %d steps of the page missed. Main thread for each frame: half under %.2f ms, 99 of 100 under %.2f ms\n", part.UTF8String, s.missed, s.steps, turns[frames / 2], turns[frames * 99 / 100]);
-    printf("LAG\t%s\t%d\t%d\t%.1f\t%d\t%d\t%d\t%d\t%d\t%d\t%.1f\t%d\t%d\t%.3f\t%.3f\n", part.UTF8String, s.beside, s.seen, s.worst, s.first_beside, s.first, s.narrower_off, s.narrower, s.wider_off, s.wider, s.right, s.missed, s.steps, drag ? 0 : turns[frames / 2], drag ? 0 : turns[frames * 99 / 100]);
+    printf("LAG\t%s\t%d\t%d\t%.1f\t%d\t%d\t%d\t%d\t%d\t%d\t%.1f\t%d\t%d\t%.3f\t%.3f\t%d\n", part.UTF8String, s.beside, s.seen, s.worst, s.first_beside, s.first, s.narrower_off, s.narrower, s.wider_off, s.wider, s.right, s.missed, s.steps, drag ? 0 : turns[frames / 2], drag ? 0 : turns[frames * 99 / 100], s.empty);
     end(1);
 } }
 

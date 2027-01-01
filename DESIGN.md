@@ -116,7 +116,8 @@ After each frame `far.blood` knows how far each widget is from the window, in he
 | 10 pages | In a window 700 points high, 8 stand near it already. Fewer would change nothing, more only cost memory |
 | All pages from one `WKProcessPool` | Apple calls it deprecated and without effect, but each pool reads the list of all fonts before its first process: see below |
 | One page for each turn, none faster than 3 windows a second | A page needs 2 to 12 ms of the main thread, a frame has 16.7. In a faster scroll it would come too late |
-| One with its last picture waits until 0.3 windows a second | Nobody misses it. With one limit for all, a hard throw showed a widget beside its place in 1 to 4 of 290 pictures, and 99 of 100 frames took under 7.7 ms, not 3.4 |
+| One with its last picture waits until 0.3 windows a second | Nobody misses it. With one limit for all, a hard throw showed a widget beside its place in 1 to 4 of 290 pictures, and 99 of 100 frames took under 7.7 ms, not 3.7 |
+| None in the first 0.1 seconds of a scroll | After a rest the speed is not known yet, and a page that began in the first frame put the widgets one step ahead of the text: in 7 of 2677 pictures of a virtual list, then in 1 of 5352 |
 | The gray place is drawn by `ui`, not by a view | It moves with the text, and it is there before there is a view. The page tells its first height: then it goes |
 | What moved is shown before a page begins | Else the widgets and the text are shown one frame apart |
 | Used pages stay, unless they save | The app cannot know what a page holds. To keep the whole process would be right, but WebKit cannot store one. To guess, as by copying the fields, would lose the rest without a word |

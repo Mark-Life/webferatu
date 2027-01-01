@@ -155,19 +155,19 @@ Measured with 30 widgets in one chat (sliders with SVG, Chart.js, D3, three.js, 
 
 | | All pages run, as before | Now |
 |---|---|---|
-| The widgets in the window are there | after 1.07 to 1.11 s | after 0.42 to 0.43 s |
-| Pages, when opened and after the scroll | 30 and 30 | 8 and 11 |
-| Memory, app and pages, when opened | 702 to 704 MB | 288 to 299 MB |
-| After a scroll through all | 696 to 697 MB | 367 to 377 MB |
-| At rest, of one processor, when opened | 27 to 28 % | 19 to 20 % |
+| The widgets in the window are there | after 1.07 to 1.13 s | after 0.41 to 0.43 s |
+| Pages, when opened and after the scroll | 30 and 30 | 8 and 10 to 11 |
+| Memory, app and pages, when opened | 704 to 706 MB | 289 to 297 MB |
+| After a scroll through all | 696 to 698 MB | 361 to 374 MB |
+| At rest, of one processor, when opened | 26 to 28 % | 20 to 22 % |
 | First way down, 1800 points a second: steps missed | 0 of 208 | 0 of 208 |
-| - work of the main thread for a frame, half / 99 of 100 under | 0.9 / 2.4 ms | 0.5 / 2.8 ms |
+| - work of the main thread for a frame, half / 99 of 100 under | 0.9 / 2.1 ms | 0.5 / 2.8 ms |
 | - pictures in which a widget is still empty, or beside its place | 0 | 0 |
 | Way back up: steps missed, widgets beside their place | 0 | 0 |
-| - work of the main thread for a frame, half / 99 of 100 under | 1.3 / 2.4 ms | 1.3 / 2.5 ms |
+| - work of the main thread for a frame, half / 99 of 100 under | 1.2 / 2.3 ms | 1.3 / 2.4 ms |
 | Hard throws: widgets beside their place | 0 | 0 |
 | - pictures in which a widget is still empty | 0.3 % | 0.3 % |
-| - work of the main thread for a frame, half / 99 of 100 under | 1.3 / 2.4 ms | 1.1 / 3.4 ms |
+| - work of the main thread for a frame, half / 99 of 100 under | 1.2 / 2.5 ms | 1.1 / 3.7 ms |
 
 All pages come from one pool of WebKit. With a pool for each, macOS would read the list of all fonts for each page: about 20 ms of the main thread, more than a frame has. So that is done once, and a page costs about 2 ms. Each page still has a process, a store and a way to the web of its own: the part `apart` of the check looks at that.
 
@@ -248,7 +248,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 ## Limits
 
 - Widgets move together with the text around them, also while you drag the edge of the window. For that the main thread waits in each frame that moves a widget. On an Apple M4 at 60 pictures a second, in 6 single runs of a scroll, half of these frames took under 3.5 to 5.3 ms and 99 of 100 under 12.8 to 15.2 ms, wait included. Before it was 1.0 and 3.4 to 4.6. With 20 widgets in a virtual list: 4.2 to 8.8 and 14.6 to 16.5. The page lost no more pictures than before. What it means for a busy app: [DESIGN.md](DESIGN.md#what-it-costs). A widget that appears at once, opened or after a jump of the page, can come one frame late, or stay empty for about 0.1 seconds until WebKit has painted it.
-- In a virtual list one picture in about 1800 still showed a widget beside its place, by up to 30 points: 4 of 7131 in 16 runs. Cause not found.
+- In a virtual list one picture in about 2000 shows a widget beside its place, by up to 30 points, one step of the scroll: 8 of 16950 in 38 runs, most of them just after a page began. When all pages run from the start it was 1 of 8026 in 18 runs, and 4 of 7131 before that. The frames that we traced were handed over very late in a refresh, or right after one that took long.
 - While you drag the edge, a widget keeps its height and gets a new one when you let go. While the window grows, the page inside follows the new width a little later: in our drags the right edge was up to 17 points off in 130 of 490 pictures. While the window shrinks: in none.
 - During that drag no code of your app runs. So a page that uses `v.width()`, `v.height()` or a virtual list is drawn from what your last `draw` said, in the new size. Your `draw` hears of the size when you let go. Until then a list that got higher can have an empty part at its end.
 - If you have a `View.surface` of your own in the page, or the page still scrolls when you begin, `ui` draws nothing until you let go. The old picture and the widgets stay at the top of the window.
@@ -284,7 +284,7 @@ sh tools/gate.sh                             # all that needs no person, no visi
 .deps/build/webferatu-check --demo .         # the demo, and pictures of it
 .deps/build/webferatu-check --lag stream     # are widgets beside their place: scroll, stream, list, many, drag or list-drag. macOS 14.4
 sh tools/many.sh main                        # a chat with 30 widgets, this checkout and main, 3 runs of each: 5 minutes
-sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 20 minutes
+sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 20 minutes. PARTS=list: only that
 ```
 
 How it works: [DESIGN.md](DESIGN.md).

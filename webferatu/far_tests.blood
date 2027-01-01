@@ -162,7 +162,7 @@ test "a saved value stands in the page before its own scripts, and cannot end th
 fn Widgets.at_speed(mut w: Widgets, heights: f32) -> str needs { Book, Engine, std.sys.Host, ui.WindowHost } {
     let now = w.looked + 1000000000
     w.look(now, [1000.0], 100.0)
-    w.look(now + 1000000000, [1000.0 + 100.0 * heights], 100.0)
+    w.look(now + 100000000, [1000.0 + 10.0 * heights], 100.0)
     w.step([HERE])
 }
 
@@ -171,6 +171,9 @@ test "how fast the page moves decides if one begins" {
         let w = Widgets.new()
         let _ = w.open("x", Options {})
         w.move_to(5)
+        w.look(5000000000, [0.0], 100.0)
+        w.look(6000000000, [10.0], 100.0)
+        assert w.step([HERE]) == "" && w.choose([HERE]) > 0.0
         assert w.at_speed(4.0) == "" && w.choose([HERE]) > 0.0
         assert w.at_speed(-2.0) == "open1@5 "
         w.keep_loaded(0)

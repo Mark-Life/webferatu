@@ -107,8 +107,10 @@ fn lag(part: str, late: bool) -> u8 needs { std.sys.Stdio, ui.WindowHost, webfer
     for i in 0..many { s.ids.push(web.open("<script>const from=${i * rows},rows=$rows</script>$RULER", webferatu.Options { height: .Fixed { points: ROW * rows.to_f32() } })) }
     r.invalidate(ui.app.MAIN)
     let ready: u64 = 0
+    // The others begin when they come near.
+    let first: u64 = if many > ON_SCREEN { ON_SCREEN } else { many }
     let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
-    while ready < many && ui.WindowHost.now_ns() < end {
+    while ready < first && ui.WindowHost.now_ns() < end {
         lag_turn(mut s, mut web, mut r)
         for e in web.events() { if e.what is .Message { .. } { ready += 1 } }
     }

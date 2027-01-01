@@ -24,6 +24,7 @@ pub fn Widgets.keep_loaded(mut w: Widgets, most: u64) { w.most = most }
 fn heights_away(r: ui.Rect, high: f32) -> f32 { std.num.max(std.num.max(0.0 - r.y - r.h, r.y - high), 0.0) / std.num.max(high, 1.0) }
 
 /// Heights of the window in a second, from the tops of the widgets now and at the last look.
+/// The first move after a rest says nothing yet, and a page that begins in that frame pushes the widgets one picture ahead of the text. So until the next look it counts as fast.
 fn Widgets.look(mut w: Widgets, now: u64, tops: [f32], high: f32) {
     let seconds = (now - w.looked).to_f64() / 1e9
     if seconds < LOOK { return }
@@ -33,7 +34,7 @@ fn Widgets.look(mut w: Widgets, now: u64, tops: [f32], high: f32) {
         w.list[i].top = if std.f32.is_finite(tops[i]) { .Some(tops[i]) } else { .None }
     }
     w.looked = now
-    w.speed = most / std.num.max(high, 1.0) / seconds.to_f32()
+    w.speed = if most > 0.0 && seconds > 2.0 * LOOK { std.f32.INFINITY } else { most / std.num.max(high, 1.0) / seconds.to_f32() }
 }
 
 /// Which page begins, and which ends. `away` has the heights for each widget, infinite without a place in the page.
