@@ -59,7 +59,7 @@ pub fn Browser.hear(mut b: Browser, mut web: webferatu.Widgets, e: webferatu.Eve
     if e.what is .Page && b.id() == .Some(e.id) { b.follow(web) }
     if e.what is .Picked { found } && found is .Some(f) { b.note = .Some(Note { page: web.page(e.id), found: f.clone() }) }
     if e.what is .Saw { ticket, sight } { if ticket == b.reads { b.drives(mut web, e.id, sight) } else { b.sent.push(seen(sight)) } }
-    if e.what is .Did { ticket, did } { b.did(ticket, did) }
+    if e.what is .Did { ticket, did } { b.did(ticket, did); if b.acts.is_empty() { web.hands(e.id, .Off) } }
     if e.what is .Taken { b.sent.push("The person uses the page: the agent has stopped.") }
     true
 }

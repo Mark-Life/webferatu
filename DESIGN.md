@@ -285,15 +285,17 @@ page asks ──> WebKit waits ──> Asks, with a number ──> dialog of the
 ### An agent acts
 
 ```
-act ──> queue ──> find the name ──> bring into view ──> show the pointer ──> look again ──> event or script ──> page rests ──> Did
+act ──> queue ──> find the name ──> bring into view ──> show the pointer ──> ask the person ──> move the mouse ──> look again ──> event or script ──> page rests ──> Did
 ```
 
 - **Events go straight into the web view,** past the window: `mouseDown:`, `mouseUp:`, `keyDown:` of WebKit, not `sendEvent:`. So the pointer of macOS does not move, and the page gets trusted events. A newer WebKit hears a moved mouse only as the owner of its tracking area, so that owner gets it.
-- **The keys stay with the person.** A click into a field makes WebKit take the keys of the window. In a test each letter of the person then went into the page. `_setShouldSuppressFirstResponderChanges:` stops that. As soon as the person clicks into the page it is off again.
+- **The keys stay with the person.** A click into a field makes WebKit take the keys of the window. In a test each letter of the person then went into the page. `_setShouldSuppressFirstResponderChanges:` stops that. It is on in each panel from the start, also in a window that a page opens, and off only while the page has the keys: a click or Tab of the person gives them.
 - **Text** goes in with `execCommand('insertText')`, which the page sees as typed. Spell checking is off for that moment: else macOS makes other quotes of it.
 - **Keys** have no window in them: WebKit sends one that the page does not use to the app again, and there it must not reach the field of the person.
-- **A name** is one element. What it said when the agent last read it is kept beside it, and compared before each act.
-- **The place** is looked for twice, before and after the pointer has moved, and what stands there must be the element or something in it. In a frame the same is asked in each page around it.
+- **A name** is one element. Each look that the agent reads has a number, and beside the element stands what it said in which look. An act carries the number of the last look that the app had heard of when it asked. So a later look does not change what a waiting act is for.
+- **No menu, no window of macOS.** A menu stops the whole app. So an act looks at the element, at the field of its `<label>`, and before a key at what has the focus. For what scripts of the page do, listeners in our own world stop the event, and `showPicker` and `share` say no while the agent acts. Should a menu begin all the same, it is closed at once.
+- **Done or not.** As soon as the page gets the press, a note says so (`PRESSED`). When the person, `Off`, a hang or a crash ends the acts, this one is `Done` and all others are not.
+- **The place** is looked for before and after the pointer has moved, and once more when the page has felt the mouse, and what stands there must be the element or something in it. In a frame the same is asked in each page around it.
 - **The end.** WebKit says when the click is handled. Then the page gets until it asks the web for nothing for 0.3 seconds, at most 3.
 
 ## Broken pages

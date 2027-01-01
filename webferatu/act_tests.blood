@@ -9,6 +9,10 @@ fn acted(told: [Event]) -> str {
 
 fn press(n: str) -> Act { .Click { on: .Name { name: n.clone() } } }
 
+const NOTHING: Change = Change { moved: false, asks: false, more: [], less: [] }
+
+fn sent(ticket: u32, name: str, read: u32, asks: bool) -> str { "${Do.Act { ticket, act: press(name), read, asks }}1 " }
+
 test "each act has one answer, and the app can hold it" {
     provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
         let w = Widgets.new()
@@ -18,28 +22,31 @@ test "each act has one answer, and the app can hold it" {
         let _ = Book.read()
         let one = w.act(id, press("e1"))
         w.send(false)
-        assert Book.read() == "${Do.Act { ticket: one, act: press("e1") }}1 "
-        Book.give(id.n, .Did { ticket: one, did: .Done { change: Change { moved: false, asks: false, more: [], less: [] } } })
-        Book.give(id.n, .Did { ticket: one, did: .Not { why: .TimeUp } })
+        assert Book.read() == sent(one, "e1", 0, false)
+        Book.give(id.n, .Did { ticket: one, did: .Done { change: NOTHING }, look: 0 })
+        Book.give(id.n, .Did { ticket: one, did: .Not { why: .TimeUp }, look: 0 })
         let _ = w.listen()
         assert acted(w.events()) == "$one:done "
 
         w.hands(id, .Asks)
         let (two, three) = (w.act(id, press("e2")), w.act(id, press("e3")))
         w.send(false)
-        assert Book.read() == ""
-        assert acted(w.events()) == "wants$two wants$three "
-        w.allow(three, true)
-        w.allow(three, true)
-        w.allow(two, false)
+        assert Book.read() == "${Do.Hands { how: .Asks }}1 ${sent(two, "e2", 0, true)}${sent(three, "e3", 0, true)}"
+        Book.give(id.n, .Wants { ticket: two, secret: false, on: "button \"Pay\"", site: "https://a.b", frame: "" })
+        let _ = w.listen()
+        assert acted(w.events()) == "wants$two "
+        w.allow(two, true)
         w.send(false)
-        assert Book.read() == "${Do.Act { ticket: three, act: press("e3") }}1 "
-        assert acted(w.events()) == "$two:${Obstacle.Refused} "
+        assert Book.read() == "${Do.Allow { ticket: two, yes: true }}1 "
 
+        // The page had the second one when the person came, and another was on its way.
+        Book.give(id.n, .Pressed { ticket: two })
         Book.give(id.n, .Taken)
         let _ = w.listen()
         let four = w.act(id, press("e4"))
-        assert acted(w.events()) == "taken $three:${Obstacle.Taken} $four:${Obstacle.Taken} "
+        assert acted(w.events()) == "$two:done $three:${Obstacle.Taken} taken $four:${Obstacle.Taken} "
+        w.send(false)
+        assert Book.read() == "${Do.Hands { how: .Off }}1 "
         w.hands(id, .Off)
         let five = w.act(id, press("e5"))
         assert acted(w.events()) == "$five:${Obstacle.Refused} "
@@ -47,6 +54,29 @@ test "each act has one answer, and the app can hold it" {
         let six = w.act(id, press("e6"))
         w.move_to(0)
         assert acted(w.events()).starts_with("$six:")
+    }
+}
+
+test "an act is for what the last events told, and a password is not shown" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Memory, hands: .Asks })
+        w.move_to(5)
+        w.send(false)
+        let _ = Book.read()
+        let look = w.see(id)
+        Book.give(id.n, .Saw { ticket: look, png: [], width: 1.0, height: 1.0, text: "tree", cut: false, silent: false, look: 7 })
+        let _ = w.listen()
+        let early = w.act(id, press("e1"))
+        let _ = w.events()
+        let late = w.act(id, .Type { on: .Name { name: "e2" }, text: "geheim", add: false })
+        w.send(false)
+        let book = Book.read()
+        assert book.contains(sent(early, "e1", 0, true)) && book.contains("read: 7")
+        Book.give(id.n, .Wants { ticket: late, secret: true, on: "password \"Word\"", site: "https://a.b", frame: "" })
+        let _ = w.listen()
+        let told = w.events()
+        assert told.len() == 1 && told[0].what == .Wants { ticket: late, act: .Type { on: .Name { name: "e2" }, text: "", add: false }, on: "password \"Word\"", site: "https://a.b", frame: "" }
     }
 }
 

@@ -68,6 +68,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     p.allowsBackForwardNavigationGestures = YES; p.allowsMagnification = YES; p.allowsLinkPreview = NO;
     for (NSString *k in self.watched_names) [p addObserver:self forKeyPath:k options:0 context:NULL];
     [self hold_page:p];
+    wf_keeps_keys(p, YES);
     wf_follow_requests(self);
     self.started = true;
     [blood.superview addSubview:self positioned:NSWindowAbove relativeTo:blood];
@@ -207,7 +208,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 }
 - (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n {
     self.ended = false; self.jump = nil; self.coming = nil;
-    self.missing = nil;
+    self.missing = nil; self.first = self.looks + 1;
     wf_note(self, BEGAN, 0, 0, 0, 0, nil);
     [self page_began];
     [self clear];
@@ -272,6 +273,9 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 @end
 
 @implementation WFBrowser
+// The person gives the page the keys: then it may have them until they go elsewhere.
+- (BOOL)becomeFirstResponder { BOOL yes = [super becomeFirstResponder]; if (yes) wf_keeps_keys(self, NO); return yes; }
+- (BOOL)resignFirstResponder { BOOL yes = [super resignFirstResponder]; if (yes) wf_keeps_keys(self, YES); return yes; }
 - (void)touch { [self.panel used_by_person]; self.panel.spent = false; [self goes_on]; }
 - (void)goes_on { self.panel.touched = CACurrentMediaTime(); self.panel.answered = 0; [self.panel watch]; }
 // The page gets each key first. WebKit sends one that the page left to the app again, and it is known by being the same: then it goes on to the menu bar and to `keyDown:`.

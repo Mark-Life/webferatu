@@ -24,6 +24,11 @@ fn acts_in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost,
         b.yes("step $i: a second pointer", Probe.ghosts(window) == 1)
         s.until({ s => s.chat.browser.acts_left() < 4 - i })
     }
+    Probe.wheel(window, 200.0, 500.0, 0, 6000, 1)
+    Probe.wheel(window, 200.0, 500.0, 0, 0, 4)
+    s.wait(0.8)
+    b.is("the pointer still stands at the last one", "1", "${Probe.ghosts(window)}")
+    let _ = Probe.picture(window, "$folder/act-chat.png")
     let asked = s.web.run(id, "return [basket.textContent,document.querySelector('input').value,document.querySelector('select').value].join()")
     let got = ""
     let end = ui.WindowHost.now_ns() + 5000000000
@@ -32,10 +37,7 @@ fn acts_in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost,
         for e in s.web.events() { if e.what is .Answer { ticket, result } && ticket == asked && result is .Ok(t) { got = t.clone() } }
     }
     b.is("the page has all three", "\"Basket (3),Thank you for the tea!,Gift box\"", got)
-    Probe.wheel(window, 200.0, 500.0, 0, 6000, 1)
-    Probe.wheel(window, 200.0, 500.0, 0, 0, 4)
-    s.wait(4.0)
+    s.wait(3.0)
     b.is("the second pointer goes", "0", "${Probe.ghosts(window)}")
-    let _ = Probe.picture(window, "$folder/act-chat.png")
     s.r.close()
 }

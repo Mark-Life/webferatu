@@ -13,7 +13,7 @@ static NSString *const TREE_JS = @BASE_JS
     "const SKIP=['script','style','noscript','template','head','iframe','svg'],PARTS={nav:'navigation',main:'main',form:'form',dialog:'dialog',aside:'aside',header:'header',footer:'footer',table:'table'},USE='a[href],button,input,select,textarea,summary,[role],[tabindex],[onclick],[contenteditable]';"
     "const out=[],frames=[];let left=most,count=20000,cut=false,run='',dark=false;"
     "const put=(d,s)=>{left-=s.length+1+2*Math.min(d,20);if(left<0)cut=true;else out.push(' '.repeat(2*Math.min(d,20))+s)},flush=d=>{const s=clean(run,1000);run='';if(s)put(d,q(s)+(dark?' unseen':''))};"
-    "const called=(n,r)=>{if(keep)said.set(n,label(n,r));return name(n)};"
+    "const called=(n,r)=>{if(look){const a=said.get(n)??[],w=label(n,r);if(!a.length||a.at(-1)[1]!==w){a.push([look,w]);if(a.length>50)a.shift();said.set(n,a)}}return name(n)};"
     "const edits=e=>{const v=attr(e,'contenteditable');return v!==null&&v!=='false'},state=(e,r)=>{const t=local(e),a=[];if(edits(e))a.push('= '+q(words(e,1000)));if(t==='input'){const v=P(HTMLInputElement,'value')(e);if(r==='password'){if(v)a.push('filled')}else if(r==='checkbox'||r==='radio'){if(P(HTMLInputElement,'checked')(e))a.push('checked')}else if(r==='file')a.push(P(HTMLInputElement,'files')(e)?.length?'filled':'empty');else if(r!=='button')a.push('= '+q(clean(v,200)))}"
      "if(t==='textarea')a.push('= '+q(clean(P(HTMLTextAreaElement,'value')(e),200)));if(t==='select'){const o=P(HTMLSelectElement,'selectedOptions')(e);const all=[...P(HTMLSelectElement,'options')(e)];a.push('= '+q([...o].map(x=>words(x,80)).join(', '))+' of '+all.slice(0,20).map(x=>q(words(x,80))).join(', ')+(all.length>20?', ...':''))}"
      "for(const k of ['checked','selected','pressed','expanded']){const v=attr(e,'aria-'+k);if(v==='true')a.push(k);else if(v==='false'&&k==='expanded')a.push('closed')}if(has(e,'disabled')||attr(e,'aria-disabled')==='true')a.push('disabled');if(dark)a.push('unseen');return a.length?' '+a.join(' '):''};"
@@ -69,7 +69,7 @@ void wf_frames(WKWebView *p, void (^then)(id)) {
     SEL get = NSSelectorFromString(@"_frames:");
     if ([p respondsToSelector:get]) ((void (*)(id, SEL, void (^)(id)))[p methodForSelector:get])(p, get, then); else then(nil);
 }
-static id child_of(id node, NSNumber *k, NSNumber *count) {
+id wf_child(id node, NSNumber *k, NSNumber *count) {
     NSArray *all = [node respondsToSelector:@selector(childFrames)] ? [node valueForKey:@"childFrames"] : nil;
     return all.count == count.unsignedIntegerValue && k.unsignedIntegerValue < all.count ? all[k.unsignedIntegerValue] : nil;
 }
@@ -85,10 +85,11 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
 @property (nonatomic) double began;
 @property (nonatomic) NSMutableArray<NSString *> *lines;
 @property (nonatomic) long left, frames;
-// `told`: the agent reads it, so what it says of each name counts.
-@property (nonatomic) bool cut, done, told;
+@property (nonatomic) bool cut, done;
+// Counts the looks that the agent reads, so what this one says of each name is kept. 0: it does not read it.
+@property (nonatomic) uint32_t number;
 // Only the words are wanted, without a picture.
-@property (nonatomic) void (^then)(NSString *);
+@property (nonatomic) void (^then)(NSString *, uint32_t);
 @end
 @implementation WFLook
 - (void)in:(double)t do:(void (^)(void))f { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(t * NSEC_PER_SEC)), dispatch_get_main_queue(), f); }
@@ -96,8 +97,8 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     if (self.done) return;
     self.done = true;
     NSString *text = [self.lines componentsJoinedByString:@"\n"] ?: @"";
-    if (self.then) self.then(text);
-    else if (self.panel && !self.panel.dead) wf_sight(self.panel, SAW, self.ticket, size.width, size.height, (self.cut ? 1 : 0) | (self.lines || self.panel.page.hidden ? 0 : 2), text, png);
+    if (self.then) self.then(text, self.number);
+    else if (self.panel && !self.panel.dead) wf_sight(self.panel, SAW, self.ticket, size.width, size.height, (self.cut ? 1 : 0) | (self.lines || self.panel.page.hidden ? 0 : 2) | (self.lines ? (uint64_t)self.number << 2 : 0), text, png);
 }
 - (bool)rests {
     WFPanel *s = self.panel; double now = CACurrentMediaTime(), waited = now - self.began;
@@ -111,6 +112,7 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     if (!self.rests) { [self in:EVERY do:^{ [self wait]; }]; return; }
     WKWebView *p = self.panel.page;
     if (p.hidden) { [self end:nil size:NSZeroSize]; return; }
+    self.number = ++self.panel.looks;
     [self look:p];
 }
 - (void)look:(WKWebView *)p {
@@ -125,7 +127,7 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     WFPanel *s = self.panel;
     if (!s.page || s.dead) return;
     uint32_t from = take_names(s);
-    wf_ask(s.page, f, TREE_JS, @{ @"from": @(from), @"most": @(MAX(self.left, 0)), @"keep": @(self.told) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(s.page, f, TREE_JS, @{ @"from": @(from), @"most": @(MAX(self.left, 0)), @"look": @(self.number) }, wf_world(), ^(NSDictionary *r) {
         if (!r) { then(f ? @[] : nil); return; }
         used_names(s, from, r[@"next"]);
         self.cut |= [r[@"cut"] boolValue];
@@ -138,7 +140,7 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     NSArray *last = frames.lastObject;
     if (!last || self.done) { then(lines); return; }
     [frames removeLastObject];
-    id child = child_of(node, last[1], count);
+    id child = wf_child(node, last[1], count);
     void (^next)(void) = ^{ [self fill:lines from:frames count:count node:node deep:deep then:then]; };
     if (!child || deep >= DEEP || ++self.frames > FRAMES) { next(); return; }
     NSUInteger at = [last[0] unsignedIntegerValue]; NSString *line = lines[at];
@@ -178,7 +180,7 @@ static void at(WFPanel *s, WKFrameInfo *f, id node, NSPoint p, NSPoint move, NSS
         }
         NSPoint o = NSMakePoint([r[@"out"][0] doubleValue], [r[@"out"][1] doubleValue]); NSSize z = NSMakeSize([r[@"scale"][0] doubleValue], [r[@"scale"][1] doubleValue]);
         void (^go_in)(id) = ^(id parent) {
-            id child = child_of(parent, r[@"inner"], r[@"count"]);
+            id child = wf_child(parent, r[@"inner"], r[@"count"]);
             if (!child || deep >= DEEP || z.width <= 0 || z.height <= 0) { then(nil, f); return; }
             at(s, wf_info(child), child, NSMakePoint((p.x - o.x) / z.width, (p.y - o.y) / z.height), NSMakePoint(move.x + o.x * by.width, move.y + o.y * by.height), NSMakeSize(by.width * z.width, by.height * z.height), full, deep + 1, then);
         };
@@ -226,9 +228,9 @@ void wf_follow_requests(WFPanel *s) {
         ((void (*)(id, SEL, id))[s.page methodForSelector:set])(s.page, set, s);
 }
 
-void wf_words(WFPanel *s, bool told, void (^then)(NSString *)) {
+void wf_words(WFPanel *s, bool told, void (^then)(NSString *, uint32_t)) {
     WFLook *l = [WFLook new];
-    l.panel = s; l.left = LETTERS; l.then = then; l.told = told;
+    l.panel = s; l.left = LETTERS; l.then = then; l.number = told ? ++s.looks : 0;
     [l look:s.page];
 }
 
@@ -236,6 +238,6 @@ void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) { @autoreleasep
     WFPlace *s = wf_find(window, n);
     if (![s isKindOfClass:WFPanel.class]) return;
     WFLook *l = [WFLook new];
-    l.panel = (WFPanel *)s; l.ticket = ticket; l.began = CACurrentMediaTime(); l.left = LETTERS; l.told = true;
+    l.panel = (WFPanel *)s; l.ticket = ticket; l.began = CACurrentMediaTime(); l.left = LETTERS;
     [l wait];
 } }

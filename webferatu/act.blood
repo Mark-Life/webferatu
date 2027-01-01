@@ -44,7 +44,7 @@ pub enum Did {
     Not { why: Obstacle }
 }
 
-/// The page right after an act, against the page before it. Empty when nothing changed in its words.
+/// The page right after an act, against the page before it. Empty when nothing changed in its words, or when the person, `Off` or a page that stopped came between: look again.
 @derive(Eq, Show)
 pub struct Change {
     /// It is another page now, or has another address. See `Widgets.page`.
@@ -58,7 +58,7 @@ pub struct Change {
 
 @derive(Eq, Show)
 pub enum Obstacle {
-    /// No such element, not any more, or it says something else since you last saw it: `say` has the new words, and the next act with this name goes through.
+    /// No such element, not any more, or another page than you last saw. Or it says something else since then: `say` has the new words, and the next act with this name goes through.
     Gone { say: str }
     /// Something lies on it.
     Covered { by: str }
@@ -68,7 +68,7 @@ pub enum Obstacle {
     /// Not with this element.
     Cannot { say: str }
     TimeUp
-    /// The person uses the page. All acts after it get this too, until you call `hands`.
+    /// The person uses the page, and this was not done. All acts after it get this too, until you call `hands`.
     Taken
     /// Your app said no.
     Refused
@@ -78,63 +78,73 @@ pub enum Obstacle {
 @derive(Copy, Eq, Show)
 pub enum Hands {
     Free
-    /// Each act comes as `Wants` and waits for `allow`.
+    /// Each act but `Wait` comes as `Wants` and waits for `allow`.
     Asks
     Off
 }
 
 /// Gives a ticket. One `Did` with it follows, after those of the acts before. Only a closed panel tells nothing.
+/// The act is for what the last events told of the page. If that says something else when its turn comes, the answer is `Gone`.
 pub fn Widgets.act(mut w: Widgets, id: Id, move act: Act) -> u32 {
     w.tickets += 1
     let ticket = w.tickets
     let .Some(i) = w.tab(id) else { return ticket }
-    w.tabs[i].acts.push(ticket)
+    w.tabs[i].acts.push((ticket, act.clone()))
     if w.tabs[i].taken { w.did(i, ticket, .Not { why: .Taken }); return ticket }
-    match w.tabs[i].panel.hands {
-        .Free => w.tabs[i].asks.push(.Act { ticket, act: move act })
-        .Asks => { w.told.push(Event { id, what: .Wants { ticket, act: act.clone() } }); w.tabs[i].wants.push((ticket, move act)) }
-        .Off => w.did(i, ticket, .Not { why: .Refused })
-    }
+    let how = w.tabs[i].panel.hands
+    if how == .Off { w.did(i, ticket, .Not { why: .Refused }); return ticket }
+    w.tabs[i].asks.push(.Act { ticket, act: move act, read: w.tabs[i].read, asks: how == .Asks })
     if w.tabs[i].stopped is .Some(_) { w.no_acts(i, .NotReady { say: "the page has stopped" }) }
     ticket
 }
 
-/// The answer to `Wants`. The acts go in the order of these answers.
+/// The answer to `Wants`. It counts for this page and this element, as they were then.
 pub fn Widgets.allow(mut w: Widgets, ticket: u32, yes: bool) {
-    for i in 0..w.tabs.len() {
-        for k in 0..w.tabs[i].wants.len() {
-            if w.tabs[i].wants[k].0 != ticket { continue }
-            let act = w.tabs[i].wants.remove(k) ?? { return }
-            if yes { w.tabs[i].asks.push(.Act { ticket, act: act.1.clone() }) } else { w.did(i, ticket, .Not { why: .Refused }) }
-            return
-        }
-    }
+    for i in 0..w.tabs.len() { for k in 0..w.tabs[i].acts.len() { if w.tabs[i].acts[k].0 == ticket { w.tabs[i].asks.push(.Allow { ticket, yes }); return } } }
 }
 
-/// Changes `Panel.hands`, and gives the page back to the agent after `Taken`. `Off` also ends what is on its way.
+/// Changes `Panel.hands`, also for the acts that wait, and gives the page back to the agent after `Taken`. `Off` ends them.
+/// From `Free` and `Asks` on, a click or a key of the person in the page gives `Taken`. So say `Off` when the agent is done.
 pub fn Widgets.hands(mut w: Widgets, id: Id, how: Hands) {
     let .Some(i) = w.tab(id) else { return }
     w.tabs[i].panel.hands = how
     w.tabs[i].taken = false
-    if how == .Off && !w.tabs[i].acts.is_empty() { w.no_acts(i, .Refused); w.tabs[i].asks.push(.NoActs) }
+    if how == .Off && !w.tabs[i].live { w.no_acts(i, .Refused) }
+    w.tabs[i].asks.push(.Hands { how })
+}
+
+fn Widgets.looked(mut w: Widgets, i: u64, look: u32) { w.tabs[i].looked = std.num.max(w.tabs[i].looked, look) }
+
+fn Widgets.wants(mut w: Widgets, i: u64, ticket: u32, secret: bool, move on: str, move site: str, move frame: str) {
+    for a in w.tabs[i].acts {
+        if a.0 != ticket { continue }
+        let act = if secret && a.1 is .Type { on: field, add, .. } { Act.Type { on: field.clone(), text: "", add } } else { a.1.clone() }
+        w.told.push(Event { id: w.tabs[i].id, what: .Wants { ticket, act: move act, on: move on, site: move site, frame: move frame } })
+        return
+    }
 }
 
 fn Widgets.did(mut w: Widgets, i: u64, ticket: u32, move did: Did) {
     let before = w.tabs[i].acts.len()
-    w.tabs[i].acts.retain({ t => t != ticket })
+    w.tabs[i].acts.retain({ a => a.0 != ticket })
     if w.tabs[i].acts.len() < before { w.told.push(Event { id: w.tabs[i].id, what: .Did { ticket, did: move did } }) }
 }
 
+/// One that the page already has is done.
 fn Widgets.no_acts(mut w: Widgets, i: u64, why: Obstacle) {
-    w.tabs[i].asks.retain({ a => !(a is .Act { .. }) })
-    w.tabs[i].wants.clear()
-    while !w.tabs[i].acts.is_empty() { let ticket = w.tabs[i].acts[0]; w.did(i, ticket, .Not { why: why.clone() }) }
+    w.tabs[i].asks.retain({ a => !(a is .Act { .. } || a is .Allow { .. }) })
+    while !w.tabs[i].acts.is_empty() {
+        let ticket = w.tabs[i].acts[0].0
+        w.did(i, ticket, if ticket == w.tabs[i].begun { .Done { change: Change { moved: false, asks: false, more: [], less: [] } } } else { .Not { why: why.clone() } })
+    }
 }
 
 fn Widgets.taken_over(mut w: Widgets, i: u64) {
     w.tabs[i].taken = true
-    w.told.push(Event { id: w.tabs[i].id, what: .Taken })
     w.no_acts(i, .Taken)
+    w.told.push(Event { id: w.tabs[i].id, what: .Taken })
+    // For acts that went to the engine before this was heard.
+    w.tabs[i].asks.push(.Hands { how: .Off })
 }
 
 /// For the engine.
@@ -177,6 +187,7 @@ fn did_of(how: u64, flags: u64, text: str) -> Did {
         3 => .Not { why: .Outside { say: move say } }
         4 => .Not { why: .NotReady { say: move say } }
         5 => .Not { why: .Cannot { say: move say } }
+        7 => .Not { why: .Refused }
         _ => .Not { why: .TimeUp }
     }
 }

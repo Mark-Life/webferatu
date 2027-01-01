@@ -90,6 +90,14 @@ pub extern service Probe {
     fn site_go_on() = "check_site_go_on"
     /// How many second pointers stand above the page.
     fn ghosts(window: u64) -> u32 = "check_ghosts"
+    /// How wide the frame around its element is.
+    fn ghost_wide(window: u64) -> f32 = "check_ghost_wide"
+    /// From now on menus are counted and closed, and color windows are only counted. 0: they cannot be caught.
+    fn catch_menus() -> u32 = "check_catch_menus"
+    /// Menus, color windows, and windows of WebKit that hang on this one.
+    fn menus(window: u64) -> u32 = "check_menus"
+    /// A web page has the keys of the window.
+    fn page_keys(window: u64) -> u32 = "check_page_keys"
     /// How many views of the picker there are, seen or not.
     fn pointers(window: u64) -> u32 = "check_pointers"
     /// As a pinch with two fingers does.

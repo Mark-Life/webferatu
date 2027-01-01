@@ -33,13 +33,17 @@ pub enum Note {
     Closed
     /// Another page is in this panel now.
     Began
-    Saw { ticket: u32, png: Vec<u8>, width: f32, height: f32, text: str, cut: bool, silent: bool }
+    Saw { ticket: u32, png: Vec<u8>, width: f32, height: f32, text: str, cut: bool, silent: bool, look: u32 }
     Picked { found: Option<Spotted> }
     /// The page asks. It gets a `Do.Reply` with this number, or `Settled` comes.
     Asks { n: u32, by: str, ask: Ask }
     Settled { n: u32 }
     File { n: u32, load: Load }
-    Did { ticket: u32, did: Did }
+    /// `look`: the agent has read the page up to this one. 0: nothing new.
+    Did { ticket: u32, did: Did, look: u32 }
+    Wants { ticket: u32, secret: bool, on: str, site: str, frame: str }
+    /// The page has this act now, so it is done, whatever comes.
+    Pressed { ticket: u32 }
     Taken
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
@@ -94,8 +98,9 @@ pub extern service Native {
     fn pick(window: u64, n: u32, on: u32) = "webferatu_pick"
     fn reply(window: u64, n: u32, question: u32, how: u32, text: [u8]) = "webferatu_reply"
     fn stop_file(window: u64, n: u32, question: u32) = "webferatu_stop_file"
-    fn act(window: u64, n: u32, ticket: u32, kind: u32, x: f32, y: f32, a: f32, b: f32, text: [u8]) = "webferatu_act"
-    fn no_acts(window: u64, n: u32) = "webferatu_no_acts"
+    fn act(window: u64, n: u32, ticket: u32, read: u32, asks: u32, kind: u32, x: f32, y: f32, a: f32, b: f32, text: [u8]) = "webferatu_act"
+    fn allow(window: u64, n: u32, ticket: u32, yes: u32) = "webferatu_allow"
+    fn hands(window: u64, n: u32, how: u32) = "webferatu_hands"
     fn forget(store: [u8]) = "webferatu_forget"
     fn drop(window: u64, n: u32, color: [u8]) = "webferatu_drop"
     fn stay(window: u64, n: u32) = "webferatu_stay"
@@ -131,7 +136,7 @@ pub layer Engine.System: Engine needs { Native } {
         Native.browse(at.window, at.n, match panel.store { .Named { name } => name.clone(), .Memory => "" }, panel.browser ?? "", address) == 1
     }
     fn ask(at: Spot, what: Do) -> () {
-        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Reply { n, with } => { let (how, text) = coded(with); Native.reply(at.window, at.n, n, how, text) }, .StopFile { n } => Native.stop_file(at.window, at.n, n), .Act { ticket, act } => { let o = order(act); Native.act(at.window, at.n, ticket, o.kind, o.x, o.y, o.a, o.b, o.text) }, .NoActs => Native.no_acts(at.window, at.n), .Go { how } => match how {
+        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Reply { n, with } => { let (how, text) = coded(with); Native.reply(at.window, at.n, n, how, text) }, .StopFile { n } => Native.stop_file(at.window, at.n, n), .Act { ticket, act, read, asks } => { let o = order(act); Native.act(at.window, at.n, ticket, read, bit(asks), o.kind, o.x, o.y, o.a, o.b, o.text) }, .Allow { ticket, yes } => Native.allow(at.window, at.n, ticket, bit(yes)), .Hands { how } => Native.hands(at.window, at.n, match how { .Free => 0, .Asks => 1, .Off => 2 }), .Go { how } => match how {
             .To { address } => Native.go(at.window, at.n, 0, address)
             .Back => Native.go(at.window, at.n, 1, "")
             .Forward => Native.go(at.window, at.n, 2, "")
@@ -163,7 +168,7 @@ pub layer Engine.System: Engine needs { Native } {
         if head.kind == 9 { return .Some((head.n, .Picture { png: move bytes, width: head.a.to_f32(), height: head.b.to_f32(), end: end(head.c) })) }
         if head.kind == 20 || head.kind == 21 {
             let (text, png) = halves(bytes)
-            if head.kind == 20 { return .Some((head.n, .Saw { ticket: head.a.to_u32(), png: move png, width: head.b.to_f32(), height: head.c.to_f32(), text: move text, cut: head.d.to_u64() & 1 != 0, silent: head.d.to_u64() & 2 != 0 })) }
+            if head.kind == 20 { return .Some((head.n, .Saw { ticket: head.a.to_u32(), png: move png, width: head.b.to_f32(), height: head.c.to_f32(), text: move text, cut: head.d.to_u64() & 1 != 0, silent: head.d.to_u64() & 2 != 0, look: (head.d.to_u64() >> 2).to_u32() })) }
             return .Some((head.n, .Picked { found: spotted(text, move png, ui.Rect { x: head.a.to_f32(), y: head.b.to_f32(), w: head.c.to_f32(), h: head.d.to_f32() }) }))
         }
         let text = std.text.from_utf8(bytes) ?? ""
@@ -194,7 +199,9 @@ fn note(h: Head, move text: str) -> Note {
         19 => .Began
         22 => { let (by, ask) = ask_of(h.b.to_u64(), h.c.to_u64(), h.d, text); .Asks { n: h.a.to_u32(), by: move by, ask: move ask } }
         23 => .Settled { n: h.a.to_u32() }
-        25 => .Did { ticket: h.a.to_u32(), did: did_of(h.b.to_u64(), h.c.to_u64(), text) }
+        25 => .Did { ticket: h.a.to_u32(), did: did_of(h.b.to_u64(), h.c.to_u64(), text), look: (h.c.to_u64() >> 2).to_u32() }
+        27 => { let p = text.split("\u{1f}"); for _ in p.len()..3 { p.push("") }; .Wants { ticket: h.a.to_u32(), secret: h.b == 1.0, on: p[0].clone(), site: p[1].clone(), frame: p[2].clone() } }
+        28 => .Pressed { ticket: h.a.to_u32() }
         26 => .Taken
         24 => .File { n: h.a.to_u32(), load: load_of(h.b.to_u64(), h.c, h.d, move text) }
         _ => .Told { what: line(move text) }

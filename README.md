@@ -233,7 +233,7 @@ Three limits. Before macOS 15 a service worker that stores a crypto key still ma
 | `Asks { question, by, ask }`, `Settled { question }` | The page asks, and needs no answer any more: see below |
 | `File { question, load }` | How a download goes |
 | `Saw { ticket, sight }`, `Picked { found }` | The answers to `see` and `pick` |
-| `Did { ticket, did }`, `Wants { ticket, act }`, `Taken` | What came of an act, an act that waits for your yes, the person uses the page: see below |
+| `Did { ticket, did }`, `Wants { ticket, act, on, site, frame }`, `Taken` | What came of an act, an act that waits for your yes, the person uses the page: see below |
 | `Answer`, `Stopped`, `Awake` | As for a widget |
 
 **Keys.** The page gets each key first. A shortcut with Command that it does not use goes to your app, and Escape that it does not use gives the keys back. So Command and K of your app works, unless the page has one of its own.
@@ -320,15 +320,14 @@ Limits:
 - `run` and `see` wait while an `Alert`, `Confirm`, `Prompt` or `Leave` has no answer. A page that waits so is not told as `Hung`.
 - `by` is empty for a page without a site, such as `data:`.
 - After `forget`, a panel that is still open keeps the certificates that it got a yes for, until you close it.
-- You do not hear which types of files a field wants.
-- A download cannot go on where it was stopped.
+- You do not hear which types of files a field wants. A download cannot go on where it was stopped.
 - After a no to a sign-in or a certificate you are not asked for it again until the next `go` or click on a link.
 - Cookies of another site in a frame stay off, without a question.
 - Tried here: the question and the no for the camera, the microphone and the place. Not a real camera or place after a yes.
 
 ### An agent acts
 
-![An agent writes into a field of the page, with a pointer of its own, and the chat shows what it gets](docs/act.png)
+![An agent has used a page: its pointer stands at the last of three steps, and the chat shows what came of each](docs/act.png)
 
 ```blood
 let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name from `text`
@@ -340,33 +339,35 @@ let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name fr
 |---|---|
 | `Click`, `DoubleClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel |
 | `Type { on, text, add }` | Instead of what is there, or with `add` behind it. A day as `2027-01-31`, a color as `#ff0000` |
-| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page |
+| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is |
 | `Choose { on, option }` | In a `<select>`. Its menu does not open: it would stop your app |
 | `Scroll { on, right, down }` | The page, or the list around an element |
 | `Wait { until, seconds }` | `.Text`, `.Element { selector }`, `.Address { part }` or `.Quiet` |
 
 Acts go one after the other. For the page they are those of a person. `change` tells what is new right after: `moved` (another page or address), `asks` (it asks something), and the lines of `text` that came (`more`) and went (`less`).
 
+**An act is for what you read before you asked for it,** also when it waits behind others: if the element says something else by then, the answer is `Gone`. A place, a key or a scroll of the page needs a `see` of this page first, or a `Done` that showed it. What stands at a place counts from the moment you ask, not from your last picture: a name is safer.
+
 | `why` | |
 |---|---|
-| `Gone { say }` | No such element any more. Or it says something else since you last read it, as in a list that uses its rows again: `say` has the new words, and the next act goes through |
-| `Covered { by }`, `Outside { say }` | Something lies on it. It cannot be brought into view |
+| `Gone { say }` | No such element any more, or another page. Or it says something else since you read it, as in a list that uses its rows again: `say` has the new words, and the next act goes through |
+| `Covered { by }`, `Outside { say }` | Something lies on it, or came up under the mouse. It cannot be brought into view |
 | `NotReady { say }` | No page, not drawn, still loading, or it waits for the answer to its question |
-| `Cannot { say }` | Not with this element: it is off, it is no field, or the option is not there |
+| `Cannot { say }` | Not with this element: it is off, it is no field, the option is not there, the page did not take the text, or there is no more to scroll. Also a click or a key that would open a menu or a window of macOS: that is stopped, but the page may have had the click |
 | `TimeUp`, `Taken`, `Refused` | A `Wait` was too long. The person has the page. Your app said no |
 
-**The person stays in charge.** A second pointer and a frame show each act. The mouse and the keys stay with the person, who can go on typing in your app. A click or a key of the person in the page stops the agent: `Taken` comes, and all acts get `Taken` until you call `web.hands(id, .Free)`. With `.Asks` each act comes as `Wants` and waits for `web.allow(ticket, yes)`. `.Off` is a no to all, also to what is on its way.
+**The person stays in charge.** A second pointer and a frame show each act. The mouse and the keys stay with the person, who can go on typing in your app. From the first act on, a click or a key of the person in the page stops the agent: `Taken` comes, and all acts get `Taken` until you call `web.hands(id, .Free)`. An act that the page already had says `Done`, with an empty `change`: look again. Call `web.hands(id, .Off)` when the agent is done. It is also a no to all that waits.
 
-What a click of the agent causes, such as a question, a download or a new window, comes to your app in the same way as after a click of the person.
+With `.Asks` each act but `Wait` comes as `Wants` when its turn comes, with the pointer already there, and waits for `web.allow(ticket, yes)`. Show the person `act` (for a password without the text), `on` (the element, as `button "Pay"`, or for a key what has the focus), `site` and `frame` (`https://a.b`, of the page and of the frame in it). The yes counts for this element with these words, at this address. Else the act gets `Gone`.
 
-[chat/drive.blood](chat/drive.blood) has three fixed steps without a model, to copy: the button "Agent" in the demo.
+What a click of the agent causes, such as a question, a download or a new window, comes to your app as after a click of the person. [chat/drive.blood](chat/drive.blood) has three fixed steps without a model, to copy: the button "Agent" in the demo.
 
 Limits:
 
 - While the person has the keys, a page that an agent uses gets `focusin` and `focusout`, but no `focus` and `blur`, and `document.hasFocus()` is false.
-- No drag, no right click, no keys with Command or Control.
-- A frame that CSS has turned, and what is drawn in a canvas: only with `.At`.
-- An act takes at least about 0.6 seconds, so that the person can follow it.
+- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false.
+- A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
+- No drag, no right click, no keys with Command or Control. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
 
 Limits of panels:
 

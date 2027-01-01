@@ -105,7 +105,7 @@ static NSString *cut(NSString *s) {
 - (void)hangs {
     bool waits = false;
     for (WFPlace *s in wf_slots(self.window_id)) if ([s isKindOfClass:WFPanel.class] && ((WFPanel *)s).stands_still && wf_share_process(s.page, self.page)) waits = true;
-    if (!waits) { [self.pointer stop]; [super hangs]; return; }
+    if (!waits) { [self.pointer stop]; [self ends_acting]; [super hangs]; return; }
     __weak WFPanel *me = self; double since = self.asked;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LOOKS_AGAIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ WFPanel *s = me; if (s && !s.dead && !s.hung && s.asking && s.asked == since) [s hangs]; });
 }
