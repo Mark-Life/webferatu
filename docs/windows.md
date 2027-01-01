@@ -35,7 +35,7 @@ what you see
 
 ## Limits
 
-- The widget and the picture of `ui` are sent one after the other. In a scroll a widget can stand beside its place for a moment. On a virtual machine without a graphics card: in 12 of 69 and 13 of 64 pictures of the screen, by at most 31 pixels (two runs, Windows Server 2025). Not tried on a real one.
+- The widget and the picture of `ui` are sent one after the other. In a scroll a widget can stand beside its place for a moment. On a virtual machine without a graphics card: in 85 of 333 pictures of the screen, by at most 45 pixels (5 runs, 9 to 29 pictures in each, Windows Server 2025). Not tried on a real one.
 - While you drag the edge of the window, the old picture stays until you let go.
 - Our script runs in the same world as those of the page. A page with bad intent can send false heights and messages. It can do no more with that than in its own place.
 - `location = ...` in a page does not leave the page. But WebView2 refuses it only after the request is out, so that server hears of it. With `network: false` nothing goes out.
