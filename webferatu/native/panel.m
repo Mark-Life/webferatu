@@ -19,8 +19,8 @@ static uint32_t opened = 0x40000000;
 @end
 
 @interface WFPanel : WFPlace <WKNavigationDelegate, WKUIDelegate>
-// `lost`: the address that nothing was loaded from.
-@property (nonatomic) NSString *store, *why, *told, *lost;
+// `asked`: the last address that the app gave. `lost`: one that nothing was loaded from.
+@property (nonatomic) NSString *store, *why, *told, *asked, *lost;
 @property (nonatomic) int trouble;
 @property (nonatomic) bool soon;
 // The load that counts: one that it ends also fails, but later.
@@ -129,6 +129,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     NSURL *u = [NSURL URLWithString:address];
     if (!u || !for_pages(u)) { [self.page stopLoading]; [self fails:BAD_ADDRESS at:address why:nil]; return; }
     [self clear];
+    self.asked = address;
     self.now = [self.page loadRequest:[NSURLRequest requestWithURL:u]];
 }
 - (void)go:(uint32_t)how to:(NSString *)address {
@@ -136,8 +137,8 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     self.touched = 0; self.halt = false;
     if (self.hung && how != STOP && wf_kill(p)) { self.then = ^{ [me go:how to:address]; }; return; }
     if (how == LOAD) [self load:address];
-    // WebKit does not hear it before the load has begun.
-    else if (how == STOP) { self.halt = p.loading && self.now != self.begun; [p stopLoading]; }
+    // Stopped before it has begun, a load would count as loading for ever. So that waits for its begin.
+    else if (how == STOP) { self.halt = p.loading && self.now != self.begun; if (!self.halt) [p stopLoading]; }
     else if (how == RELOAD && self.lost) [self load:self.lost];
     else if (how == RELOAD) self.now = [p reload];
     else if (how == FORWARD) self.now = [p goForward];
@@ -170,7 +171,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     // Where a page is, a load that was stopped or became a download changes nothing.
     bool stays = w.backForwardList.currentItem && !w.hidden;
     if (n != self.now || ((trouble == HALTED || trouble == NO_PAGE) && stays)) return;
-    [self fails:trouble at:[e.userInfo[NSURLErrorFailingURLErrorKey] absoluteString] ?: @"" why:trouble == OTHER ? e.localizedDescription : nil];
+    [self fails:trouble at:[e.userInfo[NSURLErrorFailingURLErrorKey] absoluteString] ?: self.asked why:trouble == OTHER ? e.localizedDescription : nil];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
     self.asking = self.hung = false;

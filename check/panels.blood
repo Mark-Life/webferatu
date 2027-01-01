@@ -60,7 +60,8 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.web.go(id, .To { address: "$at/held" })
     b.yes("loading is told, with the new address", b.till(mut r) { b => b.web.page(id).loading && b.web.page(id).address.ends_with("/held") })
     b.web.go(id, .Stop)
-    b.yes("stop: the page before stays, with its address", b.till(mut r) { b => !b.web.page(id).loading && b.web.page(id).address.ends_with("/count") })
+    let _ = b.till(mut r) { b => !b.web.page(id).loading }
+    b.is("stop: the page before stays, with its address", "$at/count", if b.web.page(id).loading { "loading" } else { b.web.page(id).address })
     b.yes("and it is seen", Probe.hidden(window) == 0 && b.web.page(id).trouble is .None)
     b.web.go(id, .To { address: "$at/held" })
     b.web.go(id, .To { address: "$at/b" })
@@ -71,7 +72,8 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
 
     b.web.go(id, .To { address: "http://127.0.0.1:1/x" })
     let _ = b.till(mut r) { b => b.web.page(id).trouble is .Some(_) }
-    b.yes("a page that fails hides the one before", Probe.hidden(window) == 1 && b.web.page(id).address == "http://127.0.0.1:1/x")
+    b.yes("a page that fails hides the one before", Probe.hidden(window) == 1)
+    b.is("  and has its own address", "http://127.0.0.1:1/x", b.web.page(id).address)
     b.web.go(id, .Back)
     b.titled(mut r, "back from it shows that again, without a load", "count 3", id)
     b.yes("and it is seen", Probe.hidden(window) == 0)
@@ -84,7 +86,8 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.web.go(id, .To { address: "$at/secret" })
     b.titled(mut r, "a server that wants a password: its own page", "secret", id)
     b.web.go(id, .To { address: "$at/asks" })
-    b.titled(mut r, "alert, confirm, prompt, camera, screen and speech: no, and the page goes on", "false,,no,no,false", id)
+    b.titled(mut r, "alert, confirm, prompt, screen and speech: no, and the page goes on", "false,,no,false", id)
+    b.is("camera and microphone: no, without a question", "3", "${Probe.camera(window)}")
     b.web.go(id, .To { address: "$at/file" })
     b.titled(mut r, "a page with a field for files", "file", id)
     b.press(mut r)
