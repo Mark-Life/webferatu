@@ -5,6 +5,7 @@ namespace webferatu
 enum Input { Key, Save, NoSave, Hang, Crash, Awake }
 
 /// What an engine has of a widget. `work`: something that only this page knows, and has not saved. `saves`: since its last good `save` it saves each change.
+@derive(Copy)
 struct Sheet { n: u32, alive: bool = true, leaving: bool = false, hung: bool = false, crashed: bool = false, used: bool = false, work: bool = false, saves: bool = false }
 struct Desk { sheets: Vec<Sheet> = [], notes: Vec<(u32, Note)> = [], told: u64 = 0, faults: str = "" }
 

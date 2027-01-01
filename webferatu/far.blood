@@ -23,11 +23,14 @@ fn Stage.without_page(s: Stage) -> bool { s is .Waits | .Gone { .. } }
 /// A widget that holds something of the person or the app stays: see README.md. So do all near the screen. They count too.
 pub fn Widgets.keep_loaded(mut w: Widgets, most: u64) { w.most = most }
 
-/// A window higher than this gains nothing by pages farther away: who scrolls in it is not faster.
+/// A higher window counts as this high: who scrolls in it is not faster, so it gains nothing by pages farther away.
 const HIGH: f32 = 700.0
 
-/// Where a widget in this place is, in heights of the window from its edge.
-fn heights_away(r: ui.Rect, high: f32) -> f32 { std.num.max(std.num.max(0.0 - r.y - r.h, r.y - high), 0.0) / std.num.max(high, 1.0) }
+/// Points from a widget in this place to the edge of the window. 0 in the window.
+fn points_away(r: ui.Rect, window: f32) -> f32 { std.num.max(std.num.max(0.0 - r.y - r.h, r.y - window), 0.0) }
+
+/// The same in heights of the window.
+fn heights_away(r: ui.Rect, window: f32) -> f32 { points_away(r, window) / std.num.max(std.num.min(window, HIGH), 1.0) }
 
 /// Heights of the window in a second, from the tops of the widgets now and at the last look.
 /// The first move after a rest says nothing yet, and a page that begins in that frame pushes the widgets one picture ahead of the text. So until the next look it counts as fast.

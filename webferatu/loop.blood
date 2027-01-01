@@ -29,17 +29,16 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
         let selects = if lw.session.scene.eph.selection is .Some(s) { s.anchor != s.head } else { false }
         if w.one_selection(selects) { lw.session.scene.eph.selection = .None; stale = true }
         let window = lw.session.scene.slab.v.vh
-        let high = std.num.min(window, HIGH)
         for i in 0..w.list.len() {
             match lw.session.scene.surface(SURFACES + w.list[i].id.n) {
-                .Some(p) => { if heights_away(p.rect, window) < 1.0 { near = true }; tops.push(p.rect.y); away.push(heights_away(p.rect, high)); places.push(.Some(placed(p, w.list[i].fit.view(), zoom, scale))) }
+                .Some(p) => { if points_away(p.rect, window) < window { near = true }; tops.push(p.rect.y); away.push(heights_away(p.rect, window)); places.push(.Some(placed(p, w.list[i].fit.view(), zoom, scale))) }
                 .None => { tops.push(std.f32.INFINITY); away.push(std.f32.INFINITY); places.push(.None) }
             }
         }
         // `ui` shows a frame with a moved surface in our transaction, and any other by a faster road, where it can overtake. Now it takes all for moved.
         if near { lw.sh.core.last_surfaces.clear() }
         r.restore_slot(slot, move lw)
-        w.look(ui.WindowHost.now_ns(), tops, high)
+        w.look(ui.WindowHost.now_ns(), tops, std.num.min(window, HIGH))
         again = w.choose(away)
         // A new page takes longer than a frame, so what moved is shown before.
         if w.opens() { w.put(places); Engine.settle(w.window, near, again) }

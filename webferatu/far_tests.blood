@@ -215,3 +215,30 @@ test "how far away a place is" {
     let at: fn(f32) -> f32 = { y => heights_away(ui.Rect { x: 0.0, y, w: 10.0, h: 50.0 }, 100.0) }
     assert at(-150.0) == 1.0 && at(-50.0) == 0.0 && at(20.0) == 0.0 && at(100.0) == 0.0 && at(350.0) == 2.5
 }
+
+/// How many of 30 widgets, one each 215 points, begin in the middle of a page, and how many of them stand in the window.
+fn begin_in(window: f32) -> (u64, u64) needs { Book, Engine, std.sys.Host, ui.WindowHost } {
+    let w = Widgets.new()
+    let (away, seen): (Vec<f32>, u64) = ([], 0)
+    for i in 0..30u64 {
+        let _ = w.open("x", Options {})
+        let r = ui.Rect { x: 0.0, y: (i.to_f32() - 15.0) * 215.0 + window / 2.0, w: 700.0, h: 170.0 }
+        if r.y < window && r.y + r.h > 0.0 { seen += 1 }
+        away.push(heights_away(r, window))
+    }
+    w.move_to(5)
+    let _ = Book.read()
+    for _ in 0..30u64 { let _ = w.step(away) }
+    let (begun, here): (u64, u64) = (0, 0)
+    for i in 0..30u64 { if !w.list[i].stage.without_page() { begun += 1; if away[i] == 0.0 { here += 1 } } }
+    assert here == seen
+    (begun, seen)
+}
+
+test "a high window runs all pages that it shows, and not more around it than one of 700 points" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        assert begin_in(700.0) == (14, 4)
+        assert begin_in(1300.0) == (16, 7)
+        assert begin_in(2600.0) == (22, 13)
+    }
+}
