@@ -12,8 +12,16 @@ fn keychain(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let one = Probe.keys_given()
     b.yes("  and WebKit took the answer", one > 0)
     b.end(mut r, id)
+    let port = Probe.listen()
+    let before = Probe.keys_given()
+    let site = b.show(mut r, "<iframe src='http://127.0.0.1:$port/frame-worker'></iframe><script>onmessage=e=>webferatu.send(e.data)</script>", webferatu.Options {})
+    let _ = b.until(mut r, site, LONG) { w => w is .Message { .. } }
+    b.yes("a service worker of a site in a frame stores one", b.count(site) { w => w == .Message { json: "\"stored secret\"" } } == 1)
+    b.yes("  and WebKit took the answer, from the store", Probe.keys_given() > before)
+    b.end(mut r, site)
     let photo = b.web.picture("<p id=p>x<script>(async()=>{$STORES_KEY})().then(x=>console.log(x))</script>", webferatu.Options {}, webferatu.Shot {})
+    let last = Probe.keys_given()
     let what = b.until(mut r, photo, LONG) { w => w is .Picture { .. } }
     b.yes("the same in a picture", if what is .Some(w) && w is .Picture { picture } { picture.console.len() > 0 && picture.console[0].contains("open") } else { false })
-    b.yes("  and WebKit took the answer", Probe.keys_given() > one)
+    b.yes("  and WebKit took the answer", Probe.keys_given() > last)
 }
