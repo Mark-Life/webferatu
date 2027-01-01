@@ -26,6 +26,9 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
             w.focus = focus
             if focus != ui.Id.none() { Engine.unfocus(w.window) }
         }
+        let dialogs = ui.engine.active_modal_range(lw.session.scene.slab.v.decl, lw.session.scene.slab.shown).depth
+        if dialogs > w.dialogs { Engine.unfocus(w.window) }
+        w.dialogs = dialogs
         let selects = if lw.session.scene.eph.selection is .Some(s) { s.anchor != s.head } else { false }
         if w.one_selection(selects) { lw.session.scene.eph.selection = .None; stale = true }
         let window = lw.session.scene.slab.v.vh

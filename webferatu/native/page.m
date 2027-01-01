@@ -1,6 +1,7 @@
 // The page: its scripts, its keys and its menu.
 #include "widget.h"
 #import <QuartzCore/QuartzCore.h>
+#include <objc/runtime.h>
 
 // In a world of its own: the page can neither fake nor stop it.
 // Its height changes our frame, and the frame may change its height again. Such changes come in the same turn as `resize`,
@@ -39,10 +40,25 @@ WKContentWorld *wf_world(void) { return [WKContentWorld worldWithName:@"webferat
 static WKProcessPool *pool(void) { static WKProcessPool *all; if (!all) all = [WKProcessPool new]; return all; }
 #pragma clang diagnostic pop
 
+// A service worker belongs to no page, so for its keys WebKit asks the store. Since macOS 15: before that it goes to the keychain.
+@interface WFKeys : NSObject
+@property (nonatomic) NSData *key;
+@end
+@implementation WFKeys
+- (void)webCryptoMasterKey:(void (^)(NSData *))answer { answer(self.key); }
+@end
+void wf_keep_keys(WKWebsiteDataStore *s, NSData *key) {
+    static char place; WFKeys *k = [WFKeys new]; k.key = key;
+    if (![s respondsToSelector:NSSelectorFromString(@"set_delegate:")]) return;
+    objc_setAssociatedObject(s, &place, k, OBJC_ASSOCIATION_RETAIN);
+    [s setValue:k forKey:@"_delegate"];
+}
+
 WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
     WKWebViewConfiguration *c = [WKWebViewConfiguration new];
     c.processPool = pool();
     c.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+    wf_keep_keys(c.websiteDataStore, slot.secret);
     c.preferences.tabFocusesLinks = YES;
     c.preferences.javaScriptCanOpenWindowsAutomatically = NO;
     c.allowsAirPlayForMediaPlayback = NO;

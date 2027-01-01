@@ -115,9 +115,9 @@ pub fn Widgets.forget(mut w: Widgets, name: str) { w.forgets.push(name.clone()) 
 /// An address as a person types it, made whole: `http` for this computer and for plain numbers, else `https`.
 fn whole(typed: str) -> str {
     let s = typed.trim()
-    if s.is_empty() || s.contains("://") || s.starts_with("about:") || s.starts_with("data:") || s.starts_with("blob:") { return s.clone() }
     let end: u64 = s.len()
     for stop in ["/", "?", "#"] { end = std.num.min(end, s.find(stop) ?? s.len()) }
+    if s.is_empty() || (s.find("://") ?? s.len()) < end || s.starts_with("about:") || s.starts_with("data:") || s.starts_with("blob:") { return s.clone() }
     let host = s[0..end].clone()
     let name = if host.starts_with("[") { host.clone() } else { host[0..host.find(":") ?? host.len()].clone() }
     let number = true

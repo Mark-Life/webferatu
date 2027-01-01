@@ -250,12 +250,13 @@ WFPlace   place.m   where it stands, who has the keys, does it still answer, one
 | Place, round corners, the moving together, the queue of notes, the watch for pages that hang, `run` | Configuration, store, pool of processes, guards, rules for links, height, last picture |
 | `wf_leave_out`: speech and the picture of the screen are off in both, as macOS would ask the person | Keys: a widget gives shortcuts to the app first, a panel last |
 
-- **A page that fails** is not in the list of pages that WebKit keeps, and WebKit still shows the one before. That would stand under an address that is not its own. So we hide it, keep the address for `Reload`, and `Back` shows it again without a load.
+- **A page that fails** is not in the list of pages that WebKit keeps, and WebKit still shows the one before. That would stand under an address that is not its own. So we hide it, keep the address for `Reload`, and `Back` shows it again without a load, or loads it when its process has ended. Until the app asks for something, the hidden page may not go anywhere.
+- **The address** is that of the page that is there. WebKit already names the one that is coming, so a page could stand under the name of another site. Only an address that the app asked for is told before its page comes.
 - **Keys.** WebKit sends a key that the page left to the app once more, as the same object. So the second time we know it: a shortcut is told to Blood, Escape gives the keys back. Nothing of ours sends an event again.
 - **New windows.** WebKit wants a view with the configuration that it gives, or the two pages could not talk, and it wants it at once. So the engine makes the panel and tells of it, with a number of its own, from `0x4000_0000` on. One window for each click.
 - **The end.** Pages that opened each other can share a process. So a panel is asked for an answer once more when it is closed, and its process is ended only if none comes in 2 seconds and no other page lives there. A page that hangs is ended before it is sent somewhere else.
 - **The store** is `WKWebsiteDataStore` with an identifier made from its name. After each load the cookies are written to disk, as a program that ends at once would lose the newest.
-- **Crypto keys** that a page stores are locked with a secret of the app. WebKit would put one into the login keychain of the person. Ours is made from the name of the store. It is not secret, and nothing is lost by that: who can read the store on disk has the cookies too, and could read a file with a secret beside it.
+- **Crypto keys** that a page stores are locked with a secret of the app. WebKit would put one into the login keychain of the person. Ours is made from the name of the store. It is not secret, and nothing is lost by that: who can read the store on disk has the cookies too, and could read a file with a secret beside it. A page asks its delegate for it, a service worker asks the delegate of the store, from macOS 15 on.
 - **Near.** A panel that is drawn counts as near, so it moves together with the page of `ui`, and with the edge of the window.
 
 ## Broken pages

@@ -166,6 +166,8 @@ void wf_moved(uint64_t window);
 
 // page.m
 WKWebViewConfiguration *wf_configuration(WFSlot *slot);
+// What locks the crypto keys that pages of this store keep. Without it WebKit puts one into the keychain of the person.
+void wf_keep_keys(WKWebsiteDataStore *s, NSData *key);
 WKContentWorld *wf_world(void);
 bool wf_app_shortcut(NSEvent *e, uint32_t *letter);
 
