@@ -70,10 +70,11 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.web.go(id, .To { address: "$at/count" })
     b.titled(mut r, "on", "count 3", id)
 
-    b.web.go(id, .To { address: "http://127.0.0.1:1/x" })
-    let _ = b.till(mut r) { b => b.web.page(id).trouble is .Some(_) }
+    let nobody = "http://127.0.0.1:${Probe.site_port()}/x"
+    b.web.go(id, .To { address: nobody.clone() })
+    b.fails(mut r, "a server that is gone", .NoServer, id)
     b.yes("a page that fails hides the one before", Probe.hidden(window) == 1)
-    b.is("  and has its own address", "http://127.0.0.1:1/x", b.web.page(id).address)
+    b.is("  and has its own address", nobody, b.web.page(id).address)
     b.web.go(id, .Back)
     b.titled(mut r, "back from it shows that again, without a load", "count 3", id)
     b.yes("and it is seen", Probe.hidden(window) == 0)
