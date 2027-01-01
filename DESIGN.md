@@ -107,21 +107,25 @@ A widget off the screen has its width too, so it has its height before it is see
 
 A picture is a widget like the others, with the same document, guards and rule for its height. Only its window is another: it is never opened, so macOS shows nothing and no app loses the keys. WebKit stops animations in such a window and paints its controls grey. So ours says that it is on the screen and in use. It is closed after the picture.
 
-These widgets have a queue of their own, so they never touch the frames of the window or the places of its widgets.
+These widgets have a queue of their own, so they never touch the frames of the window or the places of its widgets. The queue stays when the window closes, so their pictures come also then.
 
 ```
 loaded, fonts there ──> a small picture every 0.1 s ──> 0.5 s the same, no open request ──> Ready
-                                │                  └──> 2 s the same, a request is open ──> Ready
-                                ├── 3 s loaded, never the same for so long ───────────────> Moving
-                                └── the time is over ─────────────────────────────────────> TimeUp
-then the real picture ── none within 2 s ─────────────────────────────────────────────────> Stopped, Hung
+the time is over ──┬── the page itself still loads ─────────────────────────────────────> TimeUp
+                   ├── a request is open ───────────────────────────────────────────────> Waiting
+                   └── else ────────────────────────────────────────────────────────────> Moving
+then the real picture ── none within 2 s ───────────────────────────────────────────────> Stopped, Hung
 ```
+
+Only a page that is at rest is taken early. All others get the time that the app gives: a page that says "Loading" looks still too. `_networkRequestsInProgress` of WebKit tells if a request is open. It does not see WebSockets, and not all of what a worker loads. The names in `open`, and the errors of servers in `missing`, come from another undocumented part, the resource load delegate. It never hears the end of a request that the page gave up, so it gives names but decides nothing.
 
 Between two looks the page gets two frames, and at least 4 looks must be the same. Without that, a busy machine takes a page that had no time to move for one at rest.
 
 We look at the picture, not at the scripts: a canvas, WebGL and CSS move in different ways, but all of them change what is seen. Only animations of CSS are asked for as well: macOS 26 does not show them in such a small picture. Another way is to wait for two frames after the load. That shows a chart in the middle of its first movement.
 
 The web view has no background, so the picture is painted on the color `background` of the theme. Our script world turns that color into numbers, as it can be any CSS.
+
+A page can name missing addresses without end, so only 200 are kept, each cut to 2000 letters. Without that limit, 1500 texts of 0.5 MB filled the app with 800 MB. It was no leak: after the close nothing of ours was left, but the memory functions of macOS kept the freed pages.
 
 When the program is killed, macOS ends the process of its page, also one with an endless script: within 1 second in 6 runs.
 
@@ -147,7 +151,7 @@ A block list of WebKit keeps the page from all servers under that name. Otherwis
 
 The page loads once. A request for another page is refused before it is sent. If one got through, its answer would be refused: the second answer for the whole page never replaces it. A jump to `#part` loads nothing and is allowed.
 
-For speech recognition and a picture of the screen macOS would ask the person, before any delegate of ours could say no. So a script takes both away at the start of the page and of each frame. Camera and microphone are refused by the delegate.
+For speech recognition and a picture of the screen macOS would ask the person, before any delegate of ours could say no. So both are turned off in WebKit, by names that Apple does not document: `_features` and `_setEnabled:forFeature:`. A script takes them away too, at the start of the page and of each frame, for a WebKit without these names. Alone it is a weak guard: a new frame that still loads has an empty document where no script has run, and the page can take the object from there. Camera and microphone are refused by the delegate.
 
 The store is in memory, one for each widget. Only `http` and `https` frames may load another page, never the widget itself.
 
@@ -158,7 +162,7 @@ With `network: false` there are four guards. The check proves that nothing comes
 | Content policy in the document | What the page asks for |
 | Block list of WebKit | All loads, also of frames without that policy |
 | A proxy where nobody listens | What still gets to the network, such as early connections |
-| No WebRTC, no WebTransport | What none of the others see |
+| No WebRTC, no WebTransport | What none of the others see. Turned off in WebKit in the same way, with a script as the weak second guard |
 
 If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguarded }`.
 
@@ -177,10 +181,10 @@ If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguard
 | | Needs | Covers |
 |---|---|---|
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
-| `check` | macOS | What we need from the inside of `ui`, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, pictures. No visible window |
-| `tools/picture.sh` | macOS | The command: what it writes, its exit codes, an endless page, and that it is no app in the Dock. On other systems: that it says no |
+| `check` | macOS | What we need from the inside of `ui`, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
+| `tools/picture.sh` | macOS | The command: what it writes, its exit codes, that it never writes over the page, an endless page, and that it is no app in the Dock. On other systems: that it says no |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
-| `check --alike` | the same, the web | The picture of a page against the screen with the same page open, pixel by pixel: light, dark, Chart.js, three.js, D3, Tailwind. No color may differ by more than 64 of 255. A page with one other digit must fail |
+| `check --alike` | the same, the web | The picture of a page against the screen with the same page open, pixel by pixel: light, dark, Chart.js, three.js, D3, Tailwind. No color may differ by more than 64 of 255. A page with one other digit must fail. The gate does not run this: run it after a change of `picture.m` |
 | `check --demo` | the same | The demo, with pictures |
 | `check --lag` | the same, macOS 14.4 | Records each refresh of its own window: a scroll, a scroll while text streams, a virtual list of 80 rows with 20 widgets, and a drag of the corner with a plain page and with that list. The page and the widget show the same ruler: their distance is read from the picture, in a drag also all four edges. `late` after the part shows that it would see an error: each widget then moves one frame late |
 

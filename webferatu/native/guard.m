@@ -2,7 +2,8 @@
 #include "widget.h"
 #import <Network/Network.h>
 
-// Block lists do not cover WebRTC and WebTransport.
+// Block lists do not cover WebRTC and WebTransport. These two scripts are the second guard, for a WebKit without the names in `leave_out`:
+// a page can take the objects out of a new frame before a script runs in it.
 NSString *const WF_GUARD =
     @"for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','WebTransport'])"
      "try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch{}";
@@ -49,9 +50,21 @@ static void in_all_frames(WKWebViewConfiguration *c, NSString *script) {
     [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:script injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:WKContentWorld.pageWorld]];
 }
 
+// What a script can only hide, WebKit itself can leave out.
+static void leave_out(WKPreferences *p, NSArray<NSString *> *names) {
+    SEL all = NSSelectorFromString(@"_features"), set = NSSelectorFromString(@"_setEnabled:forFeature:"), key = NSSelectorFromString(@"key");
+    if (![WKPreferences respondsToSelector:all] || ![p respondsToSelector:set]) return;
+    for (id f in [WKPreferences valueForKey:@"_features"])
+        if ([f respondsToSelector:key] && [names containsObject:[f valueForKey:@"key"]]) ((void (*)(id, SEL, BOOL, id))[p methodForSelector:set])(p, set, NO, f);
+}
+
 void wf_guard(WKWebViewConfiguration *c, bool online, bool local, void (^then)(bool)) {
+    leave_out(c.preferences, @[@"SpeechRecognitionEnabled", @"ScreenCaptureEnabled"]);
     in_all_frames(c, NO_QUESTIONS);
-    if (!online || !local) in_all_frames(c, WF_GUARD);
+    if (!online || !local) {
+        leave_out(c.preferences, @[@"PeerConnectionEnabled", @"WebTransportEnabled"]);
+        in_all_frames(c, WF_GUARD);
+    }
     if (!online) {
         // Port 9 of this computer: nothing listens there, and no way around it is allowed.
         nw_proxy_config_t p = nw_proxy_config_create_http_connect(nw_endpoint_create_host("127.0.0.1", "9"), NULL);

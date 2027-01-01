@@ -20,17 +20,18 @@ test "one picture: opened with its width, asked once, answered once, closed" {
         let (w, id) = one(Shot { width: 300.0, within: 4.0 })
         w.wait(0.0)
         assert Book.read() == "room1:300 picture1:4 "
-        Book.give(1, .Size { content: 260.0 })
+        Book.give(1, .Size { content: 260.0, wide: 700.0 })
         Book.give(1, .Told { what: .Message { json: "1" } })
         Book.give(1, .Told { what: .Console { level: "log", text: "hello" } })
         Book.give(1, .Told { what: .Console { level: "warn", text: "old" } })
         Book.give(1, .Told { what: .Console { level: "error", text: "bad" } })
         Book.give(1, .Told { what: .Console { level: "error", text: "not loaded: http://x/y" } })
+        Book.give(1, .Told { what: .Console { level: "open", text: "http://x/z" } })
         Book.give(1, .Told { what: .Stopped { why: .Hung } })
         Book.give(1, png(.Ready))
         Book.give(1, png(.Ready))
         w.wait(0.0)
-        let p = Picture { png: [1, 2], width: 720.0, height: 200.0, content: 260.0, end: .Ready, console: ["hello", "old"], errors: ["bad"], missing: ["http://x/y"] }
+        let p = Picture { png: [1, 2], width: 720.0, height: 200.0, content: 260.0, wide: 700.0, end: .Ready, console: ["hello", "old"], errors: ["bad"], missing: ["http://x/y"], open: ["http://x/z"] }
         assert p.cut()
         assert w.events() == [Event { id, what: .Picture { picture: p } }]
         assert Book.read() == "close1@${hidden(0)} " && w.list.is_empty()
@@ -68,7 +69,7 @@ test "an open widget: one picture for each call, it stays, and the app hears the
         w.move_to(5)
         w.picture_of(id)
         w.picture_of(id)
-        w.send()
+        w.send(false)
         assert Book.read() == "open1@5 picture1:0 picture1:0 "
         Book.give(1, .Told { what: .Console { level: "log", text: "hello" } })
         Book.give(1, png(.Now))
@@ -91,13 +92,13 @@ test "pictures that were asked for come from the new window or the new page" {
         let id = w.open("a", Options {})
         w.move_to(5)
         w.picture_of(id)
-        w.send()
+        w.send(false)
         w.picture_of(id)
         w.move_to(6)
-        w.send()
+        w.send(false)
         assert Book.read() == "open1@5 picture1:0 close1@5 open1@6 picture1:0 picture1:0 "
         w.reload(id)
-        w.send()
+        w.send(false)
         assert Book.read() == "close1@6 open1@6 picture1:0 picture1:0 "
     }
 }
@@ -126,5 +127,35 @@ test "the app keeps 200 lines, and not all of a long one" {
         w.wait(0.0)
         let p = w.pictures()
         assert p[0].console.len() == LINES && p[0].console[0].len() == LONGEST + 3
+    }
+}
+
+test "a page that talks much hides no error" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let (w, _id) = one(Shot {})
+        for level in ["log", "error"] { for _ in 0..300u64 { Book.give(1, .Told { what: .Console { level: level.clone(), text: "x" } }) } }
+        for n in 0..300u64 { Book.give(1, .Told { what: .Console { level: "error", text: "not loaded: $n" } }); Book.give(1, .Told { what: .Console { level: "open", text: "$n" } }) }
+        Book.give(1, png(.Waiting))
+        w.wait(0.0)
+        let p = w.pictures()
+        assert p[0].console.len() == LINES && p[0].errors.len() == LINES && p[0].missing.len() == LINES && p[0].open.len() == LINES
+        assert p[0].missing[0] == "0" && p[0].end == .Waiting
+    }
+}
+
+test "the window closes: a page that nobody sees stays, an open widget does not" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let _ = w.open("a", Options {})
+        let _ = w.picture("b", Options {}, Shot {})
+        w.move_to(5)
+        w.send(false)
+        let _ = Book.read()
+        w.move_to(0)
+        w.send(true)
+        assert Book.read() == "close1@5 "
+        let _ = w.picture("c", Options {}, Shot {})
+        w.send(true)
+        assert Book.read() == "room3:720 picture3:10 "
     }
 }

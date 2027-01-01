@@ -54,4 +54,5 @@ uint32_t check_unseen(uint64_t h) { return 0; }
 uint32_t check_unseen_process(uint64_t h) { return 0; }
 uint32_t check_kill_unseen(uint64_t h) { return 0; }
 uint32_t check_on_screen(void) { return 0; }
+uint32_t check_rooms(void) { return 0; }
 uint32_t check_footprint(uint32_t pid) { return 0; }

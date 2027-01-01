@@ -52,9 +52,9 @@ test "what is asked before there is a window waits, in its order" {
         let ticket = w.run(b, "return 1")
         assert Book.read() == ""
         w.move_to(5)
-        w.send()
+        w.send(false)
         assert Book.read() == "open1@5 open2@5 tell1:1 style2:true run2:return 1#$ticket "
-        w.send()
+        w.send(false)
         assert Book.read() == ""
     }
 }
@@ -63,10 +63,10 @@ test "a new window loads all again, a closed one is left" {
     provide { Paper(), Written } {
         let (w, _a, b) = two()
         w.move_to(5)
-        w.send()
+        w.send(false)
         w.close(b)
         w.move_to(6)
-        w.send()
+        w.send(false)
         assert Book.read() == "open1@5 open2@5 close2@5 close1@5 open1@6 "
     }
 }
@@ -75,12 +75,12 @@ test "a window that closes and opens again, with a request between" {
     provide { Paper(), Written } {
         let (w, a, _b) = two()
         w.move_to(5)
-        w.send()
+        w.send(false)
         w.move_to(0)
         w.tell(a, "1")
         w.reload(a)
         w.move_to(6)
-        w.send()
+        w.send(false)
         assert Book.read() == "open1@5 open2@5 close1@5 close2@5 open1@6 open2@6 tell1:1 "
     }
 }
@@ -89,10 +89,10 @@ test "loaded again twice before a frame: closed and opened once" {
     provide { Paper(), Written } {
         let (w, a, _b) = two()
         w.move_to(5)
-        w.send()
+        w.send(false)
         w.reload(a)
         w.reload(a)
-        w.send()
+        w.send(false)
         assert Book.read() == "open1@5 open2@5 close1@5 open1@5 "
     }
 }
@@ -107,7 +107,7 @@ test "each ticket has one answer, also when the page ends before" {
     provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
         let (w, a, _b) = two()
         w.move_to(5)
-        w.send()
+        w.send(false)
         let crash = w.run(a, "1")
         Book.give(1, .Told { what: .Stopped { why: .Crashed } })
         Book.give(1, .Told { what: .Answer { ticket: crash, result: .Ok("late") } })
@@ -117,11 +117,11 @@ test "each ticket has one answer, also when the page ends before" {
         assert w.errors() == [after]
         w.reload(a)
         let again = w.run(a, "3")
-        w.send()
+        w.send(false)
         w.reload(a)
         assert w.errors() == [again]
         let moved = w.run(a, "4")
-        w.send()
+        w.send(false)
         w.move_to(6)
         assert w.errors() == [moved]
         let good = w.run(a, "5")
@@ -136,14 +136,14 @@ test "a closed widget is asked nothing and tells nothing" {
     provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
         let (w, a, _b) = two()
         w.move_to(5)
-        w.send()
+        w.send(false)
         let _ = Book.read()
         w.close(a)
         w.tell(a, "1")
         w.reload(a)
         Book.give(1, .Told { what: .Awake })
         assert !w.listen()
-        w.send()
+        w.send(false)
         assert Book.read() == "close1@5 " && w.events().is_empty() && w.height(a) == 0.0
     }
 }
@@ -151,11 +151,11 @@ test "a closed widget is asked nothing and tells nothing" {
 test "heights: events, and a new frame only when one changed" {
     provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
         let (w, a, b) = two()
-        Book.give(1, .Size { content: 200.0 })
-        Book.give(2, .Size { content: 90.0 })
+        Book.give(1, .Size { content: 200.0, wide: 700.0 })
+        Book.give(2, .Size { content: 90.0, wide: 700.0 })
         assert w.listen()
         assert w.events() == [Event { id: a, what: .Height { points: 200.0, content: 200.0 } }, Event { id: b, what: .Height { points: 50.0, content: 90.0 } }]
-        Book.give(1, .Size { content: 200.0 })
+        Book.give(1, .Size { content: 200.0, wide: 700.0 })
         assert !w.listen() && w.events().is_empty()
         w.resize(a, .Fit { most: 150.0 })
         w.resize(b, .Fit { most: 150.0 })
@@ -166,7 +166,7 @@ test "heights: events, and a new frame only when one changed" {
 test "stopped, awake, and loaded again with the height it had" {
     provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
         let (w, a, _b) = two()
-        Book.give(1, .Size { content: 200.0 })
+        Book.give(1, .Size { content: 200.0, wide: 700.0 })
         Book.give(1, .Told { what: .Stopped { why: .Hung } })
         let _ = w.listen()
         assert w.stopped(a) == .Some(.Hung)
@@ -185,11 +185,11 @@ test "without a window of macOS the engine of the system says no, and the app he
         let w = Widgets.new()
         let id = w.open("<p>", Options {})
         w.tell(id, "1")
-        w.send()
+        w.send(false)
         assert w.events() == [Event { id, what: .Stopped { why: .NotSupported } }]
         assert w.stopped(id) == .Some(.NotSupported) && w.height(id) == 120.0
         assert !w.listen()
         w.close(id)
-        w.send()
+        w.send(false)
     }
 }

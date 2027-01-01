@@ -27,8 +27,9 @@ static void *answer(void *arg) {
     note(path);
     const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : "text/plain";
     const char *body = strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*');try{webkit.messageHandlers.webferatu.postMessage('message:\"from the frame\"')}catch{}</script>" : "";
-    // One that takes its time, one that never ends, and one that is not there.
+    // Two that take their time, one that never ends, and one that is not there.
     if (strstr(path, "slow")) sleep(1);
+    if (strstr(path, "later")) sleep(3);
     if (strstr(path, "never")) sleep(60);
     if (n) dprintf(c, "HTTP/1.1 %s\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strstr(path, "gone") ? "404 Not Found" : "200 OK", type, strlen(body), body);
     close(c);

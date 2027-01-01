@@ -33,6 +33,7 @@ pub extern service Probe {
     fn unseen_process(window: u64) -> u32 = "check_unseen_process"
     fn kill_unseen(window: u64) -> u32 = "check_kill_unseen"
     fn footprint(pid: u32) -> u32 = "check_footprint"
+    fn rooms() -> u32 = "check_rooms"
     fn on_screen() -> u32 = "check_on_screen"
     fn dvorak(command: u32) -> u32 = "check_dvorak"
     fn camera(window: u64) -> u32 = "check_camera"

@@ -54,3 +54,18 @@ const CHART: str = "<canvas id=c></canvas><script src='https://cdn.jsdelivr.net/
 const THREE: str = r#"<style>canvas{display:block}</style><script type=module>import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';const r=new T.WebGLRenderer({antialias:true});r.setSize(innerWidth,300);document.body.append(r.domElement);const s=new T.Scene();s.background=new T.Color('#224');const k=new T.PerspectiveCamera(50,innerWidth/300,.1,100);k.position.z=4;const m=new T.Mesh(new T.BoxGeometry(),new T.MeshNormalMaterial());m.rotation.set(.5,.6,0);s.add(m);r.render(s,k)</script>"#
 const D3: str = r#"<svg id=s width=600 height=200></svg><script src="https://cdn.jsdelivr.net/npm/d3@7.9.0"></script><script>d3.select('#s').selectAll('rect').data([30,80,45,60,20]).enter().append('rect').attr('x',(d,i)=>i*110+10).attr('width',90).attr('y',200).attr('height',0).attr('fill','steelblue').transition().duration(900).delay((d,i)=>i*100).attr('y',d=>200-2*d).attr('height',d=>2*d)</script>"#
 const TAILWIND: str = r#"<script src="https://cdn.tailwindcss.com"></script><div class="p-6 m-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-fuchsia-600 text-white"><h1 class="text-2xl font-bold">Tailwind</h1><div class="grid grid-cols-3 gap-4 mt-4"><div class="bg-white/20 p-4 rounded">A</div><div class="bg-white/20 p-4 rounded">B</div><div class="bg-white/20 p-4 rounded">C</div></div></div>"#
+
+/// Three frames that still load. Their documents are empty at once, and no script of ours has run in them. `look(w)` says what is there.
+const FRAMES: str = r#"<p>x<script>
+const frame=src=>{const f=document.createElement('iframe');f.src=src;document.body.append(f);return f.contentWindow};
+const all=()=>({javascript:look(frame('javascript:1')),web:look(frame('http://@HOST@/frame')),blob:look(frame(URL.createObjectURL(new Blob(['<p>x'],{type:'text/html'}))))});
+self.kept=[];
+</script>"#
+const TALKS: str = r#"<script>
+const look=w=>{const R=w.RTCPeerConnection;if(R)try{const p=new R({iceServers:[{urls:'stun:@HOST@'}]});kept.push(p);p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}return [typeof R,typeof w.WebTransport]+''};
+webferatu.send(all())
+</script>"#
+const SPEAKS: str = r#"<script>
+const look=w=>{const S=w.webkitSpeechRecognition,m=w.navigator.mediaDevices;let s='no speech';if(S){s='SPEECH';try{const t=new S;kept.push(t);t.start()}catch(e){s+=' '+e.name}}return s+(String(m&&m.getDisplayMedia).includes('native code')?', SCREEN':'')};
+webferatu.send(all())
+</script>"#

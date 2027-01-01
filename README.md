@@ -119,22 +119,33 @@ let id = web.picture(html, webferatu.Options {}, webferatu.Shot { width: 640.0, 
 
 | Field of `Shot` | Default | |
 |---|---|---|
-| `width` | 720 | Points, up to 4000. Give it the width your widget will have |
+| `width` | 720 | Points, 1 to 4000. Give it the width your widget will have |
 | `scale` | 1 | Pixels for one point, 1 to 3. A Mac shows 2 |
-| `within` | 10 | The most seconds for the page to come to rest, up to 120 |
+| `within` | 10 | The most seconds for the page to come to rest, 0.1 to 120 |
 
-Theme, network and the most height come from `Options`. Nothing is higher than 16000 pixels or larger than 25 million pixels.
+Theme, network and the most height come from `Options`. Nothing is higher than 16000 pixels or larger than 25 million pixels. A value out of range becomes the nearest one in it; the command refuses it.
 
 | Field of `Picture` | |
 |---|---|
 | `png`, `width`, `height` | The picture, and its size in points |
-| `content`, `cut()` | The height of the whole page, and if the picture shows less |
-| `end` | `Ready`: all was loaded and it stood still. `Moving`: all was loaded, but it moves without end. `TimeUp`: still loading when the time was over. `Now`: an open widget. `Stopped`: no picture, and why |
-| `console`, `errors`, `missing` | The first 200 lines, and the addresses that did not load |
+| `content`, `wide`, `cut()` | The height and the width of the whole page, and if the picture shows less. `content` 0: there is nothing in the page |
+| `end` | How it ended, see below |
+| `console`, `errors` | The first 200 lines of each |
+| `missing` | Addresses and fonts that did not load, also those that a server answered with an error |
+| `open` | Addresses without an answer yet, when `end` is `Waiting`. One that the page gave up itself can be among them |
 
-One answer comes for each picture, also when the page crashes or hangs, but not after `web.close(id)`. After it the page and its process are gone.
+| `end` | |
+|---|---|
+| `Ready` | All was loaded and it stood still |
+| `Moving` | All was loaded, but it still moved when the time was over |
+| `Waiting` | It still asked the web for something when the time was over. The picture may not be done |
+| `TimeUp` | The page itself was still loading when the time was over |
+| `Now` | An open widget, as it is |
+| `Stopped` | No picture, and why |
 
-A page is ready when it is loaded, its fonts are there, it asks the web for nothing and it looked the same for 0.5 seconds. So a chart that moves at its start is shown at its end. One that keeps a request open, as for news, is taken after 2 seconds without a change, one that never rests after 3 seconds.
+One answer comes for each picture, also when the page crashes or hangs or your window closes, but not after `web.close(id)`. After it the page and its process are gone.
+
+A page is ready when it is loaded, its fonts are there, it asks the web for nothing and it looked the same for 0.5 seconds. So a chart that moves at its start is shown at its end. A page that never rests, or keeps a request open as for news, takes all of `within`: give a smaller one for such a page.
 
 On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page 749 to 766 ms, one with Chart.js from the web 1799 to 1925 ms. The first of all took 871 ms. Their processes had 16 and 30 MB.
 
@@ -148,10 +159,10 @@ blood build webferatu.picture.main -o webferatu-picture
 ```
 
 ```json
-{"png":"page.png","end":"ready","width":640.0,"height":179.0,"content":179.0,"cut":false,"console":["hello {\"a\":1}"],"errors":[],"missing":[]}
+{"png":"page.png","end":"ready","width":640.0,"height":179.0,"content":179.0,"wide":640.0,"cut":false,"console":["hello {\"a\":1}"],"errors":[],"missing":[],"open":[]}
 ```
 
-Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` tells the options. It took 0.9 to 1.3 seconds for the simple page, 2.0 for the chart, and 21 MB beside the process of the page: 5 runs each.
+Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` tells the options. It never writes over the page itself. It took 0.9 to 1.3 seconds for the simple page, 2.0 for the chart, and 21 MB beside the process of the page: 5 runs each.
 
 ## Always
 
@@ -176,7 +187,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - In a frame inside the page, `100vh` and `100vw` are those of the widget, not of the frame. `height: 100%` follows the frame.
 - After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
 - A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
-- Pictures: what comes later than 0.5 seconds after all stands still, such as a timer of 2 seconds, is not in them. They stand on the `background` of the theme: give it that of your app. On macOS 26 a part that CSS moves without end is shown as if it stood still. A `fetch` or a background picture in CSS that a server answers with an error is not in `missing`.
+- Pictures: a page that looks still can have more to come. Not seen are a timer of more than 0.5 seconds, a WebSocket, and a worker that still counts or loads: such a page is called `Ready` too early. They stand on the `background` of the theme: give it that of your app. On macOS 26 a part that CSS moves without end is shown as if it stood still. When 20 pictures begin together, the app can stand still for about 0.4 seconds.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
 - Tab goes out of a widget, but not from `ui` into one: click it.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
@@ -184,7 +195,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - All widgets stay loaded, also far from the screen. Ten small ones on an Apple M4: 109 MB in their ten processes. More than ten, or large ones: not measured.
 - VoiceOver: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- It uses four names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:` and `_networkRequestsInProgress`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for open requests.
+- It uses seven names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for open requests, or does not name them. Without the last two only scripts hide WebRTC, WebTransport, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen.
 
 ## Tests
 

@@ -135,7 +135,7 @@ static NSMutableArray<WFSlot *> *slots;
             self.wide = a[1].doubleValue;
             // A page has no height while its scripts still load. One that asks for the height of its window then must get the whole frame.
             if (a[0].doubleValue > 0) self.sized = true;
-            wf_note(self, SIZE, a[0].doubleValue, 0, 0, nil);
+            wf_note(self, SIZE, a[0].doubleValue, self.wide, 0, nil);
         }
         return;
     }
@@ -234,6 +234,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     [s addSubview:s.box];
     if (blood) [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood]; else [w.contentView addSubview:s];
     [slots addObject:s];
+    if (s.room) wf_follow_loads(s);
     NSString *html = text(page, len); __weak WFSlot *me = s;
     wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
         if (!me || me.dead) return;

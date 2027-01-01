@@ -25,6 +25,9 @@ uint32_t check_footprint(uint32_t pid) {
     return pid && !proc_pid_rusage((int)pid, RUSAGE_INFO_V4, (rusage_info_t *)&i) ? (uint32_t)(i.ri_phys_footprint >> 20) : 0;
 }
 
+// The windows of pictures that are not closed.
+uint32_t check_rooms(void) { @autoreleasepool { uint32_t n = 0; for (NSWindow *w in NSApp.windows) n += [w.className isEqual:@"WFRoom"]; return n; } }
+
 // Is a window of this program on the screen?
 uint32_t check_on_screen(void) { @autoreleasepool {
     NSArray *all = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionAll, kCGNullWindowID));

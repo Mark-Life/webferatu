@@ -5,7 +5,7 @@ namespace webferatu
 const SURFACES: u32 = 0x57_0000
 
 /// `loaded`: the engine has it. If not, an `Open` waits. `runs`: tickets without an answer.
-struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None, loaded: bool = false, runs: Vec<u32> = [], shot: Option<Shot> = .None, pictures: u32 = 0, lines: Vec<Line> = [] }
+struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None, loaded: bool = false, runs: Vec<u32> = [], shot: Option<Shot> = .None, pictures: u32 = 0, wide: f32 = 0.0, lines: Vec<Line> = [] }
 
 enum Ask { Open { n: u32 }, Close { n: u32, hidden: bool }, Style { n: u32 }, Tell { n: u32, json: str }, Run { n: u32, script: str, ticket: u32 }, Picture { n: u32 } }
 
@@ -16,13 +16,15 @@ pub struct Widgets {
     priv made: u32 = 0
     priv tickets: u32 = 0
     priv window: u64 = 0
+    /// The queue of the widgets that nobody sees.
+    priv home: u64 = 0
     priv focus: ui.Id = ui.Id.none()
     priv away: Away = Away {}
 }
 
 pub fn Widgets.new() -> Widgets { Widgets {} }
 
-fn Widgets.spot(w: Widgets, n: u32) -> Spot { Spot { window: if w.at(Id { n }) is .Some(i) && w.list[i].shot is .Some(_) { hidden(w.window) } else { w.window }, n } }
+fn Widgets.spot(w: Widgets, n: u32) -> Spot { Spot { window: if w.at(Id { n }) is .Some(i) && w.list[i].shot is .Some(_) { w.home } else { w.window }, n } }
 
 fn Widgets.at(w: Widgets, id: Id) -> Option<u64> {
     for i in 0..w.list.len() { if w.list[i].id == id { return .Some(i) } }
@@ -129,10 +131,18 @@ fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
     if why != .Hung { w.no_answers(i, "the widget has stopped"); w.no_pictures(i, why) }
 }
 
-fn Widgets.send(mut w: Widgets) needs { Engine } {
+fn Widgets.unseen(w: Widgets, ask: Ask) -> bool {
+    let n = match ask { .Close { hidden: away, .. } => return away, .Open { n } | .Style { n } | .Tell { n, .. } | .Run { n, .. } | .Picture { n } => n }
+    if w.at(Id { n }) is .Some(i) { w.list[i].shot is .Some(_) } else { false }
+}
+
+/// `only_unseen`: there is no window, so what needs one waits.
+fn Widgets.send(mut w: Widgets, only_unseen: bool) needs { Engine } {
+    if w.home == 0 { w.home = hidden(w.window) }
     for ask in move std.mem.take(mut w.asks) {
+        if only_unseen && !w.unseen(ask) { w.asks.push(move ask); continue }
         match move ask {
-            .Close { n, hidden: away } => Engine.close(Spot { window: if away { hidden(w.window) } else { w.window }, n })
+            .Close { n, hidden: away } => Engine.close(Spot { window: if away { w.home } else { w.window }, n })
             .Open { n } => {
                 let .Some(i) = w.at(Id { n }) else { continue }
                 w.list[i].loaded = true
@@ -159,9 +169,9 @@ fn Widgets.send(mut w: Widgets) needs { Engine } {
 fn Widgets.move_to(mut w: Widgets, window: u64) needs { Engine } {
     if window == w.window { return }
     let asks = std.mem.take(mut w.asks)
-    for ask in move asks { if ask is .Close { n, hidden: away } { Engine.close(Spot { window: if away { hidden(w.window) } else { w.window }, n }) } else { w.asks.push(move ask) } }
+    for ask in move asks { if ask is .Close { n, hidden: away } { Engine.close(Spot { window: if away { w.home } else { w.window }, n }) } else { w.asks.push(move ask) } }
     for i in 0..w.list.len() {
-        if !w.list[i].loaded { continue }
+        if !w.list[i].loaded || w.list[i].shot is .Some(_) { continue }
         Engine.close(w.spot(w.list[i].id.n))
         w.again(i)
     }
@@ -171,7 +181,7 @@ fn Widgets.move_to(mut w: Widgets, window: u64) needs { Engine } {
 /// Takes the notes of the engine. True when a height changed.
 fn Widgets.listen(mut w: Widgets) -> bool needs { Engine, ui.WindowHost } {
     let changed = w.listen_to(w.window)
-    let _ = w.listen_to(hidden(w.window))
+    if w.home != 0 { let _ = w.listen_to(w.home) }
     changed
 }
 
@@ -183,7 +193,8 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
         let id = Id { n }
         if w.list[i].shot is .Some(_) { w.hear(i, move note); continue }
         match move note {
-            .Size { content } => {
+            .Size { content, wide } => {
+                w.list[i].wide = wide
                 if w.list[i].fit.take(content) {
                     changed = true
                     let f = w.list[i].fit

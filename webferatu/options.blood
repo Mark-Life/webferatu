@@ -41,9 +41,11 @@ pub struct Shot {
 pub enum End {
     /// All was loaded and it stood still.
     Ready
-    /// All was loaded, but it moves without end.
+    /// All was loaded, but it still moved when the time was over.
     Moving
-    /// It was still loading when the time was over: the picture shows what was there.
+    /// The page was loaded, but still asked the web for something when the time was over: `open` says what. Its picture may not be done.
+    Waiting
+    /// The page itself was still loading when the time was over: the picture shows what was there.
     TimeUp
     /// An open widget as it was at this moment.
     Now
@@ -51,8 +53,10 @@ pub enum End {
     Stopped { why: Why }
 }
 
-@derive(Eq, Show)
-pub struct Line { pub level: str, pub text: str }
+@derive(Copy, Eq)
+enum Sort { Console, Error, Missing, Open }
+
+struct Line { sort: Sort, text: str }
 
 @derive(Eq, Show)
 pub struct Picture {
@@ -61,17 +65,21 @@ pub struct Picture {
     /// Of the picture, in points.
     pub width: f32
     pub height: f32
-    /// The height of the whole page. The picture is cut when it is larger than `height`.
+    /// The height and the width of the whole page. 0 high: there is nothing in it. See `cut`.
     pub content: f32
+    pub wide: f32
     pub end: End
-    /// The console, without errors. This and the two below go back to the load, and hold the first 200 lines, each of at most 2000 letters.
+    /// The console, without errors. This and the lists below go back to the load. Each holds the first 200, cut to about 2000 letters.
     pub console: Vec<str>
     pub errors: Vec<str>
     /// Addresses that did not load.
     pub missing: Vec<str>
+    /// Addresses that had no answer yet, when `end` is `Waiting`. One that the page gave up itself can be among them.
+    pub open: Vec<str>
 }
 
-pub fn Picture.cut(p: Picture) -> bool { p.content > p.height }
+/// The page is higher or wider than the picture shows.
+pub fn Picture.cut(p: Picture) -> bool { p.content > p.height || p.wide >= p.width + 1.0 }
 
 @derive(Copy, Eq, Show)
 pub enum Why {

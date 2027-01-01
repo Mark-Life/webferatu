@@ -8,7 +8,7 @@ webferatu-picture PAGE.html [options]     PAGE - reads the HTML from standard in
   --width POINTS   the width the widget will have, default 720
   --height POINTS  the most height, default 4000. A higher page is cut
   --scale 1..3     pixels for one point, default 1
-  --seconds N      the most time for the page to come to rest, default 10
+  --seconds N      the most time for the page to come to rest, default 10, up to 120
   --dark           dark theme
   --offline        no network
   --no-localhost   no servers on this computer
@@ -16,12 +16,14 @@ webferatu-picture PAGE.html [options]     PAGE - reads the HTML from standard in
 Writes the picture and one line of JSON to standard output:
   png      the file, or null when there is no picture
   end      ready    all was loaded and it stood still
-           moving   all was loaded, but it moves without end
-           time-up  it was still loading when the time was over
+           moving   all was loaded, but it still moved when the time was over
+           waiting  it still asked the web for something when the time was over: see open
+           time-up  the page itself was still loading when the time was over
            hung, crashed, unguarded, not-supported: no picture
   width, height    of the picture, in points
-  content  the height of the whole page; cut: it is higher than the picture
-  console, errors, missing (addresses that did not load)
+  content, wide    height and width of the whole page; cut: the picture does not show all of it
+                   content 0: there is nothing in the page
+  console, errors, missing (addresses that did not load), open (addresses without an answer yet)
 Exit code: 0 with a picture, 1 without, 2 when the call was wrong.
 """
 
@@ -30,7 +32,7 @@ struct Call { page: str = "", out: str = "", options: webferatu.Options = webfer
 enum Wrong { Call { why: str } }
 
 @derive(std.Json)
-struct Report { png: Option<str>, end: str, width: f32, height: f32, content: f32, cut: bool, console: Vec<str>, errors: Vec<str>, missing: Vec<str> }
+struct Report { png: Option<str>, end: str, width: f32, height: f32, content: f32, wide: f32, cut: bool, console: Vec<str>, errors: Vec<str>, missing: Vec<str>, open: Vec<str> }
 
 fn read(args: Vec<str>) -> Call fails { Wrong } {
     let c = Call {}
@@ -54,10 +56,10 @@ fn read(args: Vec<str>) -> Call fails { Wrong } {
         i += 1
         match name {
             "--out" => c.out = value
-            "--width" => c.shot.width = number(name, value, 4000.0)?
-            "--height" => c.options.height = .Fit { most: number(name, value, 16000.0)? }
-            "--scale" => c.shot.scale = number(name, value, 3.0)?
-            "--seconds" => c.shot.within = number(name, value, 120.0)?
+            "--width" => c.shot.width = number(name, value, 1.0, 4000.0)?
+            "--height" => c.options.height = .Fit { most: number(name, value, 1.0, 16000.0)? }
+            "--scale" => c.shot.scale = number(name, value, 1.0, 3.0)?
+            "--seconds" => c.shot.within = number(name, value, 0.1, 120.0)?
             _ => fail .Call { why: "not known: $name" }
         }
     }
@@ -66,9 +68,9 @@ fn read(args: Vec<str>) -> Call fails { Wrong } {
     c
 }
 
-fn number(name: str, value: str, most: f64) -> f32 fails { Wrong } {
+fn number(name: str, value: str, least: f64, most: f64) -> f32 fails { Wrong } {
     let n = std.num.parse_f64(value) ?? 0.0
-    if !(n > 0.0 && n <= most) { fail .Call { why: "$name must be a number up to $most, not: $value" } }
+    if !(n >= least && n <= most) { fail .Call { why: "$name must be a number from $least to $most, not: $value" } }
     n.to_f32()
 }
 
@@ -76,6 +78,7 @@ fn word(end: webferatu.End) -> str {
     match end {
         .Ready | .Now => "ready"
         .Moving => "moving"
+        .Waiting => "waiting"
         .TimeUp => "time-up"
         .Stopped { why } => match why { .Crashed => "crashed", .Hung => "hung", .Unguarded => "unguarded", .NotSupported => "not-supported" }
     }
@@ -102,9 +105,11 @@ pub fn main() -> u8 {
         let c = read(args) catch { Wrong.Call { why } => { std.sys.Stdio.eprintln("webferatu-picture: $why\n$HELP"); return 2 } }
         let html = (if c.page == "-" { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } else { std.sys.Fs.read_text(c.page)? }) catch { _ => { std.sys.Stdio.eprintln("webferatu-picture: cannot read ${c.page} as text"); return 2 } }
         let out = c.out.clone()
+        let there = std.sys.Fs.read(out) ?? []
+        if !html.is_empty() && there == std.bytes.of_str(html) { std.sys.Stdio.eprintln("webferatu-picture: $out is the page itself. Give another name with --out"); return 2 }
         let p = take(html, move c.options, c.shot)
         let good = !p.png.is_empty()
-        let report = Report { png: if good { .Some(out.clone()) } else { .None }, end: word(p.end), width: p.width, height: p.height, content: p.content, cut: good && p.cut(), console: p.console.clone(), errors: p.errors.clone(), missing: p.missing.clone() }
+        let report = Report { png: if good { .Some(out.clone()) } else { .None }, end: word(p.end), width: p.width, height: p.height, content: p.content, wide: p.wide, cut: good && p.cut(), console: p.console.clone(), errors: p.errors.clone(), missing: p.missing.clone(), open: p.open.clone() }
         if good { std.sys.Fs.write(out, p.png) catch { _ => { std.sys.Stdio.eprintln("webferatu-picture: cannot write $out"); return 2 } } }
         let said = say("${std.json.encode(report)}\n")
         if said > 0 { said } else if good { 0 } else { 1 }

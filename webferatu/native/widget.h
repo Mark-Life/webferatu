@@ -36,6 +36,7 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) uint64_t turn, unread, heavy;
 @property (nonatomic) bool dropped;
 @property (nonatomic) NSMutableSet<NSString *> *missing;
+@property (nonatomic) NSMutableDictionary<NSNumber *, NSString *> *loads;
 @property (nonatomic) NSSize view;
 // Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
 @property (nonatomic) NSRect stands;
@@ -53,6 +54,7 @@ WFSlot *wf_find(uint64_t window, uint32_t n);
 
 // picture.m
 WFRoom *wf_room(float width, float scale);
+void wf_follow_loads(WFSlot *s);
 // Tells once what the page could not load.
 void wf_missing(WFSlot *s, NSString *what);
 

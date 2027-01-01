@@ -14,8 +14,8 @@ pub struct Room { pub width: f32, pub scale: f32 }
 
 /// What an engine tells about a widget.
 pub enum Note {
-    /// The height of the page.
-    Size { content: f32 }
+    /// The height and the width of the page.
+    Size { content: f32, wide: f32 }
     /// A shortcut of the app, pressed while the widget had the keys: `code` and `mods` as in the events of `ui`.
     Key { letter: i64, code: i64, mods: u64 }
     Told { what: What }
@@ -109,7 +109,7 @@ pub layer System = { Engine.System, Native }
 
 fn note(h: Head, move text: str) -> Note {
     match h.kind {
-        1 => .Size { content: h.a.to_f32() }
+        1 => .Size { content: h.a.to_f32(), wide: h.b.to_f32() }
         2 => .Key { letter: h.a.to_i64(), code: h.b.to_i64(), mods: h.c.to_u64() }
         3 => .Told { what: .Link { address: move text } }
         4 => .Told { what: .Message { json: move text } }
@@ -120,7 +120,7 @@ fn note(h: Head, move text: str) -> Note {
     }
 }
 
-fn end(c: f64) -> End { if c == 0.0 { .Ready } else if c == 1.0 { .Moving } else if c == 2.0 { .TimeUp } else if c == 3.0 { .Now } else { .Stopped { why: .Hung } } }
+fn end(c: f64) -> End { if c == 0.0 { .Ready } else if c == 1.0 { .Moving } else if c == 2.0 { .TimeUp } else if c == 3.0 { .Now } else if c == 4.0 { .Waiting } else { .Stopped { why: .Hung } } }
 
 /// `level: text`
 fn line(move text: str) -> What {

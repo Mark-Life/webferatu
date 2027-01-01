@@ -49,8 +49,12 @@ fn questions(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.s
     let want = "{\"page\":\"no speech, NotAllowedError\",\"new frame\":\"no speech, NotAllowedError\",\"frame\":\"no speech, NotAllowedError\"}"
     b.is("speech and the screen are refused, in frames too", want, match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" })
     b.wait(mut r, 0.5)
-    b.is("  and macOS had nothing to ask", "$before", "${Probe.questions()}")
     b.end(mut r, id)
+    let frames = b.show(mut r, "$FRAMES$SPEAKS".replace("@HOST@", "127.0.0.1:${Probe.listen()}"), webferatu.Options {})
+    b.is("in frames that still load too", three("no speech"), b.first_message(mut r, frames))
+    b.wait(mut r, 0.5)
+    b.is("  and macOS had nothing to ask", "$before", "${Probe.questions()}")
+    b.end(mut r, frames)
 }
 
 /// With a proxy that has an answer for each name, no way out of the page leads to that answer.
@@ -73,6 +77,38 @@ fn stranger(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     Probe.proxy(0)
 }
 
+fn three(each: str) -> str { "{\"javascript\":\"$each\",\"web\":\"$each\",\"blob\":\"$each\"}" }
+
+/// What the page says first, as JSON.
+fn Bench.first_message(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> str needs { ui.WindowHost, webferatu.Engine } {
+    let told = b.until(mut r, id, LONG) { w => w is .Message { .. } }
+    match told { .Some(w) => match w { .Message { json } => json.clone(), _ => "" }, .None => "nothing" }
+}
+
+/// WebRTC in frames that still load: it works with the network, and sends nothing when it or this computer is off.
+fn talks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, port: u32) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let page = "$FRAMES$TALKS".replace("@HOST@", "127.0.0.1:$port")
+    let on = b.show(mut r, page, webferatu.Options {})
+    b.is("control: frames that still load have WebRTC and WebTransport", three("function,function"), b.first_message(mut r, on))
+    b.came = ""
+    b.is("  and it sends", "", b.arrive(mut r, ["(udp)"]))
+    b.close_and_empty(mut r, on)
+    for (name, network) in [("network off", false), ("localhost off", true)] {
+        let off = b.show(mut r, page, webferatu.Options { network, localhost: !network })
+        b.is("$name: frames that still load have neither", three("undefined,undefined"), b.first_message(mut r, off))
+        b.wait(mut r, 1.0)
+        b.yes("  and nothing is sent", !hits().contains("(udp)"))
+        b.close_and_empty(mut r, off)
+    }
+}
+
+/// A page sends until it is closed, and what it sent may still be on its way.
+fn Bench.close_and_empty(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    b.end(mut r, id)
+    b.wait(mut r, 0.5)
+    let _ = hits()
+}
+
 const ALLOWED: [str; 13] = ["/css", "/img", "/frame", "/bg", "/js", "/fetch", "/beacon", "/socket", "/worker", "/module-js", "/late-css", "/xhr", "(udp)"]
 
 fn network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
@@ -86,7 +122,7 @@ fn network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys
     b.came.push(hits())
     for never in ["/form", "/location"] { b.yes("never, even with the network: $never", !b.came.contains(never)) }
     b.yes("a frame cannot speak for the widget", !said(b, id).contains("from the frame"))
-    b.end(mut r, id)
+    b.close_and_empty(mut r, id)
     let own = b.show(mut r, "<script>const go=h=>fetch('http://'+h+':$port/'+h).then(()=>'came',()=>'refused');(async()=>webferatu.send([await go('webferatu.localhost'),await go('other.localhost')]))()</script>", webferatu.Options {})
     b.yes("no server answers for the address of the page itself, one beside it does", b.until(mut r, own, LONG) { w => w == .Message { json: "[\"refused\",\"came\"]" } } is .Some(_))
     b.is("  which came", "/other.localhost ", hits())
@@ -105,7 +141,8 @@ fn network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys
     b.is("network off: what came", "", came.replace("(nothing-sent) ", ""))
     b.is("network off: scripts and Wasm still run", "true", b.ask(mut r, off, "await WebAssembly.compile(new Uint8Array([0,97,115,109,1,0,0,0]));return true"))
     std.sys.Stdio.eprintln("       network off: empty connections, no data: ${came.split("(nothing-sent)").len() - 1}")
-    b.end(mut r, off)
+    b.close_and_empty(mut r, off)
+    talks(mut b, mut r, port)
 }
 
 fn localhost(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
@@ -116,9 +153,7 @@ fn localhost(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.s
         b.came = ""
         b.is("control: localhost on, all comes to $host but", "", b.arrive(mut r, ["/fetch", "/img", "/frame", "/socket"]))
         b.yes("it is at its end", b.until(mut r, on, LONG) { w => w == .Message { json: "\"done\"" } } is .Some(_))
-        b.end(mut r, on)
-        b.wait(mut r, 0.5)
-        let _ = hits()
+        b.close_and_empty(mut r, on)
         let none = b.show(mut r, page, webferatu.Options { localhost: false })
         b.yes("localhost off: refused for $host", b.until(mut r, none, LONG) { w => w == .Message { json: "\"fetch refused\"" } } is .Some(_))
         b.yes("it is at its end", b.until(mut r, none, LONG) { w => w == .Message { json: "\"done\"" } } is .Some(_))
