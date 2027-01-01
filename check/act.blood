@@ -68,7 +68,7 @@ fn clicks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id
     b.acts(mut r, "a click by place", "done", id, .Click { on: .At { x: 70.0, y: 35.0 } })
     b.is("  came too", "mousedown+ mouseup+ click+", b.heard(mut r, id).replace("mousemove+ ", ""))
     b.acts(mut r, "a double click", "done: \"twice\"", id, .DoubleClick { on: on(t, "\"Twice\"") })
-    b.acts(mut r, "the mouse above something", "done: \"menu open\"", id, .Hover { on: on(t, "\"Menu\"") })
+    b.acts(mut r, "the mouse above something", if b.shown { "done: \"menu open\"" } else { "${webferatu.Obstacle.Cannot { say: "a page feels the mouse only while its window is in front" }}" }, id, .Hover { on: on(t, "\"Menu\"") })
     b.acts(mut r, "a click far down", "done: \"far clicked\"", id, .Click { on: on(t, "\"Far\"") })
     b.acts(mut r, "a click in a frame of another site", "done: \"inside true\"", id, .Click { on: on(t, "\"Inner button\"") })
 }
@@ -90,9 +90,10 @@ fn fields(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id
     b.acts(mut r, "Tab", "done", id, .Key { key: "Tab" })
     b.yes("  the field tells that it was changed", b.heard(mut r, id).contains("change+"))
     let _ = b.web.act(id, .Type { on: on(t, "\"Note\""), text: "a note", add: false })
-    b.acts(mut r, "a part of the page that can be edited, and a day", "done", id, .Type { on: on(t, "\"Day\""), text: "2027-01-31", add: false })
+    b.acts(mut r, "a part of the page that can be edited, and a day", "done: textbox \"Day\" ${called(t, "\"Day\"")} = \"2027-01-31\"", id, .Type { on: on(t, "\"Day\""), text: "2027-01-31", add: false })
     b.is("  both are there", "\"a note 2027-01-31\"", b.ask(mut r, id, "return note.innerText+' '+day.value"))
-    b.acts(mut r, "a choice", "done: \"size l\"", id, .Choose { on: on(t, "\"Size\""), option: "Large" })
+    b.acts(mut r, "a choice", "done: combobox \"Size\" ${called(t, "\"Size\"")} = \"Large\"", id, .Choose { on: on(t, "\"Size\""), option: "Large" })
+    b.becomes(mut r, "  and the page knows", "true", id, "return document.body.innerText.includes('size l')")
 }
 
 fn refusals_of(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, t: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
@@ -126,11 +127,11 @@ fn rest_of(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     b.wait(mut r, 0.5)
     b.is("  until then nothing happens", "0", "${b.count(id) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }}")
     b.web.allow(mine, true)
-    b.is("  then it does", "done", b.came(mut r, id, mine))
+    b.is("  then it does", "done: \"tea added\"", b.came(mut r, id, mine))
     b.web.hands(id, .Off)
     b.acts(mut r, "the app can say no to all", "${webferatu.Obstacle.Refused}", id, .Click { on: on(t, "Put in basket") })
     b.web.hands(id, .Free)
-    b.acts(mut r, "a link in a frame leads on", "done moved", id, .Click { on: on(t, "\"Leave\"") })
+    b.acts(mut r, "a link in a frame leads on", "done moved: header", id, .Click { on: on(t, "\"Leave\"") })
     b.acts(mut r, "  a wait for the address", "done", id, .Wait { until: .Address { part: "/shop" }, seconds: 5.0 })
     b.acts(mut r, "  a name of the page before", "${webferatu.Obstacle.Gone { say: "no page here ever had this name: look again" }}", id, .Click { on: on(t, "Put in basket") })
 }
@@ -149,7 +150,7 @@ fn takes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
     let want = "${webferatu.Obstacle.Taken}"
     b.is("  what was on its way has ended", "$want $want", "${b.came(mut r, id, first)} ${b.came(mut r, id, second)}")
     b.acts(mut r, "  and nothing new begins", want, id, .Click { on: on(s.text, "Put in basket") })
-    b.is("  the page has no click of the agent, and no second pointer", "0 0", "${b.ask(mut r, id, "return log.filter(x=>x==='click+').length")} ${Probe.ghosts(window)}")
+    b.is("  the page has no click of the agent, and no second pointer", "false 0", "${b.ask(mut r, id, "return document.body.innerText.includes('tea added')")} ${Probe.ghosts(window)}")
     b.web.hands(id, .Free)
     b.acts(mut r, "  until the app gives it back", "done: \"tea added\"", id, .Click { on: on(s.text, "Put in basket") })
     let last = b.web.act(id, .Wait { until: .Text { text: "never there" }, seconds: 15.0 })

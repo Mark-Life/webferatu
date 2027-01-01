@@ -41,7 +41,9 @@ static NSString *const TYPE_JS = @BASE_JS MINE
     "const field=t==='textarea'||t==='input'&&!['checkbox','radio','file','submit','button','reset','image','hidden'].includes(sort);if(!field&&!P(HTMLElement,'isContentEditable')(e))return {why:5,say:'it is no field for text'};"
     "P(HTMLElement,'focus')(e,{preventScroll:true});const o=t==='textarea'?HTMLTextAreaElement:HTMLInputElement;"
     "if(field){if(!add)P(o,'select')(e);else try{const n=P(o,'value')(e).length;P(o,'setSelectionRange')(e,n,n)}catch{}}else{const s=getSelection(),r=document.createRange();r.selectNodeContents(e);if(add)r.collapse(false);s.removeAllRanges();s.addRange(r)}"
-    "const old=field?P(o,'value')(e):raw(e);if(text===''&&(add||old===''))return {};return document.execCommand(text===''?'delete':'insertText',false,text)?{}:{why:5,say:'the page did not take the text'}";
+    "const old=field?P(o,'value')(e):raw(e);if(text===''&&(add||old===''))return {};/* Else macOS makes other quotes, dashes and words of it. */ const was=attr(e,'spellcheck'),set=P(Element,'setAttribute');set(e,'spellcheck','false');const took=document.execCommand(text===''?'delete':'insertText',false,text);if(was===null)P(Element,'removeAttribute')(e,'spellcheck');else set(e,'spellcheck',was);return took?{}:{why:5,say:'the page did not take the text'}";
+// WebKit tells a page of a moved mouse only while the window is in front.
+static NSString *const HOVER_JS = @BASE_JS "const e=back.get(id)?.deref();return !e||P(Element,'matches')(e,':hover')?{}:{why:5,say:'a page feels the mouse only while its window is in front'}";
 static NSString *const CHOOSE_JS = @BASE_JS MINE
     "if(t!=='select')return {why:5,say:'it is no select: use Click'};if(P(Element,'matches')(e,':disabled'))return {why:5,say:'it is disabled'};"
     "const list=[...P(HTMLSelectElement,'options')(e)],value=P(HTMLOptionElement,'value'),o=list.find(o=>words(o,500)===text)??list.find(o=>value(o)===text);if(!o)return {why:5,say:'it has only: '+list.slice(0,40).map(o=>q(words(o,60))).join(', ')};if(P(Element,'matches')(o,':disabled'))return {why:5,say:'this option is disabled'};"
@@ -274,6 +276,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     for (int n = 1; click && n <= (a.kind == TWICE ? 2 : 1); n++) { [p agent:mouse(NSEventTypeLeftMouseDown, p, at, n)]; [p agent:mouse(NSEventTypeLeftMouseUp, p, at, n)]; }
     if (a.kind == TYPE) [self script:a js:TYPE_JS with:@{ @"id": a.on, @"text": a.text, @"add": @(a.a != 0) }];
     else if (a.kind == CHOOSE) [self script:a js:CHOOSE_JS with:@{ @"id": a.on, @"text": a.text }];
+    else if (a.kind == HOVER) in_s(EVERY, ^{ if ([self lives:a]) [self script:a js:HOVER_JS with:@{ @"id": a.on }]; });
     else [self settle:a];
 }
 - (void)press:(WFAct *)a {
