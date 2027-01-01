@@ -4,6 +4,8 @@ namespace webferatu.check
 pub extern service Probe {
     fn mac() -> u32 = "check_mac"
     fn listen() -> u32 = "check_listen"
+    /// Answers what waits for `/hold`.
+    fn let_go() = "check_let_go"
     fn hits(mut out: [u8]) -> u32 = "check_hits"
     fn quiet() = "check_quiet"
     fn ghost(window: u64) = "check_ghost"
@@ -15,6 +17,22 @@ pub extern service Probe {
     fn plain(html: [u8], file: u32) = "check_plain"
     fn said(mut out: [u8]) -> u32 = "check_said"
     fn proxy(on: u32) = "check_proxy"
+    fn pages(window: u64) -> u32 = "check_pages"
+    fn processes(window: u64) -> u32 = "check_processes"
+    fn pools(window: u64) -> u32 = "check_pools"
+    fn color(window: u64, x: f32, y: f32) -> u32 = "check_color"
+    /// By the number of the widget. kind 0: a key, 1: the right button, 2: the middle one.
+    fn press(window: u64, n: u32, kind: u32) = "check_press"
+    /// What the window does with a left button: on top of what stands at this place. kind as for `mouse`. A hidden window gets none.
+    fn button(window: u64, x: f32, y: f32, kind: u32) = "check_button"
+    /// A script in the page that the library does not know of.
+    fn does(window: u64, n: u32, script: [u8]) = "check_does"
+    /// 1 when the page can be seen through what is on it.
+    fn clear(window: u64, n: u32) -> u32 = "check_clear"
+    fn ready(window: u64, n: u32) -> u32 = "check_ready"
+    fn focus_on(window: u64, which: u32) -> u32 = "check_focus_on"
+    fn where_is(window: u64, which: u32, what: u32) -> f32 = "check_where_is"
+    fn covers(window: u64) -> u32 = "check_covers"
     fn watch(window: u64) = "check_watch"
     fn living() -> u32 = "check_living"
     fn megabytes() -> u32 = "check_megabytes"
@@ -63,7 +81,7 @@ pub extern service Probe {
 const LONG: f64 = 10.0
 
 @derive(Copy, Eq)
-pub enum Msg { Search, Edit { letter: u32 }, Press, Close }
+pub enum Msg { Search, Edit { letter: u32 }, Press, Close, Typed }
 
 pub struct Page {
     show: Vec<webferatu.Id> = []
@@ -75,10 +93,12 @@ pub struct Page {
     reads: bool = false
     dialog: bool = false
     gone: bool = false
+    field: bool = false
     dark: bool = false
     searched: u64 = 0
     edited: u64 = 0
     pressed: u64 = 0
+    typed: u64 = 0
 }
 
 pub struct Bench {
@@ -100,6 +120,7 @@ fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v =>
         v.scroll("page", ui.Box { w: if p.width == 0.0 { .Fill } else { .Fixed { pt: p.width } }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.button("press", "Blood button", .Press)
+            if p.field { v.field("field", "A field of Blood", "Words in a field", ui.FieldSpec {}) { move _s => .Typed } }
             if p.long { v.text("long", "A long text of Blood above the widget. ".repeat(12), ui.StyleId.none()) }
             for i in 0..p.above { v.text("a$i", "Blood line above $i", ui.StyleId.none()) }
             for id in p.show { web.draw(mut v, "w${id.number()}", id) }
@@ -115,6 +136,7 @@ fn update(mut p: Page, m: Msg) {
         .Edit { .. } => p.edited += 1
         .Press => p.pressed += 1
         .Close => p.dialog = false
+        .Typed => p.typed += 1
     }
 }
 
@@ -217,6 +239,8 @@ fn Bench.is(mut b: Bench, what: str, want: str, found: str) needs { std.sys.Stdi
     if want == found { b.right += 1 } else { b.wrong += 1 }
     std.sys.Stdio.eprintln(if want == found { "ok     $what" } else { "WRONG  $what: wanted $want, found $found" })
 }
+
+fn Bench.say(_b: Bench, what: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("       $what") }
 
 fn Bench.yes(mut b: Bench, what: str, found: bool) needs { std.sys.Stdio } { b.is(what, "true", "$found") }
 

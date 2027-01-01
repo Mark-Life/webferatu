@@ -6,19 +6,35 @@
 #include <stdint.h>
 
 typedef struct { float x, y, w, h; } Rect4;
-typedef struct { uint32_t n, kind; uint64_t len; double a, b, c; } Head;
-enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE };
+typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
+enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @class WFSlot;
 
 @interface WFPage : WKWebView
 @property (nonatomic, weak) WFSlot *slot;
+- (void)take:(NSEvent *)e;
 @end
 
 // A window that is never on the screen, for pictures.
 @interface WFRoom : NSWindow
 @property (nonatomic) CGFloat scale;
+@end
+
+// The last picture of a page, with what is behind it as `LAST_JS` gives it.
+@interface WFCover : NSView
+@property (nonatomic) NSData *png;
+@property (nonatomic) NSArray *ground;
+@property (nonatomic) bool near, busy;
+- (void)show:(bool)near now:(bool)seen;
+@end
+
+// A click or a key that waits for the page. `at`: where in the widget.
+@interface WFHeld : NSObject
+@property (nonatomic) NSEvent *event;
+@property (nonatomic) NSPoint at;
+@property (nonatomic) double since;
 @end
 
 // Shows the part that the scroll areas leave. In it `box`, the whole widget with its round corners, and in that the page.
@@ -28,9 +44,30 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic, weak) NSView *blood;
 @property (nonatomic) WFRoom *room;
 @property (nonatomic) NSView *box;
+@property (nonatomic) WFCover *cover;
+// What the page said of its size while it was covered.
+@property (nonatomic) NSArray<NSNumber *> *size;
+@property (nonatomic) bool used;
+// It shall end when its last picture is taken. `departure`: how often that began or was called off.
+@property (nonatomic) bool leaving;
+@property (nonatomic) uint64_t departure;
+// The cover goes as soon as there is something under it.
+@property (nonatomic) bool eager;
+// A mouse button is down in it. `selecting`: a person has selected text in it, and it is still there.
+@property (nonatomic) bool pressed, selecting;
+@property (nonatomic) NSMutableArray<WFHeld *> *held;
+// What waited was too much or too old. So nothing more waits until the next click.
+@property (nonatomic) bool late;
+// It is given to the page now, one by one. `giving`: just this moment.
+@property (nonatomic) bool passing, giving;
+// What the page got last.
+@property (nonatomic) NSEvent *given;
+// What had the keys when that began.
+@property (nonatomic, weak) NSResponder *other;
 @property (nonatomic) WFPage *page;
 @property (nonatomic) bool online, local, started, loaded, ready, dead, sized, sideways;
-@property (nonatomic) double wide, touched, asked, watched;
+// `answered`: when it first answered after the last touch, 0 until then.
+@property (nonatomic) double wide, touched, answered, asked, watched;
 @property (nonatomic) bool asking, hung, still;
 @property (nonatomic) NSMutableArray<void (^)(void)> *waiting;
 @property (nonatomic) uint64_t turn, unread, heavy;
@@ -51,13 +88,41 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 - (void)when_ready:(void (^)(void))f;
 @end
 
+@interface WFSlot (Far)
+- (void)uncover;
+- (void)stay;
+- (void)not_saved:(NSString *)why;
+- (void)tell_size:(NSArray<NSNumber *> *)a;
+- (void)used_by_person;
+@end
+@interface WFSlot (Hold)
+- (bool)hold:(NSEvent *)e;
+- (bool)hold_command:(NSEvent *)e;
+- (bool)not_for_page:(NSEvent *)e;
+- (void)pass_on;
+- (void)forget_held;
+@end
+@interface WFSlot (Select)
+- (void)selected:(NSArray *)a;
+@end
+
+// far.m
+WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size);
+
+// select.m
+extern NSString *const WF_SELECT_JS;
+
 // widget.m
+void wf_end_page(WFSlot *s);
 NSArray<WFSlot *> *wf_slots(uint64_t window);
 WFSlot *wf_find(uint64_t window, uint32_t n);
 
 // picture.m
 WFRoom *wf_room(float width, float scale);
 void wf_follow_loads(WFSlot *s);
+void wf_last_picture(WFSlot *s, NSString *color, void (^then)(WFCover *));
+// Takes the cover away when the page is at rest, or moves without an end.
+void wf_uncover_later(WFSlot *s);
 void wf_forget_frames(WFSlot *s);
 extern NSString *const WF_NO_CURSOR;
 // Tells once what the page could not load.
@@ -78,7 +143,9 @@ bool wf_is_local(NSURL *u);
 NSArray<NSString *> *wf_guard(WKWebViewConfiguration *c, bool online, bool local, void (^then)(bool));
 
 // notes.m
-void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, NSString *text);
+void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, double d, NSString *text);
+bool wf_too_long(NSString *s);
 void wf_picture(WFSlot *s, double width, double height, int why, NSData *png);
 void wf_line(WFSlot *s, NSString *level, NSString *text);
+void wf_wake_in(double seconds);
 void wf_forget(uint64_t window, uint32_t n);

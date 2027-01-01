@@ -1,0 +1,41 @@
+/// Where no engine is, as on Linux and Windows, each widget and picture tells it, and the app goes on.
+namespace webferatu
+
+layer Missing: Engine {
+    fn open(_at: Spot, _page: str, _guard: Guard, _room: Option<Room>) -> bool { false }
+    fn picture(_at: Spot, _within: f32, _color: str) -> () { () }
+    fn wait(_seconds: f64) -> () { () }
+    fn close(_at: Spot) -> () { () }
+    fn drop(_at: Spot, _color: str) -> () { () }
+    fn stay(_at: Spot) -> () { () }
+    fn unselect(_at: Spot) -> () { () }
+    fn style(_at: Spot, _css: str, _dark: bool) -> () { () }
+    fn tell(_at: Spot, _json: str) -> () { () }
+    fn run(_at: Spot, _script: str, _ticket: u32) -> () { () }
+    fn place(_at: Spot, _place: Option<Place>) -> () { () }
+    fn settle(_window: u64, _near: bool, _again: f32) -> () { () }
+    fn waits(_window: u64, _on: bool) -> () { () }
+    fn unfocus(_window: u64) -> () { () }
+    fn next(_window: u64) -> Option<(u32, Note)> { .None }
+}
+
+fn no_engine(e: Event) -> bool { if e.what is .Stopped { why } { why == .NotSupported } else if e.what is .Picture { picture } { picture.end is .Stopped { .. } } else { false } }
+
+test "pictures and widgets in any order where no engine is" {
+    provide { std.sys.Host, ui.WindowHost, Missing } {
+        // Each order of four: 1 is a picture, 0 a widget.
+        for order in 0..16u64 {
+            let w = Widgets.new()
+            let widgets: u64 = 0
+            for k in 0..4u64 {
+                if order >> k & 1 == 1 { let _ = w.picture("a", Options {}, Shot {}) } else { let _ = w.open("b", Options {}); widgets += 1 }
+            }
+            w.move_to(5)
+            w.send(false)
+            w.send(false)
+            let told = w.events()
+            assert told.len() == 4 && w.list.len() == widgets
+            for e in told { assert no_engine(e) }
+        }
+    }
+}

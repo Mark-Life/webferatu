@@ -32,8 +32,8 @@ fn ruler(mut v: ui.View<Move>, from: u64, rows: u64) {
     }
 }
 
-fn beside(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>, i: u64, rows: u64) {
-    v.row("row", ui.Box { w: .Fill, h: .Hug, gap: 0.0 }) { mut v =>
+fn beside(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>, i: u64, rows: u64, key: str = "row") {
+    v.row(key, ui.Box { w: .Fill, h: .Hug, gap: 0.0 }) { mut v =>
         ruler(mut v, i * rows, rows)
         if i < s.ids.len() {
             let red = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 0u8, 0u8, 1.0)) })
@@ -61,6 +61,10 @@ fn draw_lag(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>) {
         return
     }
     v.scroll("page", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: page }) { mut v =>
+        if s.part == "many" {
+            for i in 0..MANY { v.text("text$i", some(120 + i % 3 * 90), ui.StyleId.none()); beside(s, web, mut v, i, ROWS_OF_ONE, "row$i") }
+            return
+        }
         // `ui` draws no page with a surface of the app during a drag.
         if s.part == "own-drag" { v.surface("own", 1u32, .Fixed { pt: 100.0 }, .Fixed { pt: 20.0 }) }
         v.text("text", some(s.above), ui.StyleId.none())
@@ -88,7 +92,7 @@ fn lag_turn(mut s: Sheet, mut web: webferatu.Widgets, mut r: ui.app.Runner<ui.ap
 }
 
 /// 0 when the part was measured. `late`: each move of a widget comes one step late, to see that this is found.
-fn lag(part: str, late: bool) -> u8 needs { ui.WindowHost, webferatu.Engine, Probe } {
+fn lag(part: str, late: bool) -> u8 needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let heights: Vec<i64> = [ui.engine.units(if r % 4 == 2 { ROW * SHORT_RULER.to_f32() + 2.0 * EDGE + 12.0 } else { 60.0 }) for r in 0..LINES]
     let heads: Vec<bool> = [false for _ in 0..LINES]
     let s = Sheet { part: part.clone(), list: ui.VList.from(LINES, 0, heights, heads, 700.0, 300.0) }
@@ -97,14 +101,26 @@ fn lag(part: str, late: bool) -> u8 needs { ui.WindowHost, webferatu.Engine, Pro
     defer r.close()
     lag_turn(mut s, mut web, mut r)
     let window = r.window_handle(ui.app.MAIN)
-    let (many, rows) = if part == "bare" { (0u64, 0u64) } else if part.starts_with("list") { (LINES / 4, SHORT_RULER) } else { (1u64, LONG_RULER) }
+    let from = ui.WindowHost.now_ns()
+    if part == "many" { s.ids = open_many(mut web) }
+    let (many, rows) = if part == "many" { (0u64, 0u64) } else if part == "bare" { (0u64, 0u64) } else if part.starts_with("list") { (LINES / 4, SHORT_RULER) } else { (1u64, LONG_RULER) }
     for i in 0..many { s.ids.push(web.open("<script>const from=${i * rows},rows=$rows</script>$RULER", webferatu.Options { height: .Fixed { points: ROW * rows.to_f32() } })) }
     r.invalidate(ui.app.MAIN)
     let ready: u64 = 0
+    // The others begin when they come near.
+    let first: u64 = if many > ON_SCREEN { ON_SCREEN } else { many }
     let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
-    while ready < many && ui.WindowHost.now_ns() < end {
+    while ready < first && ui.WindowHost.now_ns() < end {
         lag_turn(mut s, mut web, mut r)
         for e in web.events() { if e.what is .Message { .. } { ready += 1 } }
+    }
+    if part == "many" {
+        let on_screen: u64 = 0
+        while on_screen < ON_SCREEN && ui.WindowHost.now_ns() < end {
+            lag_turn(mut s, mut web, mut r)
+            for e in web.events() { if e.what == (webferatu.What.Message { json: "\"ready\"" }) && s.ids.slice(0, ON_SCREEN).contains(e.id) { on_screen += 1 } }
+        }
+        std.sys.Stdio.eprintln("OPEN\t${(ui.WindowHost.now_ns() - from) / 1000000}\t$on_screen")
     }
     let stream = part == "stream"
     if stream { r.set_idle_wait_ms(5) }

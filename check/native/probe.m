@@ -118,13 +118,23 @@ void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint
     CFRelease(c);
 }
 
-uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) {
+static NSBitmapImageRep *on_screen(uint64_t h) {
     typedef CGImageRef (*Take)(CGRect, uint32_t, uint32_t, uint32_t);
     Take take = (Take)dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
     CGImageRef i = take ? take(CGRectNull, 1u << 3, (uint32_t)window(h).windowNumber, 1u | 1u << 3) : NULL;
-    if (!i) return 0;
-    NSData *png = [[[NSBitmapImageRep alloc] initWithCGImage:i] representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    if (!i) return nil;
+    NSBitmapImageRep *r = [[NSBitmapImageRep alloc] initWithCGImage:i];
     CGImageRelease(i);
+    return r;
+}
+uint32_t check_color(uint64_t h, float x, float y) { @autoreleasepool {
+    NSBitmapImageRep *r = on_screen(h); NSWindow *w = window(h);
+    double scale = r.pixelsWide / NSWidth(w.frame), bar = NSHeight(w.frame) - NSHeight(w.contentView.frame);
+    NSColor *c = [[r colorAtX:(NSInteger)(x * scale) y:(NSInteger)((y + bar) * scale)] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    return c ? (uint32_t)lround(c.redComponent * 255) << 16 | (uint32_t)lround(c.greenComponent * 255) << 8 | (uint32_t)lround(c.blueComponent * 255) : 0;
+} }
+uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) {
+    NSData *png = [on_screen(h) representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
     return [png writeToFile:[[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding] atomically:YES];
 }
 

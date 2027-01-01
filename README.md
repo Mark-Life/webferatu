@@ -76,6 +76,8 @@ blood build webferatu.demo.main -o demo-app && ./demo-app
 | `web.close(id)`, `web.reload(id)` | Ends it, starts it again |
 | `web.resize`, `web.restyle`, `web.restyle_all` | Another height, other colors, without a new load |
 | `web.tell(id, json)` | Calls the function the page has set as `webferatu.onmessage` |
+| `web.keep_loaded(n)` | How many pages may run at once, 10 if you do not call it. See [Many widgets](#many-widgets) |
+| `web.unselect(id)` | Takes the selection of text in it away |
 | `web.picture(html, options, shot)` | Takes a [picture](#pictures) of HTML that is not on the screen |
 | `web.picture_of(id)` | Takes one of an open widget as it is now |
 | `web.run(id, script)` | Runs a script. One answer comes for each ticket, as an error when the page ended before. Only a widget you closed tells nothing more |
@@ -87,8 +89,9 @@ Nothing waits for a page. Each call returns at once.
 | `network` | on | Scripts, styles, pictures, frames and requests from the web |
 | `localhost` | on | Servers on this computer, under the names in [Limits](#limits) |
 | `height` | `.Fit { most: 4000.0 }` | As high as its content, or `.Fixed` |
-| `first` | 120 | The height until the page tells its own |
+| `first` | 120 | The height until the page tells its own. In an old chat give the last `points` of its `Height`: then no text moves when it loads |
 | `radius` | 0 | Round corners |
+| `saved` | none | What `Saved` brought for this widget before: its page finds it in `webferatu.saved` |
 | `theme` | light | Colors, fonts and light or dark, as CSS variables with the names of shadcn/ui: `var(--primary)` |
 
 | Event | |
@@ -100,10 +103,81 @@ Nothing waits for a page. Each call returns at once.
 | `Answer` | What a script gave |
 | `Stopped`, `Awake` | It crashed, hangs, could not be guarded, or this system has no engine. It answers again. See [Limits](#limits) for how soon a page that hangs is found |
 | `Picture` | A [picture](#pictures) that you asked for |
+| `Dropped` | Its page has ended, as it is far from the screen. See [Many widgets](#many-widgets) |
+| `Saved` | The page called `webferatu.save(value)`: store the JSON with your chat if you like |
+| `Selected` | The text that a person selected in it, and the box around it, from the top left of the widget. An empty text: it is gone |
 
 Height: `100vh` in a page is 480 points, or the height you fixed. It does not follow the content, so a page with `min-height: 100vh` is 480 points high, or higher if its content is. What still follows the window, such as `dvh` or a canvas that a script makes as high as the window, gets a few changes and then stays.
 
 Keys: a shortcut of your app such as Command and K works while a widget has the keys. Copy, cut, paste, select all and undo stay in the widget. Escape gives the keys back, Tab goes out at the end.
+
+## Many widgets
+
+Each page is a process of its own with about 20 MB. So only those near the screen run: a page begins when its widget is less than 1.5 windows away, and a chat with 30 widgets starts 8 pages, not 30. When more than 10 run, those that were near the screen longest ago end. Those near the screen all stay, so a high window runs more. It counts as at most 700 points high for these distances: in one of 1300 points 16 of 30 widgets run, not 25.
+
+```
+      far                     near                 on the screen
+ height and picture ──> page begins under it ──> drawn: picture goes
+       ^                                                 |
+       └────── more than 10 pages, and 2.5 windows away ─┘
+```
+
+What has ended keeps its height and its last picture, so no text moves. The picture goes when the page under it is there, at rest and not asking the web: after 1.2 seconds, at the latest after 3. What a page changes by itself in that time is seen only then. A widget that had no page yet is a quiet gray place, as high as `first` and with your `radius`, until its page is there.
+
+**Old chats: store the height.** Without it each widget is 120 points high until its page loads, and then the text below it moves. Two lines prevent that:
+
+```blood
+if e.what is .Height { points, .. } { row.high = points }      // from `web.events()`: store it with the message
+row.id = web.open(row.html, webferatu.Options { first: row.high })      // when the chat is opened again
+```
+
+**Nothing that a person did is lost in silence.** A page that got a click, a key, a scroll sideways, a `tell` or a `run` does not end. Such a use also keeps a page that is just about to end. If you want it to end too, let the page hand over its state:
+
+```js
+let n = webferatu.saved?.n ?? 0          // what the page before it saved
+button.onclick = () => { n++; webferatu.save({ n }) }
+```
+
+A page that has called `save` can end at any time, and the next one finds the last value. Save all that matters: what it does not save is lost. When the last `save` failed, for a value over 1 MB or one that is no JSON, the page does not end, and a console line says why. You hear each value as `Saved`. With `Options.saved` you give it back after your app was closed.
+
+| While its page is ended | |
+|---|---|
+| `tell` | Waits, and arrives when the page is there again |
+| `run` | The page begins at once, wherever it stands. It stays from then on, unless it saves |
+| `picture_of` | Gives the last picture. If there is none, the page begins for it |
+| `restyle` | The next page has the new colors. The old picture goes away |
+| Another width | The picture stays as it was. The next page has the new width, and tells its height |
+| `resize`, `height`, `close` | As always |
+
+**A clock starts again.** What a page does without a person is not kept: a clock or a game that runs by itself begins at its start when it comes back, and a page that sends a message when it loads sends it again. `Dropped` tells you of it. If it matters, let the page `save`. A click and keys on the last picture wait for the page and reach it in their order. When it needs more than 5 seconds, or more than 200 of them came, it gets none. The right button does nothing until the page is there. A library from the web is loaded again each time, so a widget that comes back without the web stays without it.
+
+Measured with 30 widgets in one chat (sliders with SVG, Chart.js, D3, three.js, and a canvas that always moves) with `tools/many.sh` on an Apple M4, macOS 27.0.1, 60 pictures a second, in a window 700 points high. 3 runs each:
+
+| | All pages run, as before | Now |
+|---|---|---|
+| The widgets in the window are there | after 1.02 to 1.08 s | after 0.40 to 0.44 s |
+| Pages, when opened and after the scroll | 30 and 30 | 8 and 10 to 11 |
+| Memory, app and pages, when opened | 702 to 709 MB | 297 to 302 MB |
+| After a scroll through all | 692 to 698 MB | 349 to 376 MB |
+| At rest, of one processor, when opened | 25 % | 19 % |
+| First way down, 1800 points a second: steps missed | 0 of 210 | 0 of 210 |
+| - work of the main thread for a frame, half / 99 of 100 under | 1.0 / 2.3 ms | 0.5 / 2.6 ms |
+| - pictures in which a widget is still empty, or beside its place | 0 | 0 |
+| Way back up: steps missed, widgets beside their place | 0 | 0 |
+| - work of the main thread for a frame, half / 99 of 100 under | 1.3 / 2.3 ms | 1.4 / 2.4 ms |
+| Hard throws: widgets beside their place | 0 | 0 |
+| - pictures in which a widget is still empty | 0.3 % | 0.3 % |
+| - work of the main thread for a frame, half / 99 of 100 under | 1.3 / 2.5 ms | 1.1 / 3.2 ms |
+
+All pages come from one pool of WebKit. With a pool for each, macOS would read the list of all fonts for each page: about 20 ms of the main thread, more than a frame has. So that is done once, and a page costs about 2 ms. Each page still has a process, a store and a way to the web of its own: the part `apart` of the check looks at that.
+
+## Quotes
+
+![Text selected in a widget of the demo, with the button of the app below it](docs/quote.png)
+
+`Selected` has the text and its place, so your app can show a button there: an overlay in a stack with the widget, as in [chat/chat.blood](chat/chat.blood). A click on that button does not take the selection away. `web.unselect(id)` does.
+
+There is one selection at a time: a new one in a widget ends that in another widget or in a field of `ui`, and the other way round. Text in the fields and frames of a page is not told. The text is what the page gives, cut at 100000 letters. It can hold text that the person does not see, so do not take it for something the person said.
 
 ## Pictures
 
@@ -174,8 +248,8 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 ## Limits
 
 - Widgets move together with the text around them, also while you drag the edge of the window. For that the main thread waits in each frame that moves a widget. On an Apple M4 at 60 pictures a second, in 6 single runs of a scroll, half of these frames took under 3.5 to 5.3 ms and 99 of 100 under 12.8 to 15.2 ms, wait included. Before it was 1.0 and 3.4 to 4.6. With 20 widgets in a virtual list: 4.2 to 8.8 and 14.6 to 16.5. The page lost no more pictures than before. What it means for a busy app: [DESIGN.md](DESIGN.md#what-it-costs). A widget that appears at once, opened or after a jump of the page, can come one frame late, or stay empty for about 0.1 seconds until WebKit has painted it.
-- In a virtual list one picture in about 1800 still showed a widget beside its place, by up to 30 points: 4 of 7131 in 16 runs. Cause not found.
-- While you drag the edge, a widget keeps its height and gets a new one when you let go. While the window grows, the page inside follows the new width a little later: in our drags the right edge was up to 17 points off in 130 of 490 pictures. While the window shrinks: in none.
+- In a virtual list about 1.4 pictures in 100 show a widget beside its place, nearly all in the first 0.1 seconds of a scroll: 94 of 6628 in 15 runs, and 81 of 6633 when all pages run from the start. Most are one or a few steps of the scroll off, some a whole window. One long widget in a plain page does the same: 20 of 1729, and 19 of 1729 before. It varies with the Mac: with four busy programs beside it, it was 11 of 4895 and 4 of 4905. See [DESIGN.md](DESIGN.md#far-widgets).
+- While you drag the edge, a widget keeps its height and gets a new one when you let go. While the window grows, the page inside follows the new width a little later: in our drags the right edge was up to 21 points off in 63 of 310 pictures. While the window shrinks: in none.
 - During that drag no code of your app runs. So a page that uses `v.width()`, `v.height()` or a virtual list is drawn from what your last `draw` said, in the new size. Your `draw` hears of the size when you let go. Until then a list that got higher can have an empty part at its end.
 - If you have a `View.surface` of your own in the page, or the page still scrolls when you begin, `ui` draws nothing until you let go. The old picture and the widgets stay at the top of the window.
 - Above 100 pictures a second there is no time for that wait. The widget and the text are still sent together, but can be shown one refresh apart. Not tried on such a screen.
@@ -193,8 +267,11 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - With `localhost` or `network` off a page has no WebRTC, no WebTransport and no `SharedWorker`. WebKit does not tell a shared worker that WebTransport is off, so there is none.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.
-- All widgets stay loaded, also far from the screen. Ten small ones on an Apple M4: 109 MB in their ten processes. More than ten, or large ones: not measured.
-- VoiceOver: not tried.
+- A widget that has no place in your page does not load: not one you never `draw`, nor one in a row that a virtual list leaves out. It begins with the first frame that has it near the screen, or with a `run`.
+- In a scroll faster than 3 windows a second no page begins: widgets that were never near the screen are gray places until you go slower. One that comes back moves again about 1.2 seconds after its page has loaded, or when it is clicked: until then you see its last picture.
+- A widget above the screen that loads for the first time moves the text below it, unless `first` is right: see [Many widgets](#many-widgets). `ui` does not hold the page still.
+- A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
+- VoiceOver, and a pinch with two fingers: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
 - It uses eight names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
@@ -206,8 +283,9 @@ sh tools/gate.sh                             # all that needs no person, no visi
 .deps/build/webferatu-check --alike          # are pictures what the screen shows, also with Chart.js, three.js, D3 and Tailwind: a window for 25 seconds
 .deps/build/webferatu-check --times          # how long pictures take. No visible window
 .deps/build/webferatu-check --demo .         # the demo, and pictures of it
-.deps/build/webferatu-check --lag stream     # are widgets beside their place: scroll, stream, list, drag or list-drag. macOS 14.4
-sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 20 minutes
+.deps/build/webferatu-check --lag stream     # are widgets beside their place: scroll, stream, list, many, drag or list-drag. macOS 14.4
+sh tools/many.sh main                        # a chat with 30 widgets, this checkout and main, 3 runs of each: 5 minutes
+sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 20 minutes. PARTS=list: only that
 ```
 
 How it works: [DESIGN.md](DESIGN.md).

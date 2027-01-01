@@ -1,0 +1,143 @@
+/// Widgets far from the screen: their pages end, and begin again before they are seen.
+namespace webferatu
+
+/// Heights of the window between its edge and a widget. Nearer than `NEAR` a page begins, farther than `AWAY` it may end.
+const NEAR: f32 = 1.5
+const AWAY: f32 = 2.5
+/// Heights of the window in a second. In a scroll faster than `FAST` no page begins: it would come too late.
+/// One with its last picture can wait: it begins below `SLOW`, about as text moves that is being written. Without this a hard throw starts many pages for nothing, and a widget can stand beside its place.
+const SLOW: f32 = 0.3
+const FAST: f32 = 3.0
+/// Seconds between two looks at how fast it moves.
+const LOOK: f64 = 0.1
+
+/// `Waits`: the engine has nothing of it. `Gone`: only its last picture, or not even that.
+/// `Goes`: its page shall end. `Leaves`: the engine was asked to end it, and tells once how that went: `Dropped` or `Stays`. `Returns`: it was asked to keep it after all.
+/// Until the page is gone any use calls that off, by a person in the engine and by the app here. So no page ends that somebody has just changed.
+@derive(Copy, Eq)
+enum Stage { Waits, Live, Goes, Leaves, Returns, Gone { drawn: bool } }
+
+fn Stage.without_page(s: Stage) -> bool { s is .Waits | .Gone { .. } }
+
+/// How many pages may run at once, 10 if you do not call this. When there are more, those that were near the screen longest ago end, and begin again before they are seen.
+/// A widget that holds something of the person or the app stays: see README.md. So do all near the screen. They count too.
+pub fn Widgets.keep_loaded(mut w: Widgets, most: u64) { w.most = most }
+
+/// A higher window counts as this high: who scrolls in it is not faster, so it gains nothing by pages farther away.
+const HIGH: f32 = 700.0
+
+/// Points from a widget in this place to the edge of the window. 0 in the window.
+fn points_away(r: ui.Rect, window: f32) -> f32 { std.num.max(std.num.max(0.0 - r.y - r.h, r.y - window), 0.0) }
+
+/// The same in heights of the window.
+fn heights_away(r: ui.Rect, window: f32) -> f32 { points_away(r, window) / std.num.max(std.num.min(window, HIGH), 1.0) }
+
+/// Heights of the window in a second, from the tops of the widgets now and at the last look.
+/// The first move after a rest says nothing yet, and a page that begins in that frame pushes the widgets one picture ahead of the text. So until the next look it counts as fast.
+fn Widgets.look(mut w: Widgets, now: u64, tops: [f32], high: f32) {
+    let seconds = (now - w.looked).to_f64() / 1e9
+    if seconds < LOOK { return }
+    let most: f32 = 0.0
+    for i in 0..w.list.len() {
+        if w.list[i].top is .Some(y) && std.f32.is_finite(tops[i]) { most = std.num.max(most, (tops[i] - y).abs()) }
+        w.list[i].top = if std.f32.is_finite(tops[i]) { .Some(tops[i]) } else { .None }
+    }
+    w.looked = now
+    w.speed = if most > 0.0 && seconds > 2.0 * LOOK { std.f32.INFINITY } else { most / std.num.max(high, 1.0) / seconds.to_f32() }
+}
+
+/// Which page begins, and which ends. `away` has the heights for each widget, infinite without a place in the page.
+/// A page begins for a script or a picture too: each needs its answer. When one near the screen still waits: seconds until the next look, else 0.
+fn Widgets.choose(mut w: Widgets, away: [f32]) -> f32 {
+    w.turns += 1
+    let next: Option<u64> = .None
+    let waiting: u64 = 0
+    for i in 0..w.list.len() {
+        let (near, stage) = (away[i] <= NEAR, w.list[i].stage)
+        if near { w.list[i].near_at = w.turns }
+        w.list[i].far = w.list[i].shot is .None && w.list[i].runs.is_empty() && (w.list[i].pictures == 0 || stage == .Gone { drawn: true })
+        if !near || !w.list[i].far || !stage.without_page() { continue }
+        waiting += 1
+        let most = if stage == (Stage.Gone { drawn: true }) { SLOW } else { FAST }
+        if w.speed > most { continue }
+        if next is .Some(k) && away[k] <= away[i] { continue }
+        next = .Some(i)
+    }
+    if next is .Some(i) { w.list[i].far = false; waiting -= 1 }
+    w.end_some(away)
+    if waiting == 0 { 0.0 } else if next is .Some(_) { 0.001 } else { LOOK.to_f32() }
+}
+
+fn Widgets.end_some(mut w: Widgets, away: [f32]) {
+    let live: u64 = 0
+    for i in 0..w.list.len() {
+        if w.list[i].shot is .Some(_) { continue }
+        if w.list[i].stage == .Live || w.list[i].stage == .Returns || (w.list[i].stage.without_page() && !w.list[i].far) { live += 1 }
+    }
+    while live > w.most {
+        let oldest: Option<u64> = .None
+        for i in 0..w.list.len() {
+            if away[i] <= AWAY || !w.may_go(i) { continue }
+            if oldest is .Some(k) && w.list[k].near_at <= w.list[i].near_at { continue }
+            oldest = .Some(i)
+        }
+        let .Some(i) = oldest else { return }
+        w.list[i].stage = .Goes
+        live -= 1
+    }
+}
+
+/// Nothing is lost without a word: a page that was used is kept, unless it gives its state to `webferatu.save`.
+fn Widgets.may_go(w: Widgets, i: u64) -> bool {
+    w.list[i].stage == .Live && w.list[i].shot is .None && w.list[i].stopped is .None && w.list[i].runs.is_empty() && w.list[i].pictures == 0 && (!w.list[i].used || w.list[i].saves)
+}
+
+/// The app wants something of it, or it is near the screen again.
+fn Widgets.wanted(w: Widgets, i: u64) -> bool {
+    for a in w.asks { if a.of() == w.list[i].id.n { return true } }
+    w.list[i].near_at == w.turns && w.turns > 0
+}
+
+/// Its next step, before what was asked of its page.
+fn Widgets.turn(mut w: Widgets, i: u64) needs { Engine } {
+    let at = w.spot(w.list[i].id.n)
+    match w.list[i].stage {
+        .Waits | .Gone { .. } => if !w.list[i].far { w.begin(i) }
+        .Goes => if w.wanted(i) { w.list[i].stage = .Live } else { w.list[i].stage = .Leaves; Engine.drop(at, w.list[i].options.theme.background()) }
+        .Leaves => if w.wanted(i) { w.list[i].stage = .Returns; Engine.stay(at) }
+        .Live | .Returns => ()
+    }
+}
+
+/// Its page has ended. What was asked since then is for the next one.
+fn Widgets.gone(mut w: Widgets, i: u64, drawn: bool) {
+    if w.list[i].stage != .Leaves && w.list[i].stage != .Returns { return }
+    w.list[i].used = w.holds(w.list[i].id.n)
+    w.list[i].saves = false
+    w.list[i].stage = .Gone { drawn }
+    w.list[i].drawn = drawn
+    w.list[i].far = true
+    w.unselected(i)
+    if w.list[i].stopped is .Some(_) { w.list[i].stopped = .None; w.told.push(Event { id: w.list[i].id, what: .Awake }) }
+    w.told.push(Event { id: w.list[i].id, what: .Dropped })
+}
+
+/// What is drawn on a place that has no page and no picture yet: on white 242 of 255, on a dark page as much lighter.
+fn blank_color(dark: bool) -> ui.Color { if dark { ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 0.012 } } else { ui.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.11 } } }
+
+/// One that has stopped is the app's to show.
+fn Widgets.blank(w: Widgets, i: u64) -> bool { !w.list[i].drawn && w.list[i].stopped is .None }
+
+fn Widgets.opens(w: Widgets) -> bool {
+    for x in w.list { if x.stage.without_page() && !x.far { return true } }
+    false
+}
+
+/// It waits for a page.
+fn Widgets.held(w: Widgets, i: u64, ask: Ask) -> bool {
+    match w.list[i].stage {
+        .Live => false
+        .Gone { drawn } => !(ask is .Style { .. }) && !(drawn && ask is .Picture { .. })
+        _ => true
+    }
+}

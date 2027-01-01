@@ -1,0 +1,20 @@
+/// A chat with 30 widgets of five kinds, for `webferatu-check --lag many`. Each stands beside the ruler, as in lag.blood.
+namespace webferatu.check
+
+const MANY: u64 = 30
+/// Rows of the ruler beside each widget. The ruler has room for 127.
+const ROWS_OF_ONE: u64 = 4
+/// As many stand in the window at first.
+const ON_SCREEN: u64 = 3
+
+const KIND: [str; 5] = [
+    "<b id=t></b><br><input id=i type=range value=60><svg viewBox='0 0 400 80' style='display:block;width:400px'><path id=l fill=none stroke=teal stroke-width=3 /></svg><script>i.oninput=()=>{t.textContent=i.value*100;l.setAttribute('d','M'+Array.from({length:20},(_,x)=>x*20+','+(80-x*i.value/25)).join('L'))};i.oninput();ready()</script>"
+    "<canvas id=c></canvas><script src='https://cdn.jsdelivr.net/npm/chart.js@4.5.0'></script><script>new Chart(c,{type:'bar',data:{labels:['a','b','c','d'],datasets:[{data:[3,5,2,4]}]},options:{maintainAspectRatio:false}});ready()</script>"
+    "<svg id=s width=440 height=150></svg><script src='https://cdn.jsdelivr.net/npm/d3@7.9.0'></script><script>d3.select('#s').selectAll('rect').data([30,80,45,60,20]).enter().append('rect').attr('x',(d,i)=>i*80).attr('width',60).attr('y',150).attr('height',0).attr('fill','steelblue').transition().duration(900).attr('y',d=>150-d*1.5).attr('height',d=>d*1.5);ready()</script>"
+    "<script type=module>import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';const r=new T.WebGLRenderer({antialias:true});r.setSize(440,150);m.append(r.domElement);const s=new T.Scene(),k=new T.PerspectiveCamera(50,440/150,.1,100),x=new T.Mesh(new T.BoxGeometry(),new T.MeshNormalMaterial());s.background=new T.Color('#224');k.position.z=3;x.rotation.set(.5,.6,0);s.add(x);r.render(s,k);ready()</script>"
+    "<canvas id=c width=440 height=150></canvas><script>const x=c.getContext('2d'),f=t=>{x.fillStyle='#224';x.fillRect(0,0,440,150);x.fillStyle='#fc4';for(let i=0;i<60;i++)x.fillRect(220+200*Math.sin(t/900+i),75+60*Math.cos(t/700+i*2),5,5);requestAnimationFrame(f)};f(0);ready()</script>"
+]
+
+fn open_many(mut web: webferatu.Widgets) -> Vec<webferatu.Id> {
+    [web.open("<script>const from=${i * ROWS_OF_ONE},rows=$ROWS_OF_ONE,ready=()=>webferatu.send('ready')</script>$RULER<div id=m style='position:absolute;left:300px;top:5px;width:440px;height:150px;overflow:hidden;background:#fff'>${KIND[i % 5]}</div>", webferatu.Options { first: 160.0, height: .Fixed { points: ROW * ROWS_OF_ONE.to_f32() } }) for i in 0..MANY]
+}

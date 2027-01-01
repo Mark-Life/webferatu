@@ -6,7 +6,7 @@
 
 // A page is at rest when it looked the same for `STILL` seconds and `LOOKS` looks, and asked the web for nothing in that time. On a busy machine looks are rare, and two can be the same by chance.
 // All others get the time the app gives them. `ANSWERS` is for the picture itself: a page with an endless script never gives one.
-static const double EVERY = 0.1, STILL = 0.5, ANSWERS = 2;
+static const double SETTLES = 1.2, AT_MOST = 3, EVERY = 0.1, STILL = 0.5, ANSWERS = 2, LOADS = 10;
 enum { READY = 0, IS_MOVING, TIME_UP, NOW, WAITING, NO_ANSWER, LOOK = 400, LOOKS = 4 };
 enum { MOST_MISSING = 200, LONGEST_MISSING = 2000 };
 
@@ -40,6 +40,25 @@ static NSString *const LAST_JS =
      "const c=own('createElement').call(document,'canvas').getContext('2d',{willReadFrequently:true});c.fillStyle=dark?'#000':'#fff';c.fillRect(0,0,1,1);c.fillStyle=color;c.fillRect(0,0,1,1);"
      "return [all,...c.getImageData(0,0,1,1).data]";
 
+// The widget has no background of its own: with `color` the picture shows that of the app behind it.
+static void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
+    CGImageRetain(i);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
+        size_t w = CGImageGetWidth(i), h = CGImageGetHeight(i);
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (uint32_t)(color ? kCGImageAlphaNoneSkipLast : kCGImageAlphaPremultipliedLast));
+        if (color) { CGContextSetRGBFillColor(c, [color[1] doubleValue] / 255, [color[2] doubleValue] / 255, [color[3] doubleValue] / 255, 1); CGContextFillRect(c, CGRectMake(0, 0, w, h)); }
+        CGContextDrawImage(c, CGRectMake(0, 0, w, h), i);
+        CGImageRef whole = CGBitmapContextCreateImage(c);
+        NSMutableData *png = [NSMutableData new];
+        CGImageDestinationRef d = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
+        CGImageDestinationAddImage(d, whole, NULL);
+        bool good = CGImageDestinationFinalize(d);
+        CFRelease(d); CGImageRelease(whole); CGContextRelease(c); CGColorSpaceRelease(space); CGImageRelease(i);
+        dispatch_async(dispatch_get_main_queue(), ^{ then(good ? png : nil); });
+    } });
+}
+
 @interface WFShot : NSObject
 @property (nonatomic, weak) WFSlot *slot;
 @property (nonatomic) NSString *color;
@@ -49,6 +68,10 @@ static NSString *const LAST_JS =
 @property (nonatomic) uint64_t traffic;
 @property (nonatomic) int restless;
 @property (nonatomic) bool done, last, loaded;
+// Instead of a picture for the app. `covered`: gets the picture, or NULL. `drawn`: wants none, and hears when the page was there for `SETTLES` seconds and asked for nothing, at most for `AT_MOST`.
+@property (nonatomic) void (^covered)(CGImageRef, NSArray *, NSSize);
+@property (nonatomic) void (^drawn)(void);
+@property (nonatomic) double began, there;
 @end
 
 @implementation WFShot
@@ -58,6 +81,7 @@ static NSString *const LAST_JS =
 - (void)end:(int)why png:(NSData *)png size:(NSSize)size {
     if (self.done) return;
     self.done = true;
+    if (self.covered) { self.covered(NULL, nil, size); return; }
     if (self.slot && !self.slot.dead) wf_picture(self.slot, size.width, size.height, why, png ?: [NSData new]);
 }
 - (void)snapshot:(NSNumber *)width then:(void (^)(CGImageRef))then {
@@ -75,17 +99,25 @@ static NSString *const LAST_JS =
     return [p respondsToSelector:NSSelectorFromString(@"_networkRequestsInProgress")] && [[p valueForKey:@"_networkRequestsInProgress"] boolValue];
 }
 
-// Two frames between two looks: a page that had no time to move is not one at rest. Older systems do not show an animation of CSS in such a look, so the page is asked too.
+// Two frames between two looks: a page that had no time to move is not one at rest. In a window of the app a page far from the screen draws none. Older systems do not show an animation of CSS in such a look, so the page is asked too.
 - (void)watch {
     wf_forget_frames(self.slot);
     if (!self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
-    [self.slot.page callAsyncJavaScript:OWN_JS "await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
-     "return own('readyState')!=='complete'||own('fonts').status!=='loaded'?0:own('getAnimations').call(document).some(a=>a.playState==='running'&&a.timeline===own('timeline'))?1:2" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(NSNumber *now, NSError *e) {
+    if (self.drawn && !self.there) { self.there = CACurrentMediaTime(); [self in:AT_MOST do:^{ [self take:TIME_UP]; }]; }
+    [self.slot.page callAsyncJavaScript:OWN_JS "if(draws)await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
+     "return own('readyState')!=='complete'||own('fonts').status!=='loaded'?0:own('getAnimations').call(document).some(a=>a.playState==='running'&&a.timeline===own('timeline'))?1:2" arguments:@{ @"draws": @(self.slot.room != nil) } inFrame:nil inContentWorld:wf_world() completionHandler:^(NSNumber *now, NSError *e) {
         if (self.last || self.done || !self.slot || self.slot.dead) return;
         self.loaded = now.intValue;
         if (!self.loaded) { [self in:EVERY do:^{ [self watch]; }]; return; }
+        if (self.drawn) { [self settle]; return; }
         [self snapshot:@(MIN(LOOK, NSWidth(self.slot.box.bounds))) then:^(CGImageRef i) { [self compare:i moves:now.intValue == 1]; }];
     }];
+}
+// A chart that grows in has its last form by then. To compare pictures, as below, costs too much while a page scrolls.
+- (void)settle {
+    double t = CACurrentMediaTime();
+    if (!self.began || self.busy || self.traffic != self.slot.traffic) { self.began = t; self.traffic = self.slot.traffic; }
+    if (t - self.began >= SETTLES) [self take:READY]; else [self in:SETTLES / 4 do:^{ [self watch]; }];
 }
 - (void)compare:(CGImageRef)i moves:(bool)moves {
     if (self.last) return;
@@ -111,6 +143,7 @@ static NSString *const LAST_JS =
 - (void)take:(int)why {
     if (self.last) return;
     self.last = true;
+    if (self.drawn) { self.done = true; self.drawn(); return; }
     WFSlot *s = self.slot;
     [self in:ANSWERS do:^{ [self end:NO_ANSWER png:nil size:NSZeroSize]; }];
     [s.page callAsyncJavaScript:LAST_JS arguments:@{ @"color": self.color, @"dark": @([s.page.appearance.name isEqual:NSAppearanceNameDarkAqua]) } inFrame:nil inContentWorld:wf_world() completionHandler:^(id found, NSError *e) {
@@ -118,28 +151,14 @@ static NSString *const LAST_JS =
         NSArray *a = [found isKindOfClass:NSArray.class] ? found : @[@[], @255, @255, @255];
         for (NSString *what in a[0]) wf_missing(self.slot, what);
         NSSize size = self.slot.box.bounds.size;
-        [self snapshot:nil then:^(CGImageRef i) { [self encode:i on:a size:size why:why]; }];
+        [self snapshot:nil then:^(CGImageRef i) {
+            if (self.covered) { self.done = true; self.covered(i, a, size); } else [self encode:i on:a size:size why:why];
+        }];
     }];
 }
-// The widget has no background of its own: the picture shows that of the app behind it.
 - (void)encode:(CGImageRef)i on:(NSArray *)color size:(NSSize)size why:(int)why {
     if (!i) { [self end:NO_ANSWER png:nil size:NSZeroSize]; return; }
-    CGImageRetain(i);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
-        size_t w = CGImageGetWidth(i), h = CGImageGetHeight(i);
-        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (uint32_t)kCGImageAlphaNoneSkipLast);
-        CGContextSetRGBFillColor(c, [color[1] doubleValue] / 255, [color[2] doubleValue] / 255, [color[3] doubleValue] / 255, 1);
-        CGContextFillRect(c, CGRectMake(0, 0, w, h));
-        CGContextDrawImage(c, CGRectMake(0, 0, w, h), i);
-        CGImageRef whole = CGBitmapContextCreateImage(c);
-        NSMutableData *png = [NSMutableData new];
-        CGImageDestinationRef d = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
-        CGImageDestinationAddImage(d, whole, NULL);
-        bool good = CGImageDestinationFinalize(d);
-        CFRelease(d); CGImageRelease(whole); CGContextRelease(c); CGColorSpaceRelease(space); CGImageRelease(i);
-        dispatch_async(dispatch_get_main_queue(), ^{ [self end:good ? why : NO_ANSWER png:good ? png : nil size:size]; });
-    } });
+    wf_encode(i, color, ^(NSData *png) { [self end:png ? why : NO_ANSWER png:png size:size]; });
 }
 @end
 
@@ -201,9 +220,39 @@ void wf_missing(WFSlot *s, NSString *what) {
     wf_line(s, @"error", [@"not loaded: " stringByAppendingString:what]);
 }
 
+void wf_last_picture(WFSlot *s, NSString *color, void (^then)(WFCover *)) {
+    WFShot *shot = [WFShot new];
+    shot.slot = s; shot.color = color;
+    shot.covered = ^(CGImageRef i, NSArray *ground, NSSize size) {
+        if (s.dead) return;
+        if (!i) { then(nil); return; }
+        wf_encode(i, nil, ^(NSData *png) { if (!s.dead) then(png ? wf_cover(png, ground, size) : nil); });
+    };
+    [shot take:NOW];
+}
+
+void wf_uncover_later(WFSlot *s) {
+    WFShot *shot = [WFShot new]; __weak WFSlot *me = s;
+    shot.slot = s; shot.drawn = ^{ [me uncover]; };
+    [shot watch];
+}
+
+// Of a widget without a page: its last one.
+static void stored(WFSlot *s) {
+    CGImageSourceRef from = CGImageSourceCreateWithData((__bridge CFDataRef)s.cover.png, NULL);
+    CGImageRef i = from ? CGImageSourceCreateImageAtIndex(from, 0, NULL) : NULL;
+    NSSize size = s.cover.frame.size;
+    if (i) wf_encode(i, s.cover.ground, ^(NSData *png) { wf_picture(s, size.width, size.height, png ? NOW : NO_ANSWER, png ?: [NSData new]); });
+    else wf_picture(s, 0, 0, NO_ANSWER, [NSData new]);
+    CGImageRelease(i);
+    if (from) CFRelease(from);
+}
+
 void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t *color, size_t len) { @autoreleasepool {
     WFSlot *s = wf_find(window, n);
+    if (s.cover) { stored(s); return; }
     if (!s || s.dead) return;
+    if (within <= 0 && !s.ready) { within = LOADS; wf_follow_loads(s); }
     WFShot *shot = [WFShot new];
     shot.slot = s; shot.color = [[NSString alloc] initWithBytes:color length:len encoding:NSUTF8StringEncoding] ?: @"";
     if (within <= 0) { [shot take:NOW]; return; }

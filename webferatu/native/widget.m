@@ -40,6 +40,7 @@ static NSMutableArray<WFSlot *> *slots;
     if (self.hidden) return;
     [self unfocus];
     self.hidden = YES;
+    [self.cover show:false now:false];
     wf_moved(self.window_id);
 }
 // Off the screen it still gets its width, so it has its height before it is seen.
@@ -58,6 +59,7 @@ static NSMutableArray<WFSlot *> *slots;
     NSRect around = NSInsetRect(self.superview.bounds, 0, -NSHeight(self.superview.bounds));
     if (!seen && !NSIntersectsRect(all, around)) { [self hide]; return; }
     if (!seen) { [self unfocus]; if (!NSIsEmptyRect(self.frame)) { self.frame = NSZeroRect; wf_moved(self.window_id); } }
+    [self.cover show:true now:seen];
     if (self.hidden) { self.hidden = NO; wf_moved(self.window_id); [self watch]; }
 }
 - (void)unfocus { if (self.has_keys) [self.window makeFirstResponder:self.blood]; }
@@ -68,9 +70,11 @@ static NSMutableArray<WFSlot *> *slots;
     if (e.type == NSEventTypeScrollWheel) {
         bool begins = e.phase == NSEventPhaseBegan || e.phase == NSEventPhaseMayBegin || (e.phase == NSEventPhaseNone && e.momentumPhase == NSEventPhaseNone);
         if (begins) self.sideways = self.wide > NSWidth(self.box.frame) + 1 && fabs(e.scrollingDeltaX) > fabs(e.scrollingDeltaY);
-        if (!self.sideways) return nil;
+        if (!self.sideways || !self.page) return nil;
+        [self used_by_person];
     }
-    return [super hitTest:p];
+    NSView *to = [super hitTest:p];
+    return to && !self.page && self.cover ? self : to;
 }
 
 - (void)when_ready:(void (^)(void))f {
@@ -80,9 +84,11 @@ static NSMutableArray<WFSlot *> *slots;
 
 - (void)stop:(int)why {
     self.dead = true;
+    [self forget_held];
+    [self uncover];
     [self unfocus];
     self.page.hidden = YES;
-    wf_note(self, STOPPED, why, 0, 0, nil);
+    wf_note(self, STOPPED, why, 0, 0, 0, nil);
 }
 
 // Each page is asked for an answer: at once and a second after a load, a click, a key, a request or when it comes into view, then every 5 seconds.
@@ -106,7 +112,8 @@ static NSMutableArray<WFSlot *> *slots;
     [self.page evaluateJavaScript:@"1" inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) {
         WFSlot *s = me; if (!s || s.dead) return;
         s.asking = false;
-        if (s.hung) { s.hung = false; wf_note(s, AWAKE, 0, 0, 0, nil); }
+        if (!s.answered) s.answered = CACurrentMediaTime();
+        if (s.hung) { s.hung = false; wf_note(s, AWAKE, 0, 0, 0, 0, nil); }
         double quiet = CACurrentMediaTime() - s.watched;
         s.still = quiet >= STILL_AFTER;
         [s ask_in:quiet < SOON ? SOON : s.still ? RARELY : LATER];
@@ -115,8 +122,8 @@ static NSMutableArray<WFSlot *> *slots;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ANSWERS_WITHIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         WFSlot *s = me;
         if (!s || s.dead || s.hung || !s.asking || s.asked != at) return;
-        s.hung = true; [s unfocus];
-        wf_note(s, STOPPED, HUNG, 0, 0, nil);
+        s.hung = true; [s forget_held]; [s unfocus];
+        wf_note(s, STOPPED, HUNG, 0, 0, 0, nil);
     });
 }
 
@@ -129,22 +136,32 @@ static NSMutableArray<WFSlot *> *slots;
             self.ready = true;
             NSArray *all = self.waiting.copy; [self.waiting removeAllObjects];
             for (void (^f)(void) in all) f();
+            if (self.eager) [self uncover];
+            [self pass_on];
             [self watch];
         } else {
             NSArray<NSNumber *> *a = m.body;
             self.wide = a[1].doubleValue;
             // A page has no height while its scripts still load. One that asks for the height of its window then must get the whole frame.
             if (a[0].doubleValue > 0) self.sized = true;
-            wf_note(self, SIZE, a[0].doubleValue, self.wide, 0, nil);
+            [self tell_size:a];
         }
         return;
     }
+    if ([m.name isEqual:@"select"]) { [self selected:m.body]; return; }
+    if ([m.name isEqual:@"used"]) { [self used_by_person]; return; }
     if (![m.body isKindOfClass:NSString.class]) return;
     NSString *s = m.body;
-    if ([s hasPrefix:@"message:"]) { wf_note(self, MESSAGE, 0, 0, 0, [s substringFromIndex:8]); return; }
+    if ([s hasPrefix:@"message:"]) { wf_note(self, MESSAGE, 0, 0, 0, 0, [s substringFromIndex:8]); return; }
+    if ([s hasPrefix:@"saved:"]) {
+        NSString *json = [s substringFromIndex:6];
+        if (wf_too_long(json)) [self not_saved:@"the value is longer than 1 MB"]; else wf_note(self, SAVED, 0, 0, 0, 0, json);
+        return;
+    }
+    if ([s hasPrefix:@"unsaved:"]) { [self not_saved:[s substringFromIndex:8]]; return; }
     if ([s hasPrefix:@"error:not loaded: "]) { wf_missing(self, [s substringFromIndex:18]); return; }
     for (NSString *level in @[@"log", @"info", @"warn", @"error", @"debug"])
-        if ([s hasPrefix:[level stringByAppendingString:@":"]]) { wf_note(self, LINE, 0, 0, 0, s); return; }
+        if ([s hasPrefix:[level stringByAppendingString:@":"]]) { wf_note(self, LINE, 0, 0, 0, 0, s); return; }
 }
 
 // Sites with videos refuse a page without an address, and scripts expect a store and a secure context.
@@ -156,7 +173,7 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
     // A script can click too. Only a key or a click of a person a moment ago counts.
     bool person = CACurrentMediaTime() - self.touched < 1;
     bool plain = [@[@"http", @"https", @"mailto"] containsObject:u.scheme.lowercaseString ?: @""] && ![u.absoluteString hasPrefix:ADDRESS];
-    if (person && plain) { self.touched = 0; wf_note(self, LINK, 0, 0, 0, u.absoluteString); }
+    if (person && plain) { self.touched = 0; wf_note(self, LINK, 0, 0, 0, 0, u.absoluteString); }
     else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: not opened: %@", u.absoluteString]);
 }
 
@@ -216,7 +233,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     for (NSView *v in w.contentView.subviews) if ([v.className isEqual:@"UiMetalView"]) blood = v;
     if (!blood && room <= 0) return 0;
     if (!slots) slots = [NSMutableArray new];
-    WFSlot *s = [WFSlot new];
+    WFSlot *s = [WFSlot new], *gone = wf_find(window, n);
     clipped(s).hidden = YES;
     s.window_id = window; s.n = n; s.blood = blood; s.room = room > 0 ? (WFRoom *)w : nil; s.online = network; s.local = localhost; s.waiting = [NSMutableArray new];
     WKWebViewConfiguration *c = wf_configuration(s);
@@ -233,8 +250,16 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     before.nextKeyView = s.page; s.page.nextKeyView = after;
     [s addSubview:s.box];
     if (blood) [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood]; else [w.contentView addSubview:s];
+    if (gone.cover) { s.cover = gone.cover; [s.box addSubview:s.cover]; s.page.alphaValue = 0; }
+    // What was done on the picture goes on with the new page.
+    if (gone.held.count) { s.held = gone.held; s.used = s.eager = true; }
+    s.late = gone.late; s.pressed = gone.pressed;
+    if (gone && w.firstResponder == gone) [w makeFirstResponder:s.page];
+    [gone removeFromSuperview];
+    [slots removeObjectIdenticalTo:gone];
     [slots addObject:s];
-    if (s.room) wf_follow_loads(s);
+    if (s.room || s.cover) wf_follow_loads(s);
+    if (s.cover) wf_uncover_later(s);
     NSString *html = text(page, len); __weak WFSlot *me = s;
     NSArray *left = wf_guard(s.page.configuration, network, localhost, ^(bool ok) {
         if (!me || me.dead) return;
@@ -251,14 +276,20 @@ static void end_process(WKWebView *page) {
     if (p > 1) kill(p, SIGKILL);
 }
 
+void wf_end_page(WFSlot *s) {
+    end_process(s.page);
+    [s.page.configuration.userContentController removeAllScriptMessageHandlers];
+    [s.page removeFromSuperview];
+    s.page = nil;
+}
+
 void webferatu_close(uint64_t window, uint32_t n) { @autoreleasepool {
     wf_forget(window, n);
     WFSlot *s = wf_find(window, n);
     if (!s) return;
     s.dead = true;
     [s unfocus];
-    end_process(s.page);
-    [s.page.configuration.userContentController removeAllScriptMessageHandlers];
+    wf_end_page(s);
     [s removeFromSuperview];
     [s.room close];
     [slots removeObjectIdenticalTo:s];
@@ -267,6 +298,8 @@ void webferatu_close(uint64_t window, uint32_t n) { @autoreleasepool {
 void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len, uint32_t dark) { @autoreleasepool {
     WFSlot *s = wf_find(window, n); NSString *sheet = text(css, len); __weak WFSlot *me = s;
     s.page.appearance = look(dark);
+    // The picture has the old colors.
+    [s uncover];
     [s when_ready:^{ [me.page callAsyncJavaScript:@"let s=document.getElementById('webferatu-theme');if(!s){s=document.createElement('style');s.id='webferatu-theme';document.head.prepend(s)}s.textContent=css" arguments:@{ @"css": sheet } inFrame:nil inContentWorld:wf_world() completionHandler:nil]; }];
 } }
 
@@ -286,7 +319,7 @@ void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t le
             if (!me || me.dead) return;
             id value = r ?: NSNull.null;
             NSData *json = !e && [NSJSONSerialization isValidJSONObject:@[value]] ? [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed | NSJSONWritingWithoutEscapingSlashes error:nil] : nil;
-            wf_note(me, ANSWER, ticket, json != nil, 0, json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : e ? problem(e) : @"the answer is no JSON");
+            wf_note(me, ANSWER, ticket, json != nil, 0, 0, json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : e ? problem(e) : @"the answer is no JSON");
         }];
     }];
 } }

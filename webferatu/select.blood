@@ -1,0 +1,38 @@
+/// Selected text: in one widget or in `ui`, never in two.
+namespace webferatu
+
+/// Takes the selection away, for example after your "Quote" button. `Selected` with an empty text follows.
+pub fn Widgets.unselect(mut w: Widgets, id: Id) { if w.at(id) is .Some(_) { w.asks.push(.Unselect { n: id.n }) } }
+
+/// The page told a selection. False: the app has heard that there is none.
+fn Widgets.selects(mut w: Widgets, i: u64, on: bool) -> bool {
+    let n = w.list[i].id.n
+    if !on {
+        let had = w.selected == n
+        if had { w.selected = 0 }
+        return had
+    }
+    if w.selected != n {
+        let before = w.selected
+        if w.at(Id { n: before }) is .Some(k) { w.unselected(k); w.asks.push(.Unselect { n: before }) }
+        w.selected = n
+        w.takes = true
+    }
+    true
+}
+
+/// Its text is gone, and the page cannot tell that.
+fn Widgets.unselected(mut w: Widgets, i: u64) {
+    if w.selected != w.list[i].id.n { return }
+    w.selected = 0
+    w.told.push(Event { id: w.list[i].id, what: .Selected { text: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0 } })
+}
+
+/// `ui`: a field has selected text now. True when that must go, as a widget has a newer one.
+fn Widgets.one_selection(mut w: Widgets, ui: bool) -> bool {
+    let goes = ui && w.takes
+    if ui && !goes && !w.ui_selects && w.selected != 0 { w.unselect(Id { n: w.selected }) }
+    w.takes = false
+    w.ui_selects = ui && !goes
+    goes
+}

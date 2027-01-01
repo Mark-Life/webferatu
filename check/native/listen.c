@@ -9,6 +9,8 @@
 #include <unistd.h>
 
 static char seen[1 << 16];
+static volatile int free_now;
+void check_let_go(void) { free_now = 1; }
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void note(const char *path) {
@@ -34,6 +36,8 @@ static void *answer(void *arg) {
     if (strstr(path, "slow")) sleep(1);
     if (strstr(path, "later")) sleep(3);
     if (strstr(path, "never")) sleep(60);
+    // This one waits for `check_let_go`.
+    if (strstr(path, "hold")) for (int i = 0; i < 3000 && !free_now; i++) usleep(10000);
     if (n) dprintf(c, "HTTP/1.1 %s\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strstr(path, "gone") ? "404 Not Found" : "200 OK", type, strlen(body), body);
     close(c);
     return NULL;

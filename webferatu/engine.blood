@@ -19,26 +19,39 @@ pub enum Note {
     /// A shortcut of the app, pressed while the widget had the keys: `code` and `mods` as in the events of `ui`.
     Key { letter: i64, code: i64, mods: u64 }
     Told { what: What }
+    /// A person used it: a click, a key, or a scroll sideways. Once for each page.
+    Touched
+    /// The answer to `drop`: the page is gone. `drawn`: it has its last picture.
+    Dropped { drawn: bool }
+    /// The other answer: somebody used the page, or `stay` came in time.
+    Stays
+    /// The page could not save what it has now.
+    Unsaved
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
 
 /// None of these waits for a page.
 pub service Engine {
-    /// False: this system has none. Without a `room` it goes into the window.
+    /// False: this system has none. Without a `room` it goes into the window. After `drop` the last picture stands there until the new page is drawn.
     fn open(at: Spot, page: str, guard: Guard, room: Option<Room>) -> bool
     fn close(at: Spot) -> ()
+    /// Ends the page, but keeps its last picture in its place. `color` as in `picture`. One answer comes: `Dropped`, or `Stays` when a person used the page before it was gone. Until then nothing else is asked of the page, only `stay` or `close`.
+    fn drop(at: Spot, color: str) -> ()
+    /// Calls `drop` off, if the page is not gone yet.
+    fn stay(at: Spot) -> ()
+    fn unselect(at: Spot) -> ()
     fn style(at: Spot, css: str, dark: bool) -> ()
     fn tell(at: Spot, json: str) -> ()
     fn run(at: Spot, script: str, ticket: u32) -> ()
-    /// When the page is at rest, but at most `within` seconds from now. 0: at once. `color` is that of the app behind it, in CSS.
+    /// When the page is at rest, but at most `within` seconds from now. 0: at once, or its last picture if it has no page. One that still loads gets 10 seconds. `color` is that of the app behind it, in CSS.
     fn picture(at: Spot, within: f32, color: str) -> ()
     /// For a program that waits for nothing else: until there is news, at most `seconds`.
     fn wait(seconds: f64) -> ()
     /// `None`: it has no place in this frame, so it is hidden and keeps its size.
     fn place(at: Spot, place: Option<Place>) -> ()
-    /// All have their place: they are shown together with the frame that was drawn before. `near`: one is on the screen, or could be soon.
-    fn settle(window: u64, near: bool) -> ()
+    /// All have their place: they are shown together with the frame that was drawn before. `near`: one is on the screen, or could be soon. `again`: a page waits to begin, so the next turn must come in so many seconds, also without input. 0: none waits.
+    fn settle(window: u64, near: bool, again: f32) -> ()
     /// While on, `ui` may draw frames that come without `place`: the engine finds the places itself.
     fn waits(window: u64, on: bool) -> ()
     /// Takes the keys from the widget that has them.
@@ -47,7 +60,7 @@ pub service Engine {
 }
 
 @repr(C) @derive(Copy)
-struct Head { n: u32 = 0, kind: u32 = 0, len: u64 = 0, a: f64 = 0.0, b: f64 = 0.0, c: f64 = 0.0 }
+struct Head { n: u32 = 0, kind: u32 = 0, len: u64 = 0, a: f64 = 0.0, b: f64 = 0.0, c: f64 = 0.0, d: f64 = 0.0 }
 
 @repr(C) @derive(Copy)
 struct Box4 { x: f32, y: f32, w: f32, h: f32 }
@@ -57,13 +70,16 @@ pub extern service Native {
     fn picture(window: u64, n: u32, within: f32, color: [u8]) = "webferatu_picture"
     fn wait(seconds: f64) = "webferatu_wait"
     fn close(window: u64, n: u32) = "webferatu_close"
+    fn drop(window: u64, n: u32, color: [u8]) = "webferatu_drop"
+    fn stay(window: u64, n: u32) = "webferatu_stay"
+    fn unselect(window: u64, n: u32) = "webferatu_unselect"
     fn style(window: u64, n: u32, css: [u8], dark: u32) = "webferatu_style"
     fn tell(window: u64, n: u32, json: [u8]) = "webferatu_tell"
     fn run(window: u64, n: u32, script: [u8], ticket: u32) = "webferatu_run"
     fn place(window: u64, n: u32, page: Box4, shown: Box4, radius: f32, zoom: f32, view: f32) = "webferatu_place"
     fn hide(window: u64, n: u32) = "webferatu_hide"
     fn unfocus(window: u64) = "webferatu_unfocus"
-    fn settle(window: u64, near: u32) = "webferatu_settle"
+    fn settle(window: u64, near: u32, again: f32) = "webferatu_settle"
     fn waits(window: u64, on: u32) = "webferatu_waits"
     fn next(window: u64, mut head: Head) -> u32 = "webferatu_next"
     /// Copies the text of the note that `next` gave, and drops the note.
@@ -82,6 +98,9 @@ pub layer Engine.System: Engine needs { Native } {
     fn picture(at: Spot, within: f32, color: str) -> () { Native.picture(at.window, at.n, within, color) }
     fn wait(seconds: f64) -> () { Native.wait(seconds) }
     fn close(at: Spot) -> () { Native.close(at.window, at.n) }
+    fn drop(at: Spot, color: str) -> () { Native.drop(at.window, at.n, color) }
+    fn stay(at: Spot) -> () { Native.stay(at.window, at.n) }
+    fn unselect(at: Spot) -> () { Native.unselect(at.window, at.n) }
     fn style(at: Spot, css: str, dark: bool) -> () { Native.style(at.window, at.n, css, bit(dark)) }
     fn tell(at: Spot, json: str) -> () { Native.tell(at.window, at.n, json) }
     fn run(at: Spot, script: str, ticket: u32) -> () { Native.run(at.window, at.n, script, ticket) }
@@ -91,7 +110,7 @@ pub layer Engine.System: Engine needs { Native } {
             .None => Native.hide(at.window, at.n)
         }
     }
-    fn settle(window: u64, near: bool) -> () { Native.settle(window, bit(near)) }
+    fn settle(window: u64, near: bool, again: f32) -> () { Native.settle(window, bit(near), again) }
     fn waits(window: u64, on: bool) -> () { Native.waits(window, bit(on)) }
     fn unfocus(window: u64) -> () { Native.unfocus(window) }
     fn next(window: u64) -> Option<(u32, Note)> {
@@ -116,6 +135,12 @@ fn note(h: Head, move text: str) -> Note {
         5 => .Told { what: .Answer { ticket: h.a.to_u32(), result: if h.b == 1.0 { .Ok(move text) } else { .Err(move text) } } }
         6 => .Told { what: .Stopped { why: if h.a == 0.0 { .Crashed } else if h.a == 1.0 { .Hung } else { .Unguarded } } }
         7 => .Told { what: .Awake }
+        10 => .Touched
+        11 => .Dropped { drawn: h.a == 1.0 }
+        14 => .Stays
+        15 => .Unsaved
+        12 => .Told { what: .Saved { json: move text } }
+        13 => .Told { what: .Selected { text: move text, x: h.a.to_f32(), y: h.b.to_f32(), w: h.c.to_f32(), h: h.d.to_f32() } }
         _ => .Told { what: line(move text) }
     }
 }

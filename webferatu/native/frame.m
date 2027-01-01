@@ -121,7 +121,7 @@ static void sleep_for(double seconds) {
     self.on = on; self.pass = pass; self.ctx = ctx;
     if (on) blood_mac_set_post_pass(self.window, held, (__bridge void *)self); else if (pass) blood_mac_set_post_pass(self.window, pass, ctx);
     if (on && !self.clock) {
-        self.clock = [wf_slots(self.window).firstObject.blood displayLinkWithTarget:self selector:@selector(tick:)];
+        self.clock = [self.seen_in.contentView displayLinkWithTarget:self selector:@selector(tick:)];
         [self.clock addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     }
     if (on) [self wake]; else self.clock.paused = YES;
@@ -174,7 +174,8 @@ static WFFrame *frame_of(uint64_t window) {
 
 void wf_moved(uint64_t window) { frames[@(window)].moved = true; }
 
-void webferatu_settle(uint64_t window, uint32_t near) { @autoreleasepool {
+void webferatu_settle(uint64_t window, uint32_t near, float again) { @autoreleasepool {
+    if (again > 0) wf_wake_in(again);
     WFFrame *f = near ? frame_of(window) : frames[@(window)];
     if (!f) return;
     [f show];

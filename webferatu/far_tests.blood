@@ -1,0 +1,271 @@
+/// Which pages run, and what one without a page answers.
+namespace webferatu
+
+const HERE: f32 = 0.0
+const FAR: f32 = 9.0
+
+/// Widgets that all had their page once, and then stand as far away as `away` says.
+fn some_loaded(n: u64) -> Widgets needs { Book, Engine } {
+    let w = Widgets.new()
+    for _ in 0..n { let _ = w.open("x", Options {}) }
+    w.move_to(5)
+    w.send(false)
+    let _ = Book.read()
+    move w
+}
+
+fn Widgets.step(mut w: Widgets, away: [f32]) -> str needs { Book, Engine, std.sys.Host, ui.WindowHost } {
+    w.choose(away)
+    w.send(false)
+    let _ = w.listen()
+    Book.read()
+}
+
+test "only the widgets near the screen begin, and the others when they come near" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        for _ in 0..30u64 { let _ = w.open("x", Options {}) }
+        w.move_to(5)
+        let away: Vec<f32> = [i.to_f32() for i in 0..30u64]
+        assert w.step(away) == "open1@5 " && w.choose(away) == 0.0
+        assert w.step(away) == "open2@5 "
+        away[1] = std.f32.INFINITY
+        away[20] = 1.5
+        assert w.step(away) == "open21@5 "
+        assert w.events().is_empty()
+    }
+}
+
+test "when more run than the app wants, the one that was near longest ago ends" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(4)
+        w.keep_loaded(2)
+        assert w.step([FAR, HERE, HERE, HERE]) == "drop1 "
+        assert w.step([FAR, FAR, 2.0, HERE]) == "drop2 "
+        assert w.step([FAR, FAR, FAR, HERE]) == ""
+        w.keep_loaded(0)
+        assert w.step([FAR, FAR, 2.5, 2.5]) == ""
+        assert w.step([FAR, FAR, FAR, HERE]) == "drop3 "
+    }
+}
+
+test "the app hears of the end, and the page comes back with its height" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(1)
+        let a = w.list[0].id
+        w.keep_loaded(0)
+        Book.give(1, .Size { content: 200.0, wide: 700.0 })
+        assert w.step([FAR]) == "drop1 "
+        let _ = w.events()
+        assert w.step([HERE]) == "stay1 "
+        Book.give(1, .Dropped { drawn: true })
+        assert w.step([FAR]) == "" && w.events() == [Event { id: a, what: .Dropped }] && w.height(a) == 200.0
+        assert w.step([FAR]) == ""
+        assert w.step([HERE]) == "open1@5 "
+        Book.give(1, .Size { content: 200.0, wide: 700.0 })
+        assert w.step([HERE]) == "" && w.events().is_empty()
+        assert w.step([FAR]) == "drop1 "
+        w.close(a)
+        assert w.step([]) == "close1@5 "
+    }
+}
+
+test "a page that holds something stays, unless it saves that" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(5)
+        let ids: Vec<Id> = [x.id for x in w.list]
+        w.keep_loaded(0)
+        Book.give(1, .Touched)
+        w.tell(ids[1], "1")
+        let ticket = w.run(ids[2], "1")
+        Book.give(4, .Told { what: .Stopped { why: .Crashed } })
+        Book.give(5, .Touched)
+        Book.give(5, .Told { what: .Saved { json: "{\"a\":1}" } })
+        let all = [FAR for _ in 0..5u64]
+        let _ = w.step([HERE for _ in 0..5u64])
+        assert w.step(all) == "drop5 "
+        Book.give(3, .Told { what: .Answer { ticket, result: .Ok("1") } })
+        let _ = w.step(all)
+        assert w.step(all) == ""
+        assert w.list[4].options.saved == (Option<str>.Some("{\"a\":1}"))
+    }
+}
+
+test "what is asked while there is no page" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(1)
+        let a = w.list[0].id
+        w.keep_loaded(0)
+        assert w.step([FAR]) == "drop1 "
+        w.tell(a, "1")
+        w.restyle(a, Theme.dark())
+        assert w.step([FAR]) == "stay1 "
+        Book.give(1, .Dropped { drawn: true })
+        let _ = w.step([FAR])
+        w.picture_of(a)
+        assert w.step([FAR]) == "style1:true "
+        assert w.step([FAR]) == "open1@5 tell1:1 picture1:0 "
+        Book.give(1, .Picture { png: [1u8], width: 1.0, height: 1.0, end: .Now })
+        let _ = w.step([FAR])
+        assert w.step([FAR]) == ""
+        w.reload(a)
+        assert w.step([FAR]) == "close1@5 "
+        let ticket = w.run(a, "1")
+        assert w.step([FAR]) == "open1@5 run1:1#$ticket "
+    }
+}
+
+test "the last picture of a page that ended is there at once" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(1)
+        w.keep_loaded(0)
+        let _ = w.step([FAR])
+        Book.give(1, .Dropped { drawn: true })
+        let _ = w.step([FAR])
+        w.picture_of(w.list[0].id)
+        assert w.step([FAR]) == "picture1:0 "
+    }
+}
+
+test "one selection at a time" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(2)
+        let (a, b) = (w.list[0].id, w.list[1].id)
+        let one = What.Selected { text: "one", x: 1.0, y: 2.0, w: 3.0, h: 4.0 }
+        let none = What.Selected { text: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        Book.give(1, .Told { what: one.clone() })
+        let _ = w.step([HERE, HERE])
+        assert w.events() == [Event { id: a, what: one.clone() }] && w.one_selection(true)
+        Book.give(2, .Told { what: one.clone() })
+        let _ = w.step([HERE, HERE])
+        assert w.events() == [Event { id: a, what: none.clone() }, Event { id: b, what: one.clone() }]
+        Book.give(1, .Told { what: none.clone() })
+        assert w.step([HERE, HERE]) == "unselect1 " && w.events().is_empty()
+        assert !w.one_selection(false) && !w.one_selection(true)
+        assert w.step([HERE, HERE]) == "unselect2 "
+        Book.give(2, .Told { what: none.clone() })
+        let _ = w.step([HERE, HERE])
+        assert w.events() == [Event { id: b, what: none.clone() }]
+        Book.give(1, .Told { what: one.clone() })
+        let _ = w.step([HERE, HERE])
+        w.reload(a)
+        assert w.events().len() == 2
+    }
+}
+
+test "a saved value stands in the page before its own scripts, and cannot end the script it stands in" {
+    let page = document("<p>x", Theme.light(), true, .Some("\"</script>\""))
+    let at = page.find("webferatu.saved=\"\\u003c/script>\"") ?? 0
+    assert at > 0 && at < (page.find("<p>x") ?? 0)
+}
+
+fn Widgets.at_speed(mut w: Widgets, heights: f32) -> str needs { Book, Engine, std.sys.Host, ui.WindowHost } {
+    let now = w.looked + 1000000000
+    w.look(now, [1000.0], 100.0)
+    w.look(now + 100000000, [1000.0 + 10.0 * heights], 100.0)
+    w.step([HERE])
+}
+
+test "how fast the page moves decides if one begins" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let _ = w.open("x", Options {})
+        w.move_to(5)
+        w.look(5000000000, [0.0], 100.0)
+        w.look(6000000000, [10.0], 100.0)
+        assert w.step([HERE]) == "" && w.choose([HERE]) > 0.0
+        assert w.at_speed(4.0) == "" && w.choose([HERE]) > 0.0
+        assert w.at_speed(-2.0) == "open1@5 "
+        w.keep_loaded(0)
+        let _ = w.step([FAR])
+        Book.give(1, .Dropped { drawn: true })
+        let _ = w.step([FAR])
+        assert w.at_speed(2.0) == "" && w.choose([HERE]) > 0.0
+        assert w.at_speed(0.2) == "open1@5 "
+    }
+}
+
+test "a place is gray until there is a page or a picture in it" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(1)
+        let a = w.list[0].id
+        w.keep_loaded(0)
+        assert w.blank(0)
+        Book.give(1, .Size { content: 0.0, wide: 700.0 })
+        w.send(false)
+        assert w.listen() && !w.blank(0) && !w.listen()
+        let _ = w.step([FAR])
+        Book.give(1, .Dropped { drawn: true })
+        assert !w.listen() && !w.blank(0)
+        w.restyle(a, Theme.dark())
+        w.send(false)
+        assert w.blank(0) && w.stale
+        Book.give(1, .Told { what: .Stopped { why: .Crashed } })
+        let _ = w.listen()
+        assert !w.blank(0)
+        w.reload(a)
+        assert w.blank(0)
+        w.step([HERE])
+        Book.give(1, .Dropped { drawn: false })
+        assert w.listen() && w.blank(0)
+    }
+}
+
+test "how far away a place is" {
+    let at: fn(f32) -> f32 = { y => heights_away(ui.Rect { x: 0.0, y, w: 10.0, h: 50.0 }, 100.0) }
+    assert at(-150.0) == 1.0 && at(-50.0) == 0.0 && at(20.0) == 0.0 && at(100.0) == 0.0 && at(350.0) == 2.5
+}
+
+/// How many of 30 widgets, one each 215 points, begin in the middle of a page, and how many of them stand in the window.
+fn begin_in(window: f32) -> (u64, u64) needs { Book, Engine, std.sys.Host, ui.WindowHost } {
+    let w = Widgets.new()
+    let (away, seen): (Vec<f32>, u64) = ([], 0)
+    for i in 0..30u64 {
+        let _ = w.open("x", Options {})
+        let r = ui.Rect { x: 0.0, y: (i.to_f32() - 15.0) * 215.0 + window / 2.0, w: 700.0, h: 170.0 }
+        if r.y < window && r.y + r.h > 0.0 { seen += 1 }
+        away.push(heights_away(r, window))
+    }
+    w.move_to(5)
+    let _ = Book.read()
+    for _ in 0..30u64 { let _ = w.step(away) }
+    let (begun, here): (u64, u64) = (0, 0)
+    for i in 0..30u64 { if !w.list[i].stage.without_page() { begun += 1; if away[i] == 0.0 { here += 1 } } }
+    assert here == seen
+    (begun, seen)
+}
+
+test "a high window runs all pages that it shows, and not more around it than one of 700 points" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        assert begin_in(700.0) == (14, 4)
+        assert begin_in(1300.0) == (16, 7)
+        assert begin_in(2600.0) == (22, 13)
+    }
+}
+
+test "what the page before a reload still tells is not of the new one, but for what it saved" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        for why in [Why.Crashed, Why.Hung] {
+            let w = some_loaded(1)
+            let a = w.list[0].id
+            w.reload(a)
+            Book.give(1, .Told { what: .Stopped { why } })
+            Book.give(1, .Touched)
+            Book.give(1, .Told { what: .Saved { json: "7" } })
+            let _ = w.listen()
+            assert w.step([HERE]) == "close1@5 open1@5 "
+            assert w.stopped(a) is .None && !w.list[0].used && !w.list[0].saves
+            assert w.list[0].options.saved == (Option<str>.Some("7")) && w.events() == [Event { id: a, what: .Saved { json: "7" } }]
+        }
+    }
+}
+
+test "new colors for widgets that were never near do not pile up" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        for _ in 0..3u64 { let _ = w.open("x", Options {}) }
+        w.move_to(5)
+        for _ in 0..20u64 { w.restyle_all(Theme.dark()); let _ = w.step([FAR, FAR, FAR]) }
+        assert w.asks.len() == 3
+    }
+}

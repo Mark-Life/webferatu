@@ -1,0 +1,210 @@
+/// Each call and each input in each state of a page, and all pairs of them.
+namespace webferatu
+
+@derive(Copy, Eq, Show)
+enum Input { Key, Save, NoSave, Hang, Crash, Awake }
+
+/// What an engine has of a widget. `work`: something that only this page knows, and has not saved. `saves`: since its last good `save` it saves each change.
+@derive(Copy)
+struct Sheet { n: u32, alive: bool = true, leaving: bool = false, hung: bool = false, crashed: bool = false, used: bool = false, work: bool = false, saves: bool = false }
+struct Desk { sheets: Vec<Sheet> = [], notes: Vec<(u32, Note)> = [], told: u64 = 0, faults: str = "" }
+
+fn Desk.at(d: Desk, n: u32) -> Option<u64> { for i in 0..d.sheets.len() { if d.sheets[i].n == n { return .Some(i) } }; .None }
+fn Desk.fault(mut d: Desk, what: str) { d.faults.push(what); d.faults.push("; ") }
+fn Desk.keeps(mut d: Desk, i: u64) { if d.sheets[i].leaving { d.sheets[i].leaving = false; d.notes.push((d.sheets[i].n, .Stays)) } }
+
+fn Desk.open(mut d: Desk, n: u32) {
+    if d.at(n) is .Some(i) { if d.sheets[i].alive { d.fault("opened twice") }; d.sheets.retain({ x => x.n != n }) }
+    d.sheets.push(Sheet { n })
+    d.notes.push((n, .Size { content: 200.0, wide: 700.0 }))
+}
+
+fn Desk.close(mut d: Desk, n: u32) {
+    if d.at(n) is .None { d.fault("closed what is not there") }
+    d.sheets.retain({ x => x.n != n })
+    d.notes.retain({ x => x.0 != n })
+}
+
+/// True when the page gets what is asked of it.
+fn Desk.asked(mut d: Desk, n: u32, what: str) -> bool {
+    let .Some(i) = d.at(n) else { d.fault("$what without a page"); return false }
+    if d.sheets[i].crashed { return false }
+    if !d.sheets[i].alive { d.fault("$what after the end") }
+    if d.sheets[i].leaving { d.fault("$what while it leaves") }
+    d.sheets[i].alive && !d.sheets[i].leaving
+}
+
+fn Desk.drop(mut d: Desk, n: u32) { if d.asked(n, "drop") { if d.at(n) is .Some(i) { d.sheets[i].leaving = true } } }
+
+/// The last picture is taken: a page that still leaves ends now.
+fn Desk.finish(mut d: Desk) {
+    for i in 0..d.sheets.len() {
+        if !d.sheets[i].leaving { continue }
+        if d.sheets[i].work { d.fault("work was lost") }
+        d.sheets[i].leaving = false
+        d.sheets[i].alive = false
+        d.notes.push((d.sheets[i].n, .Dropped { drawn: true }))
+    }
+}
+
+fn Desk.input(mut d: Desk, n: u32, what: Input) {
+    let .Some(i) = d.at(n) else { return }
+    if !d.sheets[i].alive { return }
+    match what {
+        .Key => { d.keeps(i); d.sheets[i].work = !d.sheets[i].saves; if !d.sheets[i].used { d.sheets[i].used = true; d.notes.push((n, .Touched)) } }
+        .Save => { d.sheets[i].work = false; d.sheets[i].saves = true; d.notes.push((n, .Told { what: .Saved { json: "1" } })) }
+        .NoSave => { d.keeps(i); d.sheets[i].work = true; d.sheets[i].saves = false; d.notes.push((n, .Unsaved)) }
+        .Hang => if !d.sheets[i].hung { d.sheets[i].hung = true; d.notes.push((n, .Told { what: .Stopped { why: .Hung } })) }
+        .Crash => { d.sheets[i].alive = false; d.sheets[i].leaving = false; d.sheets[i].crashed = true; d.notes.push((n, .Told { what: .Stopped { why: .Crashed } })) }
+        .Awake => if d.sheets[i].hung { d.sheets[i].hung = false; d.notes.push((n, .Told { what: .Awake })) }
+    }
+}
+
+service Table {
+    fn open(n: u32) -> ()
+    fn close(n: u32) -> ()
+    fn drop(n: u32) -> ()
+    fn stay(n: u32) -> ()
+    fn finish() -> ()
+    fn input(n: u32, what: Input) -> ()
+    fn ask(n: u32, what: str, answer: Option<Note>) -> ()
+    fn next() -> Option<(u32, Note)>
+    /// Faults, messages that reached a page, and pages that run.
+    fn sum() -> (str, u64, u64)
+}
+
+layer Real(): Table {
+    let desk: std.sync.Shared<std.sync.Mutex<Desk>> = std.sync.Shared.new_mutex(Desk {})
+    fn open(n: u32) -> () { desk.with_mutex({ mut d => d.open(n) }) }
+    fn close(n: u32) -> () { desk.with_mutex({ mut d => d.close(n) }) }
+    fn drop(n: u32) -> () { desk.with_mutex({ mut d => d.drop(n) }) }
+    fn stay(n: u32) -> () { desk.with_mutex({ mut d => if d.at(n) is .Some(i) { d.keeps(i) } }) }
+    fn finish() -> () { desk.with_mutex({ mut d => d.finish() }) }
+    fn input(n: u32, what: Input) -> () { desk.with_mutex({ mut d => d.input(n, what) }) }
+    fn ask(n: u32, what: str, answer: Option<Note>) -> () {
+        desk.with_mutex({ mut d =>
+            // A picture, and its colors, can be had of a page that is gone.
+            let kept = (what == "picture" || what == "style") && (if d.at(n) is .Some(i) { !d.sheets[i].alive && !d.sheets[i].crashed } else { false })
+            if kept || d.asked(n, what) {
+                if what == "tell" { d.told += 1 }
+                if what == "tell" || what == "run" { if d.at(n) is .Some(i) { d.sheets[i].work = !d.sheets[i].saves } }
+                if answer is .Some(a) { d.notes.push((n, a.clone())) }
+            }
+        })
+    }
+    fn next() -> Option<(u32, Note)> {
+        desk.with_mutex(|mut d: Desk| -> Option<(u32, Note)> {
+            let first = d.notes.remove(0) ?? { return .None }
+            .Some(move first)
+        })
+    }
+    fn sum() -> (str, u64, u64) {
+        desk.with_mutex(|mut d: Desk| -> (str, u64, u64) {
+            let alive: u64 = 0
+            for s in d.sheets { if s.alive && !s.leaving { alive += 1 } }
+            (d.faults.clone(), d.told, alive)
+        })
+    }
+}
+
+layer Modelled: Engine needs { Table } {
+    fn open(at: Spot, _page: str, _guard: Guard, _room: Option<Room>) -> bool { Table.open(at.n); true }
+    fn picture(at: Spot, _within: f32, _color: str) -> () { Table.ask(at.n, "picture", .Some(.Picture { png: [1u8], width: 1.0, height: 1.0, end: .Now })) }
+    fn wait(_seconds: f64) -> () { () }
+    fn close(at: Spot) -> () { Table.close(at.n) }
+    fn drop(at: Spot, _color: str) -> () { Table.drop(at.n) }
+    fn stay(at: Spot) -> () { Table.stay(at.n) }
+    fn unselect(at: Spot) -> () { Table.ask(at.n, "unselect", .None) }
+    fn style(at: Spot, _css: str, _dark: bool) -> () { Table.ask(at.n, "style", .None) }
+    fn tell(at: Spot, _json: str) -> () { Table.ask(at.n, "tell", .None) }
+    fn run(at: Spot, _script: str, ticket: u32) -> () { Table.ask(at.n, "run", .Some(.Told { what: .Answer { ticket, result: .Ok("1") } })) }
+    fn place(_at: Spot, _place: Option<Place>) -> () { () }
+    fn settle(_window: u64, _near: bool, _again: f32) -> () { () }
+    fn waits(_window: u64, _on: bool) -> () { () }
+    fn unfocus(_window: u64) -> () { () }
+    fn next(_window: u64) -> Option<(u32, Note)> { Table.next() }
+}
+
+const STATES: [str; 6] = ["loaded", "its drop begins", "gone, but not heard yet", "gone", "may come back in this turn", "just back"]
+const ACTS: [str; 17] = ["nothing", "tell", "run", "picture_of", "restyle", "unselect", "reload", "near", "far", "another window", "a key", "a good save", "a failed save", "it hangs", "it crashes", "it answers again", "the picture is done"]
+
+fn Widgets.passes(mut w: Widgets, away: f32) needs { Engine, std.sys.Host, ui.WindowHost } {
+    let _ = w.listen()
+    let _ = w.choose([away])
+    w.send(false)
+}
+
+fn Widgets.comes_to(mut w: Widgets, state: u64) needs { Table, Engine, std.sys.Host, ui.WindowHost } {
+    w.move_to(5)
+    w.passes(HERE)
+    w.keep_loaded(0)
+    if state == 0 { return }
+    w.passes(FAR)
+    if state == 1 { return }
+    Table.finish()
+    if state == 2 { return }
+    let _ = w.listen()
+    if state == 3 { return }
+    let _ = w.choose([HERE])
+    if state == 5 { w.send(false) }
+}
+
+fn Widgets.does(mut w: Widgets, act: u64) needs { Table, Engine, std.sys.Host, ui.WindowHost } {
+    let id = w.list[0].id
+    match act {
+        1 => w.tell(id, "1")
+        2 => { let _ = w.run(id, "1") }
+        3 => w.picture_of(id)
+        4 => w.restyle(id, Theme.dark())
+        5 => w.unselect(id)
+        6 => w.reload(id)
+        7 => w.passes(HERE)
+        8 => w.passes(FAR)
+        9 => w.move_to(w.window + 1)
+        10 => Table.input(id.n, .Key)
+        11 => Table.input(id.n, .Save)
+        12 => Table.input(id.n, .NoSave)
+        13 => Table.input(id.n, .Hang)
+        14 => Table.input(id.n, .Crash)
+        15 => Table.input(id.n, .Awake)
+        16 => Table.finish()
+        _ => ()
+    }
+}
+
+fn count(acts: [u64], act: u64) -> u64 { let n: u64 = 0; for a in acts { if a == act { n += 1 } }; n }
+
+/// What went wrong, or nothing.
+fn story(state: u64, acts: [u64]) -> str needs { std.sys.Host, ui.WindowHost } {
+    provide { Real(), Modelled } {
+        let w = Widgets.new()
+        let id = w.open("x", Options {})
+        w.comes_to(state)
+        for act in acts { w.does(act) }
+        // It goes far away and comes back, twice.
+        for away in [FAR, FAR, HERE, HERE, HERE, FAR, FAR, HERE, HERE, HERE] { w.passes(away); if away == FAR { Table.finish(); let _ = w.listen() } }
+        let _ = w.listen()
+        let crashed = count(acts, 14) > 0
+        let (faults, told, alive) = Table.sum()
+        let (answers, pictures, messages, runs, asked) = (0u64, 0u64, count(acts, 1), count(acts, 2), count(acts, 3))
+        for e in w.events() { if e.what is .Answer { .. } { answers += 1 }; if e.what is .Picture { .. } { pictures += 1 } }
+        if alive != 1 && !(crashed && w.stopped(id) is .Some(_)) { faults.push("no page; ") }
+        if answers != runs { faults.push("$answers answers for $runs scripts; ") }
+        if pictures != asked { faults.push("$pictures pictures for $asked; ") }
+        if told != messages && !crashed { faults.push("$told of $messages messages; ") }
+        if w.stopped(id) is .Some(_) && !crashed && !(count(acts, 13) > 0) { faults.push("stopped; ") }
+        faults
+    }
+}
+
+test "in no state of its page does a call or an input get lost, nor two of them" {
+    provide { std.sys.Host, ui.WindowHost } {
+        let (wrong, all) = ("", 0u64)
+        for state in 0..STATES.len() { for a in 0..ACTS.len() { for b in 0..ACTS.len() {
+            all += 1
+            let found = story(state, [a, b])
+            if !found.is_empty() && wrong.len() < 3000 { wrong.push("${STATES[state]}: ${ACTS[a]}, ${ACTS[b]}: $found\n") }
+        } } }
+        assert wrong == "" && all == 1734
+    }
+}
