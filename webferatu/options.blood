@@ -65,7 +65,7 @@ pub struct Picture {
     /// Of the picture, in points.
     pub width: f32
     pub height: f32
-    /// The height and the width of the whole page. 0 high: there is nothing in it. See `cut`.
+    /// The height and the width of the whole page, with its scroll bars. 0 high: there is nothing in it. See `cut`.
     pub content: f32
     pub wide: f32
     pub end: End

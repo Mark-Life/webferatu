@@ -31,7 +31,7 @@ test "one picture: opened with its width, asked once, answered once, closed" {
         Book.give(1, png(.Ready))
         Book.give(1, png(.Ready))
         w.wait(0.0)
-        let p = Picture { png: [1, 2], width: 720.0, height: 200.0, content: 260.0, wide: 700.0, end: .Ready, console: ["hello", "old"], errors: ["bad"], missing: ["http://x/y"], open: ["http://x/z"] }
+        let p = Picture { png: [1, 2], width: 720.0, height: 200.0, content: 260.0, wide: 720.0, end: .Ready, console: ["hello", "old"], errors: ["bad"], missing: ["http://x/y"], open: ["http://x/z"] }
         assert p.cut()
         assert w.events() == [Event { id, what: .Picture { picture: p } }]
         assert Book.read() == "close1@${hidden(0)} " && w.list.is_empty()

@@ -51,7 +51,7 @@ fn Widgets.no_pictures(mut w: Widgets, i: u64, why: Why) { while w.list[i].pictu
 fn Widgets.taken(mut w: Widgets, i: u64, move png: Vec<u8>, width: f32, height: f32, end: End) {
     if w.list[i].pictures == 0 { return }
     w.list[i].pictures -= 1
-    let p = Picture { png: move png, width, height, content: w.list[i].fit.content, wide: w.list[i].wide, end, console: [], errors: [], missing: [], open: [] }
+    let p = Picture { png: move png, width, height, content: w.list[i].fit.content, wide: std.num.max(w.list[i].wide, width), end, console: [], errors: [], missing: [], open: [] }
     for l in w.list[i].lines {
         let text = l.text.clone()
         match l.sort { .Missing => p.missing.push(move text), .Open => p.open.push(move text), .Error => p.errors.push(move text), .Console => p.console.push(move text) }
