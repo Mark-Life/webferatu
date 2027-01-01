@@ -48,3 +48,18 @@ const l=document.createElement('link');l.rel='stylesheet';l.href=U+'late-css';do
 setTimeout(()=>{const f=document.createElement('form');f.action=U+'form';f.method='post';document.body.append(f);f.submit()},600);
 setTimeout(()=>{location=U+'location'},800);setTimeout(()=>webferatu.send('done'),1300);
 </script>"#
+
+/// Three frames that still load. Their documents are empty at once, and no script of ours has run in them. `look(w)` says what is there.
+const FRAMES: str = r#"<p>x<script>
+const frame=src=>{const f=document.createElement('iframe');f.src=src;document.body.append(f);return f.contentWindow};
+const all=()=>({javascript:look(frame('javascript:1')),web:look(frame('http://@HOST@/frame')),blob:look(frame(URL.createObjectURL(new Blob(['<p>x'],{type:'text/html'}))))});
+self.kept=[];
+</script>"#
+const TALKS: str = r#"<script>
+const look=w=>{const R=w.RTCPeerConnection;if(R)try{const p=new R({iceServers:[{urls:'stun:@HOST@'}]});kept.push(p);p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}return [typeof R,typeof w.WebTransport]+''};
+webferatu.send(all())
+</script>"#
+const SPEAKS: str = r#"<script>
+const look=w=>{const S=w.webkitSpeechRecognition,m=w.navigator.mediaDevices;let s='no speech';if(S){s='SPEECH';try{const t=new S;kept.push(t);t.start()}catch(e){s+=' '+e.name}}return s+(String(m&&m.getDisplayMedia).includes('native code')?', SCREEN':'')};
+webferatu.send(all())
+</script>"#
