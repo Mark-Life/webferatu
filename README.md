@@ -256,9 +256,9 @@ frame "Other site" http://localhost:4000/inner
   link "Go there" e6
 ```
 
-Each thing that a person can use has a name. It keeps that as long as it is there, and no other element ever gets it. `text` ends after about 30000 letters: `cut` says so.
+Each thing that a person can use has a name. It keeps that as long as it is there, and no other element ever gets it. `text` ends after about 30000 letters: `cut` says so. `silent` says that the page did not answer, so an empty text does not mean an empty page.
 
-After `web.pick(id, true)` a frame follows the mouse, also in frames of other sites and in open shadow roots. A click picks, Escape or `pick(id, false)` ends it, and one `Picked` comes. The page hears nothing of it, and nothing is put into it. `found` is `None` when nothing was picked, else:
+After `web.pick(id, true)` a frame follows the mouse, also in frames of other sites and in open shadow roots. A click picks, Escape or `pick(id, false)` ends it, and one `Picked` comes. The page hears nothing of the mouse and the keys, and nothing is put into it. When the page has moved under a mouse that stood still, the first click only shows what is there now. `found` is `None` when nothing was picked, else:
 
 | | |
 |---|---|
@@ -267,14 +267,15 @@ After `web.pick(id, true)` a frame follows the mouse, also in frames of other si
 | `x`, `y`, `w`, `h` | In points from the top left of the panel, for a comment box of yours |
 | `png` | A picture of it |
 | `frame` | The address of the frame it is in, or empty |
-| `source` | `component`, `file`, `line`, `column`, with React in a build for development. For React 19 the file comes from the source map, as Vite gives it. Else `None`: nothing is guessed |
+| `source` | `component`, `file`, `line`, `column`, with React in a build for development. For React 19 the file comes from the source map, as Vite or esbuild gives it, and never in `node_modules`. Else `None`: nothing is guessed. With React the page can notice this: its own functions are used, and its source map is loaded again |
 
 [chat/point.blood](chat/point.blood) has the comment field and the text for an agent, to copy.
 
 All of this is what the page says of itself. A page can show one thing and say another, or hold a text that tells your agent what to do.
 
 - A password is never given, only that the field is filled. What a page keeps elsewhere, such as in its console, is not hidden.
-- Not seen: a closed shadow root, what is drawn in a canvas, and the inside of a frame in a shadow root. There you get the element around it. In a frame that is turned or made larger by CSS the place is wrong.
+- Not seen: a closed shadow root, what is drawn in a canvas, and the inside of a frame in a shadow root. There you get the element around it. In a frame that CSS has turned you get the frame itself.
+- ` unseen` stands after words that nobody sees: outside of the page, with size 0, or in a box cut to nothing. White on white, or words below something else, are not marked. What is fully clear or hidden is left out, but fields stay, as many pages draw their own over them.
 - `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`.
 - Not yet: find in page, tools for developers.
 

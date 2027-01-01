@@ -80,6 +80,8 @@ void check_remove_store(const uint8_t *name, size_t len) { @autoreleasepool {
 } }
 
 uint32_t check_ghosts(uint64_t h) { uint32_t n = 0; for (NSView *v in check_page(h).superview.subviews) n += [v.className isEqual:@"WFGhost"]; return n; }
+uint32_t check_pointers(uint64_t h) { uint32_t n = 0; for (NSView *v in check_page(h).superview.subviews) n += [v.className isEqual:@"WFPointer"]; return n; }
+void check_magnify(uint64_t h, float by) { [check_page(h) setMagnification:by centeredAtPoint:NSZeroPoint]; }
 float check_outline(uint64_t h, uint32_t what) {
     for (NSView *v in check_page(h).superview.subviews) if ([v.className isEqual:@"WFPointer"]) {
         CALayer *l = [v valueForKey:@"frame_of_it"]; NSRect r = NSInsetRect(l.frame, 2, 2);

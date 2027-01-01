@@ -16,6 +16,8 @@ pub struct Sight {
     pub text: str
     /// The page is longer than `text`, which ends after about 30000 letters.
     pub cut: bool
+    /// The page did not answer within 4 seconds, so there is no text. It works hard, or hangs.
+    pub silent: bool
     /// The console without errors, the errors, and the addresses that did not load, since the page began. Each holds the last 200.
     pub console: Vec<str>
     pub errors: Vec<str>
@@ -66,7 +68,7 @@ pub fn Widgets.see(mut w: Widgets, id: Id) -> u32 {
     w.tickets
 }
 
-/// While on, a frame follows the mouse, and a click picks what is in it. The page hears nothing of that. One `Picked` comes, with what was picked, or with nothing after Escape, `pick(id, false)` or when the page went away.
+/// While on, a frame follows the mouse, and a click picks what is in it. The page hears nothing of that. One `Picked` comes, with what was picked, or with nothing after Escape, `pick(id, false)` or when there is no page any more.
 pub fn Widgets.pick(mut w: Widgets, id: Id, on: bool) {
     let .Some(i) = w.tab(id) else { return }
     // It ends when the engine says so.
@@ -81,16 +83,16 @@ pub fn Widgets.pick(mut w: Widgets, id: Id, on: bool) {
 
 pub fn Widgets.picking(w: Widgets, id: Id) -> bool { if w.tab(id) is .Some(i) { w.tabs[i].picking } else { false } }
 
-fn Widgets.no_sights(mut w: Widgets, i: u64) { while !w.tabs[i].sees.is_empty() { let ticket = w.tabs[i].sees[0]; w.saw(i, ticket, [], 0.0, 0.0, "", false) } }
+fn Widgets.no_sights(mut w: Widgets, i: u64) { while !w.tabs[i].sees.is_empty() { let ticket = w.tabs[i].sees[0]; w.saw(i, ticket, [], 0.0, 0.0, "", false, false) } }
 
 fn Widgets.no_pick(mut w: Widgets, i: u64) { if w.tabs[i].picking { w.picked(i, .None) } }
 
-fn Widgets.saw(mut w: Widgets, i: u64, ticket: u32, move png: Vec<u8>, width: f32, height: f32, move text: str, cut: bool) {
+fn Widgets.saw(mut w: Widgets, i: u64, ticket: u32, move png: Vec<u8>, width: f32, height: f32, move text: str, cut: bool, silent: bool) {
     let waits = w.tabs[i].sees.len()
     w.tabs[i].sees.retain({ t => t != ticket })
     w.tabs[i].asks.retain({ a => if a is .See { ticket: other } { other != ticket } else { true } })
     if w.tabs[i].sees.len() == waits { return }
-    let s = Sight { page: w.tabs[i].page.clone(), png: move png, width, height, text: move text, cut, console: [], errors: [], missing: [] }
+    let s = Sight { page: w.tabs[i].page.clone(), png: move png, width, height, text: move text, cut, silent, console: [], errors: [], missing: [] }
     for l in w.tabs[i].lines {
         match l.sort { .Missing => s.missing.push(l.text.clone()), .Error => s.errors.push(l.text.clone()), _ => s.console.push(l.text.clone()) }
     }

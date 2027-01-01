@@ -31,7 +31,7 @@ static NSString *const PLAN_JS = @BASE_JS MINE HIT
 // The same point, seen from the page around the frame.
 static NSString *const AROUND_JS = @BASE_JS HIT
     "const e=[...all(document,'iframe')].find(f=>frame(f)===k);if(!e||window.length!==count)return {why:3,say:'its frame cannot be found'};"
-    "const s=getComputedStyle(e),n=k=>parseFloat(s[k])||0,to=()=>{const b=box(e);return [b.x+n('borderLeftWidth')+n('paddingLeft')+x,b.y+n('borderTopWidth')+n('paddingTop')+y]};let [px,py]=to();"
+    "const s=getComputedStyle(e),n=k=>parseFloat(s[k])||0,to=()=>{const b=box(e),w=b.width/P(HTMLElement,'offsetWidth')(e),h=b.height/P(HTMLElement,'offsetHeight')(e);return [b.x+(n('borderLeftWidth')+n('paddingLeft')+x)*w,b.y+(n('borderTopWidth')+n('paddingTop')+y)*h]};let [px,py]=to();"
     "if(px<0||py<0||px>=W||py>=H){scrollBy({left:px<0||px>=W?px-W/2:0,top:py<0||py>=H?py-H/2:0,behavior:'instant'});[px,py]=to()}"
     "if(px<0||py<0||px>=W||py>=H)return {why:3,say:'it cannot be brought into view'};const h=deep(px,py);if(h!==e)return {why:2,say:say(h)};return {x:(px-dx)*z,y:(py-dy)*z}";
 static NSString *const TYPE_JS = @BASE_JS MINE

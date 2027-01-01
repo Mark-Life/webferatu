@@ -90,6 +90,10 @@ pub extern service Probe {
     fn site_go_on() = "check_site_go_on"
     /// How many second pointers stand above the page.
     fn ghosts(window: u64) -> u32 = "check_ghosts"
+    /// How many views of the picker there are, seen or not.
+    fn pointers(window: u64) -> u32 = "check_pointers"
+    /// As a pinch with two fingers does.
+    fn magnify(window: u64, by: f32) = "check_magnify"
     fn lost_key(window: u64, n: u32) = "check_lost_key"
     fn hidden(window: u64) -> u32 = "check_hidden"
     fn answers_for_keychain(window: u64) -> u32 = "check_answers_for_keychain"

@@ -20,7 +20,7 @@ fn Bench.acts(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, w
 
 /// The name of the part with these words in the last look.
 fn called(text: str, words: str) -> str {
-    for l in text.split("\n") { if l.contains(words) { for p in l.split(" ") { if p.len() > 1 && p.starts_with("e") && std.num.parse_f64(p[1..p.len()]) is .Some(_) { return p.clone() } } } }
+    for l in text.split("\n") { if l.contains(words) { for p in l.split(" ") { if p.len() > 1 && p.starts_with("e") && (std.num.parse_f64(p[1..p.len()]) ?? -1.0) >= 0.0 { return p.clone() } } } }
     "e0"
 }
 
