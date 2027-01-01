@@ -36,7 +36,7 @@ yes "an endless page ends without a picture" "$(call 1 endless.html --seconds 1)
 yes "  and says so" "$(has '"png":null,"end":"hung"')"
 yes "  and writes none" "$(if [ -e endless.png ]; then echo false; else echo true; fi)"
 
-printf '%s' '<p>x<script>let n=0;setInterval(()=>document.body.style.background=++n%2?"red":"blue",50)</script>' >moves.html
+printf '%s' '<p>x<script>let n=0;setInterval(()=>document.body.style.background=`hsl(${++n*37%360} 90% 50%)`,50)</script>' >moves.html
 "$program" moves.html --seconds 12 >out 2>err &
 while kill -0 $! 2>/dev/null; do lsappinfo info "$(lsappinfo find pid=$!)" 2>/dev/null | grep -o 'type="[A-Za-z]*"' >>kinds; done
 wait $!

@@ -103,6 +103,10 @@ fn rest(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs {
     let sharp = b.picture(mut r, "<style>body{background:#0f0}</style><p>x", webferatu.Options { height: .Fixed { points: 50.0 } }, webferatu.Shot { width: 100.0, scale: 3.0 })
     b.is("a fixed height", "100 x 50", "${sharp.width.to_u64()} x ${sharp.height.to_u64()}")
     b.is("  three pixels for a point", "$GREEN $OUTSIDE", "${Probe.pixel(sharp.png, 299, 149)} ${Probe.pixel(sharp.png, 300, 149)}")
+    let theme = webferatu.Theme.light()
+    for i in 0..theme.vars.len() { if theme.vars[i].name == "background" { theme.vars[i].value = "#123456" } }
+    let blue = b.picture(mut r, "<p>x", webferatu.Options { theme: move theme }, webferatu.Shot {})
+    b.is("it stands on the background of the theme", "${0x123456u32}", "${Probe.pixel(blue.png, 700, 2)}")
     let letters = b.picture(mut r, "<script>console.log('a\\0b\\ud800c')</script>", webferatu.Options {}, webferatu.Shot {})
     b.is("a line with letters that are none", "a\u{fffd}b\u{fffd}c, ", all(letters.console))
     b.is("  and the page is empty", "0", "${letters.content.to_u64()}")
