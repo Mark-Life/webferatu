@@ -136,7 +136,7 @@ One answer comes for each picture, also when the page crashes or hangs, but not 
 
 A page is ready when it is loaded, its fonts are there, it asks the web for nothing and it looked the same for 0.5 seconds. So a chart that moves at its start is shown at its end. One that keeps a request open, as for news, is taken after 2 seconds without a change, one that never rests after 3 seconds.
 
-On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page 749 to 791 ms, one with Chart.js from the web 1818 to 1851 ms. The first was not slower than the rest by more than 50 ms. Their processes had 16 and 30 MB.
+On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page 755 to 772 ms, one with Chart.js from the web 1785 to 1920 ms. The first of all took 884 ms. Their processes had 16 and 30 MB.
 
 ### From the command line
 
@@ -151,7 +151,7 @@ blood build webferatu.picture.main -o webferatu-picture
 {"png":"page.png","end":"ready","width":640.0,"height":179.0,"content":179.0,"cut":false,"console":["hello {\"a\":1}"],"errors":[],"missing":[]}
 ```
 
-Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` tells the options. It took 0.9 seconds for the simple page, 2.0 for the chart, and 20 MB beside the process of the page: 5 runs each.
+Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` tells the options. It took 0.9 to 1.3 seconds for the simple page, 2.0 for the chart, and 21 MB beside the process of the page: 5 runs each.
 
 ## Always
 

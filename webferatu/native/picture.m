@@ -4,10 +4,10 @@
 #import <ImageIO/ImageIO.h>
 #import <QuartzCore/QuartzCore.h>
 
-// A page is at rest when it looked the same for `STILL` seconds and asks the web for nothing. A page that keeps a request open, as for news, may do so after `OPEN_REQUEST`.
+// A page is at rest when it looked the same for `STILL` seconds and `LOOKS` looks, and asks the web for nothing. On a busy machine looks are rare, and two can be the same by chance. A page that keeps a request open, as for news, may do so after `OPEN_REQUEST`.
 // One that is loaded and never rests gets its picture after `MOVING`. `ANSWERS` is for the picture itself: a page with an endless script never gives one.
 static const double EVERY = 0.1, STILL = 0.5, OPEN_REQUEST = 2, MOVING = 3, ANSWERS = 2;
-enum { READY = 0, IS_MOVING, TIME_UP, NOW, NO_ANSWER, LOOK = 400 };
+enum { READY = 0, IS_MOVING, TIME_UP, NOW, NO_ANSWER, LOOK = 400, LOOKS = 4 };
 
 // WebKit stops animations and slows timers in a window that nobody sees, and paints controls grey in one that is not in use.
 // So this one says that it is on the screen and in use, but it is never ordered in and cannot get the keys.
@@ -38,6 +38,7 @@ static NSString *const LAST_JS =
 @property (nonatomic) NSString *color;
 @property (nonatomic) double until, loaded, same_since;
 @property (nonatomic) NSData *look;
+@property (nonatomic) int same;
 @property (nonatomic) bool done, last;
 @end
 
@@ -63,10 +64,12 @@ static NSString *const LAST_JS =
     return [p respondsToSelector:NSSelectorFromString(@"_networkRequestsInProgress")] && [[p valueForKey:@"_networkRequestsInProgress"] boolValue];
 }
 
+// Two frames between two looks: a page that had no time to move is not one at rest.
 - (void)watch {
-    [self.slot.page callAsyncJavaScript:@"return document.readyState==='complete'&&document.fonts.status==='loaded'" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id ready, NSError *e) {
+    if (!self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
+    [self.slot.page callAsyncJavaScript:@"await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));return document.readyState==='complete'&&document.fonts.status==='loaded'" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id ready, NSError *e) {
         if (self.last || self.done || !self.slot || self.slot.dead) return;
-        if (![ready isEqual:@YES] || !self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
+        if (![ready isEqual:@YES]) { [self in:EVERY do:^{ [self watch]; }]; return; }
         if (!self.loaded) self.loaded = CACurrentMediaTime();
         [self snapshot:@(MIN(LOOK, NSWidth(self.slot.box.bounds))) then:^(CGImageRef i) { [self compare:i]; }];
     }];
@@ -81,8 +84,9 @@ static NSString *const LAST_JS =
     double t = CACurrentMediaTime();
     bool busy = self.busy;
     if (busy) self.loaded = t;
-    if (![look isEqual:self.look]) { self.look = look; self.same_since = t; }
-    if (t - self.same_since >= (busy ? OPEN_REQUEST : STILL)) { [self take:READY]; return; }
+    if (![look isEqual:self.look]) { self.look = look; self.same_since = t; self.same = 0; }
+    self.same++;
+    if (self.same >= LOOKS && t - self.same_since >= (busy ? OPEN_REQUEST : STILL)) { [self take:READY]; return; }
     if (t - self.loaded >= MOVING) { [self take:IS_MOVING]; return; }
     [self in:EVERY do:^{ [self watch]; }];
 }

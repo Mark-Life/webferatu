@@ -117,6 +117,8 @@ loaded, fonts there ──> a small picture every 0.1 s ──> 0.5 s the same, 
 then the real picture ── none within 2 s ─────────────────────────────────────────────────> Stopped, Hung
 ```
 
+Between two looks the page gets two frames, and at least 4 looks must be the same. Without that, a busy machine takes a page that had no time to move for one at rest.
+
 We look at the picture, not at the scripts: a canvas, WebGL and CSS move in different ways, but all of them change what is seen. Another way is to wait for two frames after the load. That shows a chart in the middle of its first movement.
 
 The web view has no background, so the picture is painted on the color `background` of the theme. Our script world turns that color into numbers, as it can be any CSS.

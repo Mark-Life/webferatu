@@ -1,10 +1,10 @@
 #!/bin/sh
 # tools/picture.sh PROGRAM: the command `webferatu-picture` as an agent calls it. Needs no web. Nothing appears.
 set -u
-work=$(mktemp -d "${TMPDIR:-/var/tmp}/webferatu-picture.XXXXXX")
-trap 'rm -r "$work"' EXIT
 program="$1" bad=0
 case "$program" in /*) ;; *) program="$PWD/$program" ;; esac
+work=$(mktemp -d "$(dirname "$program")/picture.XXXXXX") || exit 1
+trap 'cd / && rm -r "$work"' EXIT
 cd "$work" || exit 1
 
 # yes WHAT FOUND: true is right.
