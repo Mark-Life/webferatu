@@ -30,6 +30,8 @@ layer Written: Engine needs { Book } {
     fn tell(at: Spot, json: str) -> () { Book.write("tell${at.n}:$json") }
     fn run(at: Spot, script: str, ticket: u32) -> () { Book.write("run${at.n}:$script#$ticket") }
     fn place(_at: Spot, _place: Option<Place>) -> () { () }
+    fn settle(_window: u64, _near: bool) -> () { () }
+    fn waits(_window: u64, _on: bool) -> () { () }
     fn unfocus(_window: u64) -> () { () }
     fn next(_window: u64) -> Option<(u32, Note)> { Book.take() }
 }

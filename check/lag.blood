@@ -1,0 +1,123 @@
+/// How far widgets stand from their place: `webferatu-check --lag PART`. Each part is a page of its own.
+namespace webferatu.check
+
+const ROW: f32 = 40.0
+const BAR: f32 = 4.0
+/// The red edge around a widget, drawn by Blood. When it has another width on the screen, the widget is not where it should be.
+const EDGE: f32 = 8.0
+/// Rows of the ruler in the one widget of a page, and in each widget of the list.
+const LONG_RULER: u64 = 100
+const SHORT_RULER: u64 = 6
+const LINES: u64 = 80
+const RULER: str = "<style>body{margin:0;font:13px system-ui;background:#eee}i{position:absolute;width:4px;height:40px;background:#fff}p{position:absolute;margin:0;left:50px;line-height:40px}</style><div id=d style='position:relative;background:linear-gradient(90deg,#000 32px,#eee 32px)'></div><script>const add=(tag,x,y,s)=>{let e=document.createElement(tag);e.style.left=x+'px';e.style.top=y+'px';e.textContent=s;d.append(e)};d.style.height=rows*40+'px';for(let j=0;j<rows;j++){let k=j+from;for(let b=0;b<8;b++)if((k&1|k<<1)>>b&1)add('i',b*4,j*40,'');add('p',50,j*40,'Row '+k+' of the ruler')}webferatu.send(1)</script>"
+const WORDS: str = "The answer comes word by word and the text gets longer until it fills many lines. "
+
+@derive(Copy)
+enum Move { Wheel { down: f32 } }
+
+struct Sheet { part: str, ids: Vec<webferatu.Id> = [], above: u64 = 200, below: u64 = 20, list: ui.VList }
+
+fn gray(s: u8) -> ui.Color { ui.Color.srgb(s, s, s, 1.0) }
+
+/// A row has its number in 8 bars.
+fn ruler(mut v: ui.View<Move>, from: u64, rows: u64) {
+    let ground = v.style(ui.Style { bg: .Some(gray(0u8)) })
+    v.stack("ruler", ui.Box { w: .Fixed { pt: BAR * 8.0 }, h: .Fixed { pt: ROW * rows.to_f32() }, style: ground }) { mut v =>
+        for j in 0..rows {
+            let k = from + j
+            for b in 0..8u64 {
+                if ((((k & 1) | (k << 1)) >> b) & 1) == 1 { let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: b.to_f32() * BAR, y: j.to_f32() * ROW, w: BAR, h: ROW }, fill: gray(255u8) }) }
+            }
+        }
+    }
+}
+
+fn beside(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>, i: u64, rows: u64) {
+    v.row("row", ui.Box { w: .Fill, h: .Hug, gap: 0.0 }) { mut v =>
+        ruler(mut v, i * rows, rows)
+        if i < s.ids.len() {
+            let red = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 0u8, 0u8, 1.0)) })
+            v.stack("edge", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.all(EDGE), style: red }) { mut v => web.draw(mut v, "widget", s.ids[i]) }
+        }
+    }
+}
+
+fn some(n: u64) -> str { "${WORDS.repeat(n / WORDS.len())}${WORDS[0..n % WORDS.len()]}" }
+
+fn draw_lag(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>) {
+    let page = v.style(ui.Style { bg: .Some(gray(128u8)), pad: ui.Insets.all(20.0) })
+    if s.part.starts_with("list") {
+        let at = s.list.shown()
+        v.stack("window", ui.Box.fill()) { mut v =>
+            v.list("list", ui.Box { w: .Fill, h: .Fill, style: page }, at) { mut v =>
+                for r in at.first..at.end {
+                    v.col_at("line", r, ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 0.0, top: 6.0, right: 0.0, bottom: 6.0 } }) { mut v =>
+                        if r % 4 == 2 { beside(s, web, mut v, r / 4, SHORT_RULER) } else { v.text("text", some(120 + r % 3 * 90), ui.StyleId.none()) }
+                    }
+                }
+            }
+            v.on_input { move e => match e.kind { .Wheel { dy, .. } => .Send(.Wheel { down: dy }), _ => .Pass } }
+        }
+        return
+    }
+    v.scroll("page", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: page }) { mut v =>
+        // `ui` draws no page with a surface of the app during a drag.
+        if s.part == "own-drag" { v.surface("own", 1u32, .Fixed { pt: 100.0 }, .Fixed { pt: 20.0 }) }
+        v.text("text", some(s.above), ui.StyleId.none())
+        beside(s, web, mut v, 0, LONG_RULER)
+        v.text("below", some(s.below), ui.StyleId.none())
+        for i in 0..30u64 { v.text("l$i", "Blood line $i", ui.StyleId.none()) }
+    }
+}
+
+fn lag_turn(mut s: Sheet, mut web: webferatu.Widgets, mut r: ui.app.Runner<ui.app.Main, Move>) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = web.next(mut r, ui.app.MAIN, mut s, { _, mut sh =>
+        sh.window_with(ui.app.MAIN, "Webferatu lag", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 900.0, h: 700.0 } }, theme: .Light })
+    }, { _, s, web, mut v => draw_lag(s, web, mut v) }, { mut s, mut _w, move m, mut _c => match m { .Wheel { down } => { let _ = s.list.scroll_by(down) } } })
+    let .Some(slot) = r.find_slot(ui.app.MAIN) else { return }
+    let changed = false
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        Probe.lag_turn(lw.session.scene.frames)
+        for i in 0..lw.session.scene.slab.v.decl.len() {
+            if lw.session.scene.slab.v.decl.kind[i] is .List { .. } && s.list.measured(lw.session.scene.slab.v.decl, lw.session.scene.slab.laid, i.to_u32()) { changed = true }
+        }
+        r.restore_slot(slot, move lw)
+    }
+    if changed { r.invalidate(ui.app.MAIN) }
+}
+
+/// 0 when the part was measured. `late`: each move of a widget comes one step late, to see that this is found.
+fn lag(part: str, late: bool) -> u8 needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let heights: Vec<i64> = [ui.engine.units(if r % 4 == 2 { ROW * SHORT_RULER.to_f32() + 2.0 * EDGE + 12.0 } else { 60.0 }) for r in 0..LINES]
+    let heads: Vec<bool> = [false for _ in 0..LINES]
+    let s = Sheet { part: part.clone(), list: ui.VList.from(LINES, 0, heights, heads, 700.0, 300.0) }
+    let web = webferatu.Widgets.new()
+    let r = ui.app.Runner.open<ui.app.Main, Move>()
+    defer r.close()
+    lag_turn(mut s, mut web, mut r)
+    let window = r.window_handle(ui.app.MAIN)
+    let (many, rows) = if part == "bare" { (0u64, 0u64) } else if part.starts_with("list") { (LINES / 4, SHORT_RULER) } else { (1u64, LONG_RULER) }
+    for i in 0..many { s.ids.push(web.open("<script>const from=${i * rows},rows=$rows</script>$RULER", webferatu.Options { height: .Fixed { points: ROW * rows.to_f32() } })) }
+    r.invalidate(ui.app.MAIN)
+    let ready: u64 = 0
+    let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+    while ready < many && ui.WindowHost.now_ns() < end {
+        lag_turn(mut s, mut web, mut r)
+        for e in web.events() { if e.what is .Message { .. } { ready += 1 } }
+    }
+    let stream = part == "stream"
+    if stream { r.set_idle_wait_ms(5) }
+    Probe.lag(window, part, if late { 1 } else { 0 })
+    let last = ui.WindowHost.now_ns()
+    while Probe.lag_done() == 0 {
+        lag_turn(mut s, mut web, mut r)
+        // Five letters each 20 ms, for two seconds above the widget, then two below it.
+        if stream && ui.WindowHost.now_ns() - last > 20000000 {
+            last = ui.WindowHost.now_ns()
+            if last / 2000000000 % 2 == 0 { s.above += 5 } else { s.below += 5 }
+            r.invalidate(ui.app.MAIN)
+        }
+    }
+    if Probe.lag_done() == 1 { 0 } else { 2 }
+}

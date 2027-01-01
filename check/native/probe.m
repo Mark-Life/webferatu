@@ -128,6 +128,15 @@ uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) {
     return [png writeToFile:[[NSString alloc] initWithBytes:path length:len encoding:NSUTF8StringEncoding] atomically:YES];
 }
 
+// A pass of the app itself, beside that of the widgets. The weak one stands in for a library that has no such call.
+typedef void (*Pass)(void *, void *, void *, void *, uint32_t, uint32_t, float);
+extern void blood_mac_set_post_pass(uint64_t host, Pass pass, void *ctx);
+__attribute__((weak)) void webferatu_set_post_pass(uint64_t h, Pass pass, void *ctx) { blood_mac_set_post_pass(h, pass, ctx); }
+static uint32_t passes;
+static void pass(void *ctx, void *device, void *commands, void *target, uint32_t w, uint32_t h, float scale) { if (ctx == &passes && target) passes++; }
+void check_pass(uint64_t h) { webferatu_set_post_pass(h, pass, &passes); }
+uint32_t check_passes(void) { uint32_t n = passes; passes = 0; return n; }
+
 // Scroll bars that take room, as with a mouse. For this program only.
 void check_wide_scroll_bars(void) { [NSUserDefaults.standardUserDefaults setVolatileDomain:@{ @"AppleShowScrollBars": @"Always" } forName:NSArgumentDomain]; }
 

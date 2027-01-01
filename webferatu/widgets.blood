@@ -17,6 +17,7 @@ pub struct Widgets {
     priv tickets: u32 = 0
     priv window: u64 = 0
     priv focus: ui.Id = ui.Id.none()
+    priv away: Away = Away {}
 }
 
 pub fn Widgets.new() -> Widgets { Widgets {} }

@@ -40,6 +40,26 @@ fn in_window(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str) 
     scroll(mut b, mut r, x + 100.0, y + 20.0, 0, -12)
     b.is("and back", "0", "${(Probe.where(window, 1) - y).to_i64()}")
 
+    Probe.pass(window)
+    b.wait(mut r, 0.1)
+    let _ = Probe.passes()
+    scroll(mut b, mut r, x + 100.0, y + 60.0, 0, 8)
+    b.yes("the app has its own pass over each frame, beside a widget", Probe.passes() >= 5)
+    b.page.show = []
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+    let _ = Probe.passes()
+    scroll(mut b, mut r, x + 100.0, y + 60.0, 0, -8)
+    b.yes("and without one", Probe.passes() >= 5)
+    b.page.show = [id]
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+    for down in [120.0f32, -120.0] {
+        Probe.drag(window, 0.0, down)
+        b.wait(mut r, 0.9)
+        b.is("after the corner of the window was dragged the widget has its place", "0", "${(Probe.where(window, 1) - y).to_i64()}")
+    }
+
     let top = b.ask(mut r, id, "return a.getBoundingClientRect().top+8")
     let at = (std.num.parse_f64(top) ?? 0.0).to_f32()
     click(mut b, mut r, x + 8.0, y + at)

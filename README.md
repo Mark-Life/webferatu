@@ -111,8 +111,14 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 
 ## Limits
 
-- While you scroll, a widget can be one frame beside the text around it.
-- While you drag the edge of the window, widgets stand in the wrong place until you let go. This and the one above need a change in `ui`.
+- Widgets move together with the text around them, also while you drag the edge of the window. For that the main thread waits in each frame that moves a widget. On an Apple M4 at 60 pictures a second, in 6 single runs of a scroll, half of these frames took under 3.5 to 5.3 ms and 99 of 100 under 12.8 to 15.2 ms, wait included. Before it was 1.0 and 3.4 to 4.6. With 20 widgets in a virtual list: 4.2 to 8.8 and 14.6 to 16.5. The page lost no more pictures than before. What it means for a busy app: [DESIGN.md](DESIGN.md#what-it-costs). A widget that appears at once, opened or after a jump of the page, can come one frame late, or stay empty for about 0.1 seconds until WebKit has painted it.
+- In a virtual list one picture in about 1800 still showed a widget beside its place, by up to 30 points: 4 of 7131 in 16 runs. Cause not found.
+- While you drag the edge, a widget keeps its height and gets a new one when you let go. While the window grows, the page inside follows the new width a little later: in our drags the right edge was up to 17 points off in 130 of 490 pictures. While the window shrinks: in none.
+- During that drag no code of your app runs. So a page that uses `v.width()`, `v.height()` or a virtual list is drawn from what your last `draw` said, in the new size. Your `draw` hears of the size when you let go. Until then a list that got higher can have an empty part at its end.
+- If you have a `View.surface` of your own in the page, or the page still scrolls when you begin, `ui` draws nothing until you let go. The old picture and the widgets stay at the top of the window.
+- Above 100 pictures a second there is no time for that wait. The widget and the text are still sent together, but can be shown one refresh apart. Not tried on such a screen.
+- `ui` has room for one function in each frame of a window, and a widget on the screen needs it. If your app calls `blood_mac_set_post_pass` in C, call `webferatu_set_post_pass` with the same arguments instead: then both work. With the call of `ui` one of the two is lost, and nobody tells: set before a widget is on the screen, your function is no longer called. Set after, widgets no longer move together with the page.
+- The two points about moving together rest on the inside of `ui` in Blood 0.0.28: see [DESIGN.md](DESIGN.md#moving-together). After an update of Blood run `tools/gate.sh`, which looks at most of it without a window, and `tools/lag.sh`, which looks at the screen.
 - A widget with a scroll area of its own cannot be scrolled up and down with the wheel: that scrolls your page.
 - What stands only `position: absolute` in a page does not count for its height.
 - Give each widget at most one place in a frame. Widgets live in one window.
@@ -124,7 +130,7 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.
 - All widgets stay loaded, also far from the screen. Ten small ones on an Apple M4: 109 MB in their ten processes. More than ten, or large ones: not measured.
-- VoiceOver and screens with 120 pictures a second: not tried.
+- VoiceOver: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
 - It uses three names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier` and `_setViewportSizeForCSSViewportUnits:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), and `vh` follows the window for a few changes.
 
@@ -134,6 +140,8 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 sh tools/gate.sh                             # all that needs no person, no visible window
 .deps/build/webferatu-check --window .       # mouse, wheel, dialog above: a window on the screen for 15 seconds
 .deps/build/webferatu-check --demo .         # the demo, and pictures of it
+.deps/build/webferatu-check --lag stream     # are widgets beside their place: scroll, stream, list, drag or list-drag. macOS 14.4
+sh tools/lag.sh main                         # all of these for this checkout and main, 6 runs of each in turns: 20 minutes
 ```
 
 How it works: [DESIGN.md](DESIGN.md).

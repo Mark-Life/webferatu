@@ -13,5 +13,7 @@ void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t le
 void webferatu_place(uint64_t window, uint32_t n, const Rect *page, const Rect *shown, float radius, float zoom, float view) {}
 void webferatu_hide(uint64_t window, uint32_t n) {}
 void webferatu_unfocus(uint64_t window) {}
+void webferatu_settle(uint64_t window, uint32_t near) {}
+void webferatu_waits(uint64_t window, uint32_t on) {}
 uint32_t webferatu_next(uint64_t window, Head *head) { return 0; }
 void webferatu_text(uint64_t window, uint8_t *out, size_t len) {}

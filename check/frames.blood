@@ -1,0 +1,60 @@
+/// What `webferatu` needs from the inside of `ui`. When one of these is wrong after an update of Blood, widgets still work, but no longer move together with the page.
+namespace webferatu.check
+
+/// The places that `ui` compares the next frame with.
+fn remembered(mut r: ui.app.Runner<ui.app.Main, Msg>) -> u64 {
+    let .Some(slot) = r.find_slot(ui.app.MAIN) else { return 99 }
+    let n: u64 = 99
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        n = lw.sh.core.last_surfaces.len()
+        r.restore_slot(slot, move lw)
+    }
+    n
+}
+
+fn frames(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    b.page.long = true
+    b.page.width = 0.0
+    let id = b.show(mut r, BOX, webferatu.Options {})
+    b.high(mut r, "a widget", 200, id)
+    b.wait(mut r, 0.3)
+
+    Probe.look(window)
+    let before = Probe.where(window, 1)
+    b.page.above += 1
+    r.invalidate(ui.app.MAIN)
+    b.yes("the page moves the widget", b.till(mut r) { _ => Probe.where(window, 1) != before })
+    b.yes("ui calls our pass in each frame", Probe.frames() > 0)
+    b.is("before the picture is sent", "0", "${Probe.shown_before()}")
+    b.yes("and before the widget is placed", Probe.stood() == before)
+
+    // A hidden window always waits for the transaction, so this is read from the list by which `ui` decides it for a visible one.
+    b.is("after a frame ui remembers no place", "0", "${remembered(mut r)}")
+    b.page.lines += 1
+    r.invalidate(ui.app.MAIN)
+    let shown = b.shown
+    let web = b.web
+    let _ = r.next(mut b.page, { p, mut sh => window_of(p, shown, mut sh) }, { _, p, mut v => draw(p, web, mut v) }, { mut p, move m, mut _c => update(mut p, m) })
+    b.is("so it takes a frame with new text only for one that moves the widget", "1", "${remembered(mut r)}")
+
+    for reads in [false, true] {
+        b.page.reads = reads
+        r.invalidate(ui.app.MAIN)
+        b.wait(mut r, 0.3)
+        let what = if reads { "a page that reads the size of the window" } else { "a page" }
+        let (top, wide) = (Probe.where(window, 1), Probe.where(window, 2))
+        Probe.fold(window, 200.0, 100.0)
+        b.yes("$what: the edge of the window is dragged", b.till(mut r) { _ => Probe.folded() > 0 })
+        let (then, then_wide) = (Probe.during(), Probe.folded() - 1)
+        b.wait(mut r, 0.3)
+        b.yes("$what: its text needs more lines", Probe.where(window, 1) > top)
+        b.is("$what: the widget moved with it before the edge was let go", "${Probe.where(window, 1)}", "$then")
+        b.is("$what: and has the new width", "${Probe.where(window, 2).to_u32()} is less than $wide", "$then_wide is less than $wide")
+        Probe.fold(window, -200.0, -100.0)
+        b.wait(mut r, 0.4)
+        b.yes("$what: and back", Probe.where(window, 1) == top)
+    }
+    b.end(mut r, id)
+}

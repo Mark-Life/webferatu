@@ -30,11 +30,21 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) uint64_t turn, unread, heavy;
 @property (nonatomic) bool dropped;
 @property (nonatomic) NSSize view;
+// Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
+@property (nonatomic) NSRect stands;
+@property (nonatomic, weak) id element;
+- (void)stand:(NSRect)all shown:(NSRect)show;
 - (void)unfocus;
 - (void)watch;
 - (void)stop:(int)why;
 - (void)when_ready:(void (^)(void))f;
 @end
+
+// widget.m
+NSArray<WFSlot *> *wf_slots(uint64_t window);
+
+// frame.m
+void wf_moved(uint64_t window);
 
 // page.m
 WKWebViewConfiguration *wf_configuration(WFSlot *slot);

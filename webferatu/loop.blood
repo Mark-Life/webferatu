@@ -10,6 +10,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
     let zoom = ui.WindowHost.ui_scale(w.window)
     if zoom <= 0.0 { zoom = 1.0 }
     let .Some(slot) = r.find_slot(id) else { return }
+    let near = false
     let leased = r.take_slot(slot)
     if move leased is .Some(lw) {
         let focus = lw.session.scene.focused()
@@ -22,8 +23,63 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
             let place = match lw.session.scene.surface(SURFACES + n) { .Some(p) => Option<Place>.Some(placed(p, w.list[i].fit.view(), zoom, scale)), .None => Option<Place>.None }
             Engine.place(Spot { window: w.window, n }, place)
         }
+        let high = lw.session.scene.slab.v.vh
+        for p in lw.session.scene.slab.shown.surfaces { if p.slot_id >= SURFACES && p.rect.y < 2.0 * high && p.rect.y + p.rect.h > 0.0 - high { near = true } }
+        // `ui` shows a frame with a moved surface in our transaction, and any other by a faster road, where it can overtake. Now it takes all for moved.
+        if near { lw.sh.core.last_surfaces.clear() }
         r.restore_slot(slot, move lw)
     }
+    Engine.settle(w.window, near)
+}
+
+/// Our places in the page, while `ui` does not see them.
+struct Away { on: bool = false, reads: bool = false, frames: u64 = 0, size: ui.Size = ui.Size { w: 0.0, h: 0.0 }, asked: Vec<ui.engine.SurfaceAt> = [], shown: Vec<ui.engine.SurfacePlacement> = [] }
+
+/// `ui` draws while the edge of the window is dragged, but not a page with a surface. So before the wait for input ours are taken out of it.
+/// Nor a page that reads the size of the window, as each virtual list does. It is told that this one does not: then the page of the last `draw` is laid out in the new size.
+/// Not while a page still scrolls: the engine could not follow that. And not when the app has a surface of its own.
+pub fn Widgets.leave<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) needs { Engine } {
+    if w.window == 0 || w.list.is_empty() { return }
+    let .Some(slot) = r.find_slot(id) else { return }
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        let ours = !lw.session.scene.slab.shown.surfaces.is_empty() && !lw.session.scene.eph.scroll_busy(lw.session.scene.shown_ns)
+        for p in lw.session.scene.slab.shown.surfaces { if p.slot_id < SURFACES { ours = false } }
+        if ours {
+            w.away.on = true
+            w.away.reads = lw.session.scene.slab.v.reads_viewport
+            lw.session.scene.slab.v.reads_viewport = false
+            w.away.frames = lw.session.scene.frames
+            w.away.size = lw.session.scene.slab.v.vp()
+            w.away.asked.clear()
+            w.away.shown.clear()
+            for a in lw.session.scene.slab.v.decl.surfaces { w.away.asked.push(a) }
+            for p in lw.session.scene.slab.shown.surfaces { w.away.shown.push(p) }
+            // Only emptied: `ui` draws without asking for memory, so it needs the room it has.
+            lw.session.scene.slab.v.decl.surfaces.clear()
+            lw.session.scene.slab.shown.surfaces.clear()
+            Engine.waits(w.window, true)
+        }
+        r.restore_slot(slot, move lw)
+    }
+}
+
+/// Puts them back. After a frame that `ui` drew alone, or a new size that the page did not hear of, all of the app is drawn again.
+pub fn Widgets.back<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) needs { Engine } {
+    if !w.away.on { return }
+    w.away.on = false
+    Engine.waits(w.window, false)
+    let .Some(slot) = r.find_slot(id) else { return }
+    let drawn = false
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        drawn = lw.session.scene.frames != w.away.frames || (w.away.reads && lw.session.scene.slab.v.vp() != w.away.size)
+        lw.session.scene.slab.v.reads_viewport = w.away.reads
+        for a in w.away.asked { lw.session.scene.slab.v.decl.surfaces.push(a) }
+        for p in w.away.shown { lw.session.scene.slab.shown.surfaces.push(p) }
+        r.restore_slot(slot, move lw)
+    }
+    if drawn { r.invalidate(id) }
 }
 
 /// Takes what the widgets told: then `events` has it. Call it after the input was read.
@@ -92,7 +148,9 @@ pub fn Widgets.next<WinId: std.Copy + std.Eq + std.Storable, S: std.Storable, Ms
                 w.place(mut r, id)
                 r.reconcile_wakes()
                 r.begin_post_route()
+                w.leave(mut r, id)
                 pump = r.poll_and_begin_route()
+                w.back(mut r, id)
             }
             .Draw { slot } => {
                 let name = r.slot_id(slot)

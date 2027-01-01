@@ -36,6 +36,29 @@ static NSMutableArray<WFSlot *> *slots;
     NSResponder *f = self.window.firstResponder;
     return [f isKindOfClass:NSView.class] && [(NSView *)f isDescendantOf:self];
 }
+- (void)hide {
+    if (self.hidden) return;
+    [self unfocus];
+    self.hidden = YES;
+    wf_moved(self.window_id);
+}
+// Off the screen it still gets its width, so it has its height before it is seen.
+- (void)stand:(NSRect)all shown:(NSRect)show {
+    self.stands = all;
+    NSRect at = show;
+    if (!self.superview.isFlipped) at.origin.y = NSHeight(self.superview.bounds) - NSMaxY(show);
+    bool seen = !NSIsEmptyRect(show);
+    if (seen && !NSEqualRects(self.frame, at)) { self.frame = at; wf_moved(self.window_id); }
+    NSRect box = seen ? NSOffsetRect(all, -show.origin.x, -show.origin.y) : NSMakeRect(0, 0, NSWidth(all), NSHeight(all));
+    if (!NSEqualRects(self.box.frame, box)) { self.box.frame = box; wf_moved(self.window_id); }
+    NSRect inside = NSMakeRect(0, 0, NSWidth(all), self.sized ? NSHeight(all) : FIRST);
+    if (!NSEqualRects(self.page.frame, inside)) self.page.frame = inside;
+    // WebKit needs up to 0.1 s to paint a view that was hidden. So one near the screen is not hidden, only cut to nothing.
+    NSRect around = NSInsetRect(self.superview.bounds, 0, -NSHeight(self.superview.bounds));
+    if (!seen && !NSIntersectsRect(all, around)) { [self hide]; return; }
+    if (!seen) { [self unfocus]; if (!NSIsEmptyRect(self.frame)) { self.frame = NSZeroRect; wf_moved(self.window_id); } }
+    if (self.hidden) { self.hidden = NO; wf_moved(self.window_id); [self watch]; }
+}
 - (void)unfocus { if (self.has_keys) [self.window makeFirstResponder:self.blood]; }
 
 // Up and down scrolls the page of Blood. Sideways goes to the widget if it is wider than its place.
@@ -171,6 +194,11 @@ static WFSlot *find(uint64_t window, uint32_t n) {
     for (WFSlot *s in slots) if (s.window_id == window && s.n == n) return s;
     return nil;
 }
+NSArray<WFSlot *> *wf_slots(uint64_t window) {
+    NSMutableArray<WFSlot *> *all = [NSMutableArray new];
+    for (WFSlot *s in slots) if (s.window_id == window) [all addObject:s];
+    return all;
+}
 static NSString *text(const uint8_t *s, size_t len) { return [[NSString alloc] initWithBytes:s length:len encoding:NSUTF8StringEncoding] ?: @""; }
 static NSView *clipped(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; return v; }
 static NSAppearance *look(uint32_t dark) { return [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua]; }
@@ -262,34 +290,19 @@ static void set_view(WKWebView *page, NSSize view) {
     if ([page respondsToSelector:set]) ((void (*)(id, SEL, CGSize))[page methodForSelector:set])(page, set, view);
 }
 
-static void hide(WFSlot *s) {
-    if (!s || s.hidden) return;
-    [s unfocus];
-    s.hidden = YES;
-}
-
 static NSRect rect(const Rect4 *r) { return NSMakeRect(r->x, r->y, r->w, r->h); }
 
 void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) { @autoreleasepool {
-    WFSlot *s = find(window, n); NSView *root = s.superview;
-    if (!root) return;
+    WFSlot *s = find(window, n);
+    if (!s.superview) return;
     [CATransaction setDisableActions:YES];
-    NSRect all = rect(page), show = rect(shown), at = show;
-    if (!root.isFlipped) at.origin.y = NSHeight(root.bounds) - NSMaxY(show);
-    // Off the screen it still gets its width, so it has its height before it is seen.
-    bool seen = !NSIsEmptyRect(show);
-    if (seen && !NSEqualRects(s.frame, at)) s.frame = at;
-    NSRect box = seen ? NSOffsetRect(all, -show.origin.x, -show.origin.y) : NSMakeRect(0, 0, NSWidth(all), NSHeight(all));
-    if (!NSEqualRects(s.box.frame, box)) s.box.frame = box;
-    NSRect inside = NSMakeRect(0, 0, NSWidth(all), s.sized ? NSHeight(all) : FIRST);
-    if (!NSEqualRects(s.page.frame, inside)) s.page.frame = inside;
-    NSSize size = NSMakeSize(NSWidth(all), view);
+    [s stand:rect(page) shown:rect(shown)];
+    NSSize size = NSMakeSize(page->w, view);
     if (!NSEqualSizes(s.view, size)) { s.view = size; set_view(s.page, size); }
     if (s.page.pageZoom != zoom) s.page.pageZoom = zoom;
     if (s.box.layer.cornerRadius != radius) s.box.layer.cornerRadius = radius;
-    if (!seen) hide(s); else if (s.hidden) { s.hidden = NO; [s watch]; }
 } }
 
-void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { hide(find(window, n)); } }
+void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { [find(window, n) hide]; } }
 
 void webferatu_unfocus(uint64_t window) { @autoreleasepool { for (WFSlot *s in slots) if (s.window_id == window) [s unfocus]; } }
