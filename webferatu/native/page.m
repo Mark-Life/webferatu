@@ -20,12 +20,7 @@ static NSString *const SIZE_JS =
 
 // What a page may use: `webferatu.send(value)`, `webferatu.save(value)`, `webferatu.saved` and `webferatu.onmessage = value => {}`. And its console.
 static NSString *const PAGE_JS =
-    @"(()=>{const port=webkit.messageHandlers.webferatu,post=port.postMessage.bind(port),text=JSON.stringify;"
-     "const say=(level,s)=>post(level+':'+String(s).slice(0,8192).replace(/[\\0\\p{Surrogate}]/gu,'\\ufffd'));"
-     "const show=v=>{if(typeof v==='string')return v;if(v instanceof Error)return v.name+': '+v.message;try{return text(v)??String(v)}catch{return String(v)}};"
-     "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}"
-     "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);"
-     "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
+    @"(()=>{" WF_CONSOLE("webferatu")
      "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},save(value){let s;try{s=text(value)??'null'}catch(e){post('unsaved:'+show(e));return}s.length>1048576?post('unsaved:the value is longer than 1 MB'):post('saved:'+s)},saved:null,onmessage:null})})})()";
 
 // A mouse and keys are seen in `WFPage`. This hears a press or a change by VoiceOver, a menu or a pinch. A `click` of a script is not trusted, but a text that it puts in with `execCommand` is: such a page stays for nothing.

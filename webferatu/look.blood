@@ -1,0 +1,138 @@
+/// What an agent sees of a panel, and what a person points at in it. All of it comes from the page, so it is what the page says of itself.
+namespace webferatu
+
+/// What `Widgets.see` brings.
+@derive(Eq, Show)
+pub struct Sight {
+    /// With a `trouble` there is no page, so the picture and the text are empty.
+    pub page: Page
+    /// The part of the page that its panel shows. Empty when the page gave none.
+    pub png: Vec<u8>
+    /// Of that part, in points.
+    pub width: f32
+    pub height: f32
+    /// The whole page in words, a line for each part, also in its frames. What a person can use has a name, as `e12` in `button "Add" e12`.
+    /// An element keeps its name as long as it is there, and no other one ever gets it.
+    pub text: str
+    /// The page is longer than `text`, which ends after about 30000 letters.
+    pub cut: bool
+    /// The console without errors, the errors, and the addresses that did not load, since the page began. Each holds the last 200.
+    pub console: Vec<str>
+    pub errors: Vec<str>
+    pub missing: Vec<str>
+}
+
+/// What a person pointed at.
+@derive(Eq, Show)
+pub struct Spotted {
+    /// As in `Sight.text`.
+    pub name: str
+    /// For CSS. ` >>> ` stands where it goes into a shadow root.
+    pub selector: str
+    /// What a person reads there, at most 500 letters.
+    pub text: str
+    /// Its first tag.
+    pub html: str
+    /// The address of the frame that it stands in. Empty: the page itself.
+    pub frame: str
+    /// Its place, in points from the top left of the panel.
+    pub x: f32
+    pub y: f32
+    pub w: f32
+    pub h: f32
+    /// A picture of it, or empty.
+    pub png: Vec<u8>
+    /// Where its code is, if the page knows: React in a build for development.
+    pub source: Option<Source>
+}
+
+@derive(Eq, Show)
+pub struct Source {
+    pub component: str
+    /// Empty when the page knows only the component. Of Vite: from the folder of the project.
+    pub file: str
+    pub line: u32
+    pub column: u32
+}
+
+/// Waits until the page is at rest, at most 10 seconds for one that loads and 3 for another. Then `Saw` brings what is there, with this ticket.
+/// It comes once for each ticket, also when there is no page. Only a closed panel tells nothing.
+pub fn Widgets.see(mut w: Widgets, id: Id) -> u32 {
+    w.tickets += 1
+    let .Some(i) = w.tab(id) else { return w.tickets }
+    w.tabs[i].sees.push(w.tickets)
+    w.tabs[i].asks.push(.See { ticket: w.tickets })
+    if w.tabs[i].stopped is .Some(why) && why != .Hung { w.no_sights(i) }
+    w.tickets
+}
+
+/// While on, a frame follows the mouse, and a click picks what is in it. The page hears nothing of that. One `Picked` comes, with what was picked, or with nothing after Escape, `pick(id, false)` or when the page went away.
+pub fn Widgets.pick(mut w: Widgets, id: Id, on: bool) {
+    let .Some(i) = w.tab(id) else { return }
+    if w.tabs[i].picking == on { return }
+    w.tabs[i].picking = on
+    w.tabs[i].asks.push(.Pick { on })
+    if w.tabs[i].stopped is .Some(why) && why != .Hung { w.no_pick(i) }
+}
+
+pub fn Widgets.picking(w: Widgets, id: Id) -> bool { if w.tab(id) is .Some(i) { w.tabs[i].picking } else { false } }
+
+fn Widgets.no_sights(mut w: Widgets, i: u64) { while !w.tabs[i].sees.is_empty() { let ticket = w.tabs[i].sees[0]; w.saw(i, ticket, [], 0.0, 0.0, "", false) } }
+
+fn Widgets.no_pick(mut w: Widgets, i: u64) { if w.tabs[i].picking { w.picked(i, .None) } }
+
+fn Widgets.saw(mut w: Widgets, i: u64, ticket: u32, move png: Vec<u8>, width: f32, height: f32, move text: str, cut: bool) {
+    let waits = w.tabs[i].sees.len()
+    w.tabs[i].sees.retain({ t => t != ticket })
+    w.tabs[i].asks.retain({ a => if a is .See { ticket: other } { other != ticket } else { true } })
+    if w.tabs[i].sees.len() == waits { return }
+    let s = Sight { page: w.tabs[i].page.clone(), png: move png, width, height, text: move text, cut, console: [], errors: [], missing: [] }
+    for l in w.tabs[i].lines {
+        match l.sort { .Missing => s.missing.push(l.text.clone()), .Error => s.errors.push(l.text.clone()), _ => s.console.push(l.text.clone()) }
+    }
+    w.told.push(Event { id: w.tabs[i].id, what: .Saw { ticket, sight: move s } })
+}
+
+fn Widgets.picked(mut w: Widgets, i: u64, move found: Option<Spotted>) {
+    w.tabs[i].picking = false
+    w.tabs[i].asks.retain({ a => !(a is .Pick { .. }) })
+    let by = w.tabs[i].panel.zoom
+    let here: Option<Spotted> = .None
+    if move found is .Some(f) {
+        let s = move f
+        s.x *= by
+        s.y *= by
+        s.w *= by
+        s.h *= by
+        here = .Some(move s)
+    }
+    w.told.push(Event { id: w.tabs[i].id, what: .Picked { found: move here } })
+}
+
+/// A panel lives long, so the newest lines stay.
+fn Widgets.hear_line(mut w: Widgets, i: u64, level: str, text: str) {
+    let l = line_of(level, text)
+    let n: u64 = 0
+    let first: u64 = 0
+    for k in 0..w.tabs[i].lines.len() { if w.tabs[i].lines[k].sort == l.sort { if n == 0 { first = k }; n += 1 } }
+    if n >= LINES { let _ = w.tabs[i].lines.remove(first) ?? { return } }
+    w.tabs[i].lines.push(move l)
+}
+
+/// The text before the first zero, and the picture after it.
+fn halves(bytes: [u8]) -> (str, Vec<u8>) {
+    let end: u64 = bytes.len()
+    for i in 0..bytes.len() { if bytes[i] == 0u8 { end = i; break } }
+    let words: Vec<u8> = [b for b in bytes[0..end]]
+    (std.text.from_utf8(words) ?? "", [b for b in bytes[std.num.min(end + 1, bytes.len())..bytes.len()]])
+}
+
+/// `text`: name, selector, text, tag, frame, component, file, line and column. No text: nothing was picked.
+fn spotted(text: str, move png: Vec<u8>, at: ui.Rect) -> Option<Spotted> {
+    let p = text.split("\u{1f}")
+    if p.len() < 9 { return .None }
+    let source = if p[5].is_empty() && p[6].is_empty() { Option<Source>.None } else { Option<Source>.Some(Source { component: p[5].clone(), file: p[6].clone(), line: number(p[7]), column: number(p[8]) }) }
+    .Some(Spotted { name: p[0].clone(), selector: p[1].clone(), text: p[2].clone(), html: p[3].clone(), frame: p[4].clone(), x: at.x, y: at.y, w: at.w, h: at.h, png: move png, source: move source })
+}
+
+fn number(s: str) -> u32 { (std.num.parse_f64(s) ?? 0.0).to_u32() }

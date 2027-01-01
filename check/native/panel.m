@@ -1,6 +1,7 @@
 // What only a panel has: a store on disk, file windows, and a second start of this program.
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>
+#import <QuartzCore/QuartzCore.h>
 #include <crt_externs.h>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
@@ -74,3 +75,11 @@ uint32_t check_on_disk(const uint8_t *name, size_t len) { @autoreleasepool {
 void check_remove_store(const uint8_t *name, size_t len) { @autoreleasepool {
     if (@available(macOS 14, *)) [WKWebsiteDataStore removeDataStoreForIdentifier:wf_store_id(text(name, len)) completionHandler:^(NSError *e) {}];
 } }
+
+float check_outline(uint64_t h, uint32_t what) {
+    for (NSView *v in check_page(h).superview.subviews) if ([v.className isEqual:@"WFPointer"]) {
+        CALayer *l = [v valueForKey:@"frame_of_it"]; NSRect r = NSInsetRect(l.frame, 2, 2);
+        return l.hidden ? -1 : (float)((double[4]){ r.origin.x, r.origin.y, r.size.width, r.size.height })[what & 3];
+    }
+    return -1;
+}

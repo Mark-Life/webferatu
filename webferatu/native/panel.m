@@ -1,5 +1,5 @@
 // One panel: a browser page that goes where the person leads it. Nothing of page.m or of `wf_guard` holds here.
-#include "widget.h"
+#include "panel.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -11,24 +11,6 @@ enum { NO_SERVER = 1, NO_NAME, OFFLINE, TIME_UP, BAD_CERTIFICATE, NOT_SECURE, BA
 static const double CLICK = 5, LEAVES = 2;
 // Blood counts its pages from 1 on. Those that a page opens are counted from here.
 static uint32_t opened = 0x40000000;
-
-@class WFPanel;
-@interface WFBrowser : WKWebView
-@property (nonatomic, weak) WFPanel *panel;
-@property (nonatomic) NSEvent *given;
-@end
-
-@interface WFPanel : WFPlace <WKNavigationDelegate, WKUIDelegate>
-// `asked`: the last address that the app gave. `lost`: one that nothing was loaded from.
-@property (nonatomic) NSString *store, *why, *told, *asked, *lost;
-@property (nonatomic) int trouble;
-@property (nonatomic) bool soon;
-// The load that counts: one that it ends also fails, but later.
-@property (nonatomic) WKNavigation *now, *begun;
-@property (nonatomic) bool halt;
-// What follows when a hanging process has ended.
-@property (nonatomic) void (^then)(void);
-@end
 
 static NSData *digest(NSString *s) {
     NSData *d = [s dataUsingEncoding:NSUTF8StringEncoding]; NSMutableData *out = [NSMutableData dataWithLength:CC_SHA256_DIGEST_LENGTH];
@@ -84,6 +66,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     p.allowsBackForwardNavigationGestures = YES; p.allowsMagnification = YES; p.allowsLinkPreview = NO;
     for (NSString *k in self.watched_names) [p addObserver:self forKeyPath:k options:0 context:NULL];
     [self hold_page:p];
+    wf_follow_requests(self);
     self.started = true;
     [blood.superview addSubview:self positioned:NSWindowAbove relativeTo:blood];
     wf_add(self);
@@ -116,8 +99,10 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     self.told = all;
     wf_note(self, PAGE, can, self.trouble, 0, 0, text);
 }
+- (void)hide { [self.pointer stop]; [super hide]; }
 // The page before would stand under an address that is not its own.
 - (void)fails:(int)trouble at:(NSString *)address why:(NSString *)why {
+    [self.pointer stop];
     self.trouble = trouble; self.lost = address; self.why = why;
     [self unfocus];
     self.page.hidden = YES;
@@ -134,7 +119,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 }
 - (void)go:(uint32_t)how to:(NSString *)address {
     WKWebView *p = self.page; __weak WFPanel *me = self;
-    self.touched = 0; self.halt = false;
+    self.touched = 0; self.halt = false; self.asked_web = CACurrentMediaTime();
     if (self.hung && how != STOP && wf_kill(p)) { self.then = ^{ [me go:how to:address]; }; return; }
     if (how == LOAD) [self load:address];
     // Stopped before it has begun, a load would count as loading for ever. So that waits for its begin.
@@ -164,7 +149,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     self.now = self.begun = n;
     if (self.halt) { self.halt = false; [w stopLoading]; }
 }
-- (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n { [self clear]; w.hidden = NO; [self watch]; }
+- (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n { self.missing = nil; wf_note(self, BEGAN, 0, 0, 0, 0, nil); [self clear]; w.hidden = NO; [self watch]; }
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)n { flush(w.configuration.websiteDataStore); [self watch]; }
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e {
     int trouble = trouble_of(e);
@@ -177,6 +162,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     self.asking = self.hung = false;
     if (self.then) { void (^then)(void) = self.then; self.then = nil; then(); return; }
     [self unfocus];
+    [self.pointer stop];
     w.hidden = YES;
     wf_note(self, STOPPED, CRASHED, 0, 0, 0, nil);
 }
@@ -211,6 +197,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     WKWebView *p = self.page; __block WKWebView *kept = p;
     for (NSString *k in self.watched_names) [p removeObserver:self forKeyPath:k];
     self.touched = 0;
+    [self.pointer stop];
     [p stopLoading];
     [p pauseAllMediaPlaybackWithCompletionHandler:nil];
     [p removeFromSuperview];
@@ -263,6 +250,7 @@ uint32_t webferatu_browse(uint64_t window, uint32_t n, const uint8_t *store, siz
     c.preferences.tabFocusesLinks = YES;
     c.preferences.javaScriptCanOpenWindowsAutomatically = NO;
     c.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAudio;
+    wf_listen(c);
     NSArray *left = wf_leave_out(c.preferences, @[@"SpeechRecognitionEnabled", @"ScreenCaptureEnabled"]);
     WFPanel *s = [[WFPanel alloc] initAt:window n:n blood:blood];
     s.store = name;

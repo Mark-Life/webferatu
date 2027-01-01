@@ -1,0 +1,53 @@
+/// The demo, where somebody points at a button of a page and writes a comment: pictures of that, and what an agent would get.
+namespace webferatu.check
+
+fn point_in_demo(mut b: Bench, folder: str, address: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let web = webferatu.Widgets.new()
+    let chat = webferatu.chat.Chat.new(mut web)
+    let own = address.is_empty()
+    let port = if own { Probe.site_port() } else { 0u32 }
+    if own { let _ = Probe.site_open() }
+    chat.browser = webferatu.chat.Browser.new(mut web, if own { "127.0.0.1:$port/shop" } else { address.clone() }, webferatu.Panel { store: .Memory })
+    let s = Show { chat: move chat, web: move web, r: ui.app.Runner.open<ui.app.Main, webferatu.chat.Msg>() }
+    s.r.set_idle_wait_ms(10)
+    s.wait(0.1)
+    let window = s.r.window_handle(ui.app.MAIN)
+    Probe.front(window)
+    let id = s.chat.browser.tabs[0]
+    s.until({ s => s.web.page(id).title == "Tea shop" && !s.web.page(id).loading })
+    s.wait(1.5)
+    let _ = s.web.run(id, "const r=[...document.querySelectorAll('button,a')].find(e=>/Add/.test(e.textContent)).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2].map(Math.round).join()")
+    let spot = ""
+    let end = ui.WindowHost.now_ns() + 5000000000
+    while spot.is_empty() && ui.WindowHost.now_ns() < end {
+        let _ = s.web.next(mut s.r, ui.app.MAIN, mut s.chat, { c, mut sh => sh.window_with(ui.app.MAIN, "Webferatu", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1360.0, h: 900.0 } } }) }, { _, c, web, mut v => webferatu.chat.draw(c, web, mut v) }, { mut c, mut web, move m, mut _k => webferatu.chat.update(mut c, mut web, move m) })
+        for e in s.web.events() { if e.what is .Answer { result, .. } && result is .Ok(t) { spot = t.replace("\"", "") } }
+    }
+    let at = [(std.num.parse_f64(n) ?? 0.0).to_f32() for n in spot.split(",")]
+    if at.len() < 2 { b.yes("the page has a button", false); return }
+    let (x, y) = (Probe.where(window, 0) + at[0], Probe.where(window, 1) + at[1])
+    s.does(.Browser { step: .Point })
+    Probe.move_to(window, x, y)
+    s.wait(0.5)
+    b.yes("a frame stands around the button", Probe.outline(window, 2) > 20.0)
+    let _ = Probe.picture(window, "$folder/point-light.png")
+    Probe.mouse(window, x, y, 0)
+    s.wait(0.05)
+    Probe.mouse(window, x, y, 2)
+    s.until({ s => s.chat.browser.note is .Some(_) })
+    s.does(.Browser { step: .Comment { text: "Make this button blue, and a little larger." } })
+    b.yes("there is a field for the comment", s.chat.browser.note is .Some(_))
+    let _ = Probe.picture(window, "$folder/point-comment.png")
+    if s.chat.browser.note is .Some(n) { std.sys.Stdio.eprintln("\n${n.for_agent()}\n") }
+    s.does(.Browser { step: .Send })
+    s.does(.Browser { step: .Look })
+    s.wait(2.0)
+    Probe.wheel(window, 200.0, 500.0, 0, 6000, 1)
+    Probe.wheel(window, 200.0, 500.0, 0, 0, 4)
+    s.wait(1.0)
+    b.yes("the chat has both", Probe.picture(window, "$folder/point-agent-light.png") == 1)
+    s.does(.Theme)
+    s.wait(0.8)
+    let _ = Probe.picture(window, "$folder/point-agent-dark.png")
+    s.r.close()
+}

@@ -41,7 +41,7 @@ static NSString *const LAST_JS =
      "return [all,...c.getImageData(0,0,1,1).data]";
 
 // The widget has no background of its own: with `color` the picture shows that of the app behind it.
-static void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
+void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
     CGImageRetain(i);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
         size_t w = CGImageGetWidth(i), h = CGImageGetHeight(i);
@@ -211,7 +211,7 @@ void wf_follow_loads(WFSlot *s) {
 }
 
 // A page can say this too, as often and as long as it likes.
-void wf_missing(WFSlot *s, NSString *what) {
+void wf_missing(WFPlace *s, NSString *what) {
     if (!s.missing) s.missing = [NSMutableSet new];
     if (!what || s.missing.count >= MOST_MISSING) return;
     what = cut(what);

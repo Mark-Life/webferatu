@@ -1,0 +1,74 @@
+/// What a panel shows to an agent, with an engine that only writes down what it is asked.
+namespace webferatu
+
+fn sights(told: [Event]) -> str {
+    let all = ""
+    for e in told { match e.what { .Saw { ticket, sight } => all.push("saw$ticket:${sight.text}:${sight.console.len()}:${sight.errors.len()} "), .Picked { found } => all.push("picked:${if found is .Some(f) { f.selector.clone() } else { "nothing" }} "), _ => () } }
+    all
+}
+
+test "each look at a panel has one answer, also before there is a page and after it is gone" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Memory })
+        let a = w.see(id)
+        w.pick(id, true)
+        w.pick(id, true)
+        w.move_to(5)
+        w.send(false)
+        assert Book.read() == "browse1@5:https://a.b:${Store.Memory} ${Do.See { ticket: a }}1 ${Do.Pick { on: true }}1 " && w.picking(id)
+        Book.give(id.n, .Told { what: .Console { level: "log", text: "old page" } })
+        Book.give(id.n, .Began)
+        Book.give(id.n, .Told { what: .Console { level: "log", text: "one" } })
+        Book.give(id.n, .Told { what: .Console { level: "error", text: "two" } })
+        Book.give(id.n, .Saw { ticket: a, png: [], width: 1.0, height: 1.0, text: "tree", cut: false })
+        Book.give(id.n, .Saw { ticket: a, png: [], width: 1.0, height: 1.0, text: "twice", cut: false })
+        Book.give(id.n, .Picked { found: .None })
+        Book.give(id.n, .Picked { found: .None })
+        let _ = w.listen()
+        assert sights(w.events()) == "saw$a:tree:1:1 picked:nothing " && !w.picking(id)
+        let b = w.see(id)
+        w.pick(id, true)
+        Book.give(id.n, .Told { what: .Stopped { why: .Crashed } })
+        let _ = w.listen()
+        let c = w.see(id)
+        assert sights(w.events()) == "picked:nothing saw$b::1:1 saw$c::1:1 "
+        let d = w.see(id)
+        w.close(id)
+        assert sights(w.events()) == "saw$d::1:1 "
+    }
+}
+
+test "what was picked, in points of the panel" {
+    let text = "e3\u{1f}#a\u{1f}words\u{1f}<a>\u{1f}\u{1f}Card\u{1f}src/a.jsx\u{1f}12\u{1f}9"
+    let .Some(s) = spotted(text, [1u8], ui.Rect { x: 1.0, y: 2.0, w: 3.0, h: 4.0 }) else { assert false; return }
+    assert s.source == .Some(Source { component: "Card", file: "src/a.jsx", line: 12, column: 9 }) && s.name == "e3" && s.h == 4.0
+    assert spotted("", [], ui.Rect.zero()) is .None
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { zoom: 2.0 })
+        w.pick(id, true)
+        Book.give(id.n, .Picked { found: .Some(move s) })
+        w.move_to(5)
+        let _ = w.listen()
+        let told = w.events()
+        assert told.len() == 1 && told[0].what is .Picked { found } && found is .Some(f) && f.x == 2.0 && f.h == 8.0
+    }
+}
+
+test "the text and the picture of a note" {
+    let (text, png) = halves([104u8, 105, 0, 7, 0, 8])
+    assert text == "hi" && png == [7u8, 0, 8]
+    let (none, empty) = halves([])
+    assert none == "" && empty.is_empty()
+}
+
+test "the newest lines of a panel stay" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let _ = w.browse("a.b", Panel {})
+        w.hear_line(0, "error", "first")
+        for i in 0..201u64 { w.hear_line(0, "log", "$i") }
+        assert w.tabs[0].lines.len() == 201 && w.tabs[0].lines[0].text == "first" && w.tabs[0].lines[1].text == "1" && w.tabs[0].lines[200].text == "200"
+    }
+}

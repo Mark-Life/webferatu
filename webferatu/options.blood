@@ -118,6 +118,10 @@ pub enum What {
     Page
     /// A person clicked something in the panel `by` that opens a window. It is this panel now: `fill` a place with it, or `close` it.
     Opened { by: Id }
+    /// What `Widgets.see` with this ticket found.
+    Saw { ticket: u32, sight: Sight }
+    /// What the person pointed at, after `Widgets.pick`. `None`: nothing.
+    Picked { found: Option<Spotted> }
     /// The page has closed its panel, as a sign-in does when it is done. Its id is no longer used.
     Closed
     /// Show a button that calls `Widgets.reload`.

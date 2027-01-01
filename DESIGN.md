@@ -242,7 +242,7 @@ A panel has its own list in `Widgets`, its own state in `panel.blood`, and its o
 ```
 WFPlace   place.m   where it stands, who has the keys, does it still answer, one script
   WFSlot    widget.m, page.m, guard.m, far.m, hold.m, select.m     widget
-  WFPanel   panel.m                                                 panel
+  WFPanel   panel.m, eyes.m, point.m                                panel
 ```
 
 | Shared on purpose | Not shared |
@@ -258,6 +258,14 @@ WFPlace   place.m   where it stands, who has the keys, does it still answer, one
 - **Crypto keys** that a page stores are locked with a secret of the app. WebKit would put one into the login keychain of the person. Ours is made from the name of the store. It is not secret, and nothing is lost by that: who can read the store on disk has the cookies too, and could read a file with a secret beside it.
 - **Near.** A panel that is drawn counts as near, so it moves together with the page of `ui`, and with the edge of the window.
 
+### See and point
+
+- **Words.** One script walks over the page, in a world of its own: the page cannot find it or change what it calls. It takes each function from its prototype, as a field called `children` hides that of its form. WebKit tells which frames there are (`_frames:`), and each is asked by itself, so no message goes through a page. When a page and WebKit do not count the same number of frames, we stay outside.
+- **Names** count on for the whole life of the panel. So a name of an old page fits nothing on a new one.
+- **Words of a page stand in quotes**, without line ends, so a text cannot look like a button.
+- **Pointing.** A view of ours stands above the page, takes the mouse and draws the frame. WebKit still hears the mouse through areas of its own, so for that time the page is told to hear only the wheel. Escape is heard before anyone has it: the keys stay where they were.
+- **Source.** React keeps its notes in the world of the page, so only this script runs there. It gets the place of the element as a list of numbers. React 19 has only a stack: the first call outside of `node_modules` made the element, and the source map in that module gives the line in the file.
+
 ## Broken pages
 
 - Each web view has its own process. When that ends: `Stopped { why: .Crashed }`.
@@ -271,11 +279,11 @@ WFPlace   place.m   where it stands, who has the keys, does it still answer, one
 | | Needs | Covers |
 |---|---|---|
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
-| `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
+| `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, what an agent sees of a page and a person pointing at it, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
 | `tools/picture.sh` | macOS | The command: what it writes, its exit codes, that it never writes over the page, an endless page, and that it is no app in the Dock. On other systems: that it says no |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --alike` | the same, the web | The picture of a page against the screen with the same page open, pixel by pixel: light, dark, Chart.js, three.js, D3, Tailwind. No color may differ by more than 64 of 255. A page with one other digit must fail. The gate does not run this: run it after a change of `picture.m` |
-| `check --panel` | the same | Keys as AppKit gives them, wheel, click, a drag of the corner, a dark window, for a panel beside a widget |
+| `check --panel` | the same | Keys as AppKit gives them, wheel, click, a drag of the corner, a dark window, for a panel beside a widget. Then pointing, with Escape |
 | `check --demo` | the same | The demo, with pictures |
 | `check --lag` | the same, macOS 14.4 | Records each refresh of its own window: a chat with 30 widgets (`many`), a scroll, a scroll while text streams, a virtual list of 80 rows with 20 widgets, and a drag of the corner with a plain page and with that list. The page and the widget show the same ruler: their distance is read from the picture, in a drag also all four edges. `late` after the part shows that it would see an error: each widget then moves one frame late. With `panel` a live one stands at the right, and a drag also reads its left edge |
 

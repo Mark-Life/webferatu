@@ -1,0 +1,54 @@
+/// The person points at something in the page and writes what is wrong with it. This is what an agent would get of that.
+namespace webferatu.chat
+
+pub struct Note { pub page: webferatu.Page, pub found: webferatu.Spotted, pub words: str = "" }
+
+/// The picture goes beside it, as your agent takes pictures.
+pub fn Note.for_agent(n: Note) -> str {
+    let f = n.found
+    let lines: Vec<str> = []
+    if !n.words.trim().is_empty() { lines.push(n.words.trim().clone()); lines.push("") }
+    lines.push("Page: ${n.page.address}")
+    if !f.frame.is_empty() { lines.push("In the frame: ${f.frame}") }
+    lines.push("Element: ${f.name}, ${f.selector}")
+    lines.push("Tag: ${f.html}")
+    if !f.text.is_empty() { lines.push("Text: ${f.text}") }
+    lines.push("Place: ${whole(f.x)}, ${whole(f.y)}, ${whole(f.w)} x ${whole(f.h)} points")
+    if f.source is .Some(s) {
+        if s.file.is_empty() { lines.push("Component: ${s.component}") } else { lines.push("Code: ${s.component} in ${s.file}:${s.line}:${s.column}") }
+    }
+    if !f.png.is_empty() { lines.push("Picture: PNG, ${f.png.len()} bytes") }
+    lined(lines)
+}
+
+fn lined(lines: [str]) -> str {
+    let all = ""
+    for i in 0..lines.len() { if i > 0 { all.push("\n") }; all.push(lines[i]) }
+    all
+}
+
+fn whole(v: f32) -> i64 { v.round().to_i64() }
+
+/// The same for a look at the whole page. A chat is no place for all of a long one.
+pub fn seen(s: webferatu.Sight) -> str {
+    let all = s.text.split("\n")
+    let lines: Vec<str> = ["Page: ${s.page.address}", "Picture: PNG, ${s.png.len()} bytes, ${whole(s.width)} x ${whole(s.height)} points", "Errors: ${s.errors.len()}, not loaded: ${s.missing.len()}", ""]
+    for i in 0..std.num.min(all.len(), 24) { lines.push(all[i].clone()) }
+    if all.len() > 24 { lines.push("... and ${all.len() - 24} lines more") }
+    lined(lines)
+}
+
+/// Below the page, while there is something to comment on.
+fn comment(n: Note, dark: bool, mut v: ui.View<Msg>) {
+    let (t, theme) = (colors(dark), tokens(dark))
+    let quiet = v.style(ui.Style { color: .Some(t.muted) })
+    let typing = v.style(ui.Style { pad: ui.Insets.xy(10.0, 6.0), radius: 6.0, bg: .Some(t.surface), color: .Some(t.text) })
+    let what = if n.found.source is .Some(s) { "${s.component}, " } else { "" }
+    v.text("what", "$what${short(n.found.text)} (${short(n.found.selector)})", quiet)
+    v.row("comment", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+        v.field("words", "What is wrong with it?", n.words, ui.FieldSpec { style: typing }, { move text => Msg.Browser { step: .Comment { text: move text } } })
+        v.on_key(.Enter, ui.Mods {}, .Browser { step: .Send })
+        ui.kit.button(mut v, "send", "Send", ui.kit.ButtonStyle { kind: .Primary }, theme, .Browser { step: .Send })
+        ui.kit.button(mut v, "drop", "Cancel", ui.kit.ButtonStyle { kind: .Secondary }, theme, .Browser { step: .Drop })
+    }
+}

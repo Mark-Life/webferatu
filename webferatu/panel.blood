@@ -66,12 +66,12 @@ pub enum Go {
 
 /// What an engine is asked to do with a panel. It tells how that went in a `Note`.
 @derive(Eq, Show)
-pub enum Do { Go { how: Go } }
+pub enum Do { Go { how: Go }, See { ticket: u32 }, Pick { on: bool } }
 
 /// The engine counts the panels that a page opens from here. Ours begin at 1.
 const OPENED: u32 = 0x4000_0000
 
-struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [] }
+struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [] }
 
 fn Widgets.tab(w: Widgets, id: Id) -> Option<u64> {
     for i in 0..w.tabs.len() { if w.tabs[i].id == id { return .Some(i) } }
@@ -133,7 +133,8 @@ fn Widgets.turn_tab(mut w: Widgets, i: u64) needs { Engine } {
     if !w.tabs[i].live {
         // What was asked before there was a page: only the last address counts.
         let to = w.tabs[i].page.address.clone()
-        for a in std.mem.take(mut w.tabs[i].asks) { if a is .Go { how } && how is .To { address } { to = address.clone() } }
+        for a in w.tabs[i].asks { if a is .Go { how } && how is .To { address } { to = address.clone() } }
+        w.tabs[i].asks.retain({ a => !(a is .Go { .. }) })
         w.tabs[i].live = true
         if !Engine.browse(at, to, w.tabs[i].panel) { w.stop_tab(i, .NotSupported); return }
     }
@@ -146,7 +147,8 @@ fn Widgets.stop_tab(mut w: Widgets, i: u64, why: Why) {
     w.tabs[i].stopped = .Some(why)
     w.tabs[i].page.loading = false
     w.told.push(Event { id, what: .Stopped { why } })
-    if why != .Hung { w.no_runs(i, "the page has stopped") }
+    w.no_pick(i)
+    if why != .Hung { w.no_runs(i, "the page has stopped"); w.no_sights(i) }
 }
 
 fn Widgets.no_runs(mut w: Widgets, i: u64, why: str) {
@@ -173,6 +175,8 @@ fn Widgets.leave_window(mut w: Widgets) {
         w.tabs[i].live = false
         w.tabs[i].stopped = .None
         w.no_runs(i, "the window was closed")
+        w.no_sights(i)
+        w.no_pick(i)
     }
 }
 
@@ -190,6 +194,9 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
     match move note {
         .Page { page } => { w.tabs[i].page = move page; w.told.push(Event { id, what: .Page }) }
         .Key { letter, code, mods } => w.key(letter, code, mods)
+        .Began => w.tabs[i].lines.clear()
+        .Saw { ticket, png, width, height, text, cut } => w.saw(i, ticket, move png, width, height, move text, cut)
+        .Picked { found } => if w.tabs[i].picking || found is .Some(_) { w.picked(i, move found) }
         .Closed => { w.close_tab(i); w.told.push(Event { id, what: .Closed }) }
         .Told { what } => match move what {
             .Stopped { why } => w.stop_tab(i, why)
@@ -199,6 +206,7 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
                 w.tabs[i].runs.retain({ t => t != ticket })
                 if w.tabs[i].runs.len() < before { w.told.push(Event { id, what: .Answer { ticket, result: move result } }) }
             }
+            .Console { level, text } => { w.hear_line(i, level, text); w.told.push(Event { id, what: .Console { level: move level, text: move text } }) }
             other => w.told.push(Event { id, what: move other })
         }
         _ => ()
