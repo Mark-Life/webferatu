@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -144,6 +145,7 @@ static const char *begin(void) {
     setenv("DBUS_SESSION_BUS_ADDRESS", "disabled:", 1);
     if (!gtk_init_check(NULL, NULL)) return "there is no screen";
     no_windows();
+    wf_hear_copies();
     // GTK asks the X server about our windows, which it does not know. One such error would end the program.
     gdk_error_trap_push();
     return NULL;
@@ -151,6 +153,7 @@ static const char *begin(void) {
 
 _Noreturn void wf_help(void) {
     unsetenv(HELPER);
+    prctl(PR_SET_NAME, "webferatu");
     fcntl(SOCKET, F_SETFD, FD_CLOEXEC);
     int nowhere = open("/dev/null", O_RDWR | O_CLOEXEC);
     dup2(nowhere, 0); dup2(nowhere, 1);

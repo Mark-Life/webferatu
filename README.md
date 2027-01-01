@@ -6,7 +6,7 @@ HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/b
 
 ## State
 
-Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets on [Windows](docs/windows.md) too, without pictures and panels. On Linux it compiles, and each widget says `NotSupported`.
+Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets on [Windows](docs/windows.md) and [Linux](docs/linux.md) too, without pictures and panels.
 
 ## Quick start
 

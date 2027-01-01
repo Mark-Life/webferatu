@@ -70,6 +70,7 @@ void wf_wheel(Page *p, double right, uint32_t mods);
 void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods);
 void wf_keys(Page *p, bool on);
 void wf_paste(Page *p, const char *text);
+void wf_hear_copies(void);
 
 // list.c: the list of a `<select>`, drawn in the page.
 int wf_lists(Object *view, Object *menu, void *event, Box *at, Page *p);

@@ -1,4 +1,4 @@
-/// Where no engine is, as on Linux, each widget and picture tells it, and the app goes on.
+/// Where no engine is, each widget and picture tells it, and the app goes on.
 namespace webferatu
 
 layer Missing: Engine {

@@ -7,12 +7,16 @@
 static Object *seat(void) { return gdk_display_get_default_seat(gdk_display_get_default()); }
 
 static uint32_t held;
+// The page of the last click or key.
+static uint32_t last;
 
 // `ui` has its own bits for the keys that are down.
 static uint32_t keys_down(uint32_t mods) {
     enum { UI_CONTROL = 1, UI_SHIFT = 2, UI_ALT = 4, UI_SUPER = 8 };
     return (mods & UI_CONTROL ? CONTROL : 0) | (mods & UI_SHIFT ? SHIFT : 0) | (mods & UI_ALT ? ALT : 0) | (mods & UI_SUPER ? SUPER : 0);
 }
+
+static void touched(Page *p) { p->touched = wf_now(); last = p->n; }
 
 static void *event(Page *p, int type, bool of_keys) {
     Motion *e = gdk_event_new(type);
@@ -45,7 +49,7 @@ void wf_mouse(Page *p, int kind, double x, double y, uint32_t button, uint32_t m
         return;
     }
     uint32_t bit = (uint32_t)BUTTON_1 << (button - 1);
-    p->touched = wf_now();
+    touched(p);
     // WebKit counts the clicks itself.
     Button *e = event(p, kind == PRESS ? EV_PRESS : EV_RELEASE, false);
     e->time = (uint32_t)wf_now(); e->x = x; e->y = y; e->x_root = x; e->y_root = y; e->button = button; e->state = state | held;
@@ -59,7 +63,7 @@ void wf_wheel(Page *p, double right, uint32_t mods) {
     Scroll *e = event(p, EV_SCROLL, false);
     e->time = (uint32_t)wf_now(); e->x = p->x; e->y = p->y; e->x_root = e->x; e->y_root = e->y; e->direction = SMOOTH;
     e->dx = right; e->state = keys_down(mods) & ~(uint32_t)SHIFT;
-    p->touched = wf_now();
+    touched(p);
     give(p, e);
 }
 
@@ -89,7 +93,7 @@ static void key(Page *p, int type, uint32_t name, uint32_t state) {
 void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods) {
     if (!gtk_widget_get_window(p->view)) return;
     uint32_t name = letter ? gdk_unicode_to_keyval(letter) : name_of(code), state = keys_down(mods);
-    p->touched = wf_now();
+    touched(p);
     // Shift and Tab have a name of their own together.
     if (name == 0xff09 && state & SHIFT) name = 0xfe20;
     key(p, EV_KEY_DOWN, name, state);
@@ -127,4 +131,29 @@ void wf_hold_view(Page *p) {
     gtk_container_add(p->window, box);
 }
 
-void wf_paste(Page *p, const char *text) { p->touched = wf_now(); webkit_web_view_execute_editing_command_with_argument(p->view, "InsertText", text); }
+void wf_paste(Page *p, const char *text) { touched(p); webkit_web_view_execute_editing_command_with_argument(p->view, "InsertText", text); }
+
+typedef int Keeps(Object *board, const void *kinds, unsigned count, void *give, void *clear, void *data, int owned);
+static Keeps *keeps;
+
+static void has_copied(Object *board, const char *text, void *data) {
+    (void)board; (void)data;
+    Page *p = wf_page(last);
+    if (text && p) wf_say(p, COPIED, 0, 0, 0, 0, text);
+}
+
+static int keeps_and_tells(Object *board, const void *kinds, unsigned count, void *give, void *clear, void *data, int owned) {
+    int good = keeps(board, kinds, count, give, clear, data, owned);
+    if (board == gtk_clipboard_get(NULL)) gtk_clipboard_request_text(board, has_copied, NULL);
+    return good;
+}
+
+// Wayland takes a copy only from the program that has the keys, which is the app. GTK has no signal for what its own program copies, so we stand in the class of its clipboard, where it puts a copy.
+void wf_hear_copies(void) {
+    enum { SET_CONTENTS = 136 };
+    if (strcmp(g_type_name_from_instance(gdk_display_get_default()), "GdkWaylandDisplay")) return;
+    uint8_t *type = *(uint8_t **)gtk_clipboard_get(NULL);
+    Keeps *ours = keeps_and_tells;
+    memcpy(&keeps, type + SET_CONTENTS, sizeof keeps);
+    memcpy(type + SET_CONTENTS, &ours, sizeof ours);
+}

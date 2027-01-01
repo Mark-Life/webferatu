@@ -30,9 +30,9 @@ enum { SHIFT = 1 << 0, CONTROL = 1 << 2, ALT = 1 << 3, SUPER = 1 << 26, BUTTON_1
     F(void, gtk_widget_set_size_request, (Object *, int, int)) F(void, gtk_widget_set_can_focus, (Object *, int)) F(void, gtk_widget_grab_focus, (Object *)) F(void, gtk_widget_queue_draw, (Object *)) \
     F(void, gtk_window_resize, (Object *, int, int)) \
     F(void, gtk_widget_draw, (Object *, void *)) F(int, gtk_widget_event, (Object *, void *)) F(Object *, gtk_widget_get_window, (Object *)) F(int, gtk_widget_get_scale_factor, (Object *)) \
-    F(Object *, gtk_clipboard_get, (void *)) F(void, gtk_clipboard_set_text, (Object *, const char *, int)) F(void, gtk_clipboard_request_text, (Object *, void (*)(Object *, const char *, void *), void *)) \
+    F(Object *, gtk_clipboard_get, (void *)) F(void, gtk_clipboard_request_text, (Object *, void (*)(Object *, const char *, void *), void *)) \
     F(void *, gdk_event_new, (int)) F(void, gdk_event_free, (void *)) F(void, gdk_event_set_device, (void *, Object *)) \
-    F(Object *, gdk_display_get_default, (void)) F(const char *, gdk_display_get_name, (Object *)) F(Object *, gdk_display_get_default_seat, (Object *)) F(Object *, gdk_seat_get_pointer, (Object *)) F(Object *, gdk_seat_get_keyboard, (Object *)) \
+    F(Object *, gdk_display_get_default, (void)) F(const char *, g_type_name_from_instance, (Object *)) F(Object *, gdk_display_get_default_seat, (Object *)) F(Object *, gdk_seat_get_pointer, (Object *)) F(Object *, gdk_seat_get_keyboard, (Object *)) \
     F(uint32_t, gdk_unicode_to_keyval, (uint32_t)) F(Object *, gdk_keymap_get_for_display, (Object *)) F(int, gdk_keymap_get_entries_for_keyval, (Object *, uint32_t, KeymapKey **, int *)) \
     F(int, gdk_cairo_get_clip_rectangle, (void *, Box *)) F(void, gdk_error_trap_push, (void)) \
     F(void *, cairo_image_surface_create, (int, int, int)) F(void, cairo_surface_destroy, (void *)) F(void, cairo_surface_flush, (void *)) F(void, cairo_surface_set_device_scale, (void *, double, double)) \

@@ -197,6 +197,8 @@ void wf_open(Page *p, bool dark) {
     enum { NO_CACHE = 0 };
     p->active = wf_now();
     p->context = webkit_web_context_new_ephemeral();
+    static bool told;
+    if (!rooms() && !told) { told = true; wf_line(p, "warn", "webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit"); }
     webkit_web_context_set_sandbox_enabled(p->context, rooms());
     webkit_web_context_set_cache_model(p->context, NO_CACHE);
     p->manager = webkit_user_content_manager_new();
