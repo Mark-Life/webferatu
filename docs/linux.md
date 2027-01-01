@@ -86,4 +86,4 @@ webferatu-check FOLDER            all, in a window of an X server, with real mou
 webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks or missing
 ```
 
-`xvfb-run` and a window manager such as `openbox` are enough, a screen is not needed.
+`xvfb-run` and a window manager such as `openbox` are enough, a screen is not needed. All of it passed on Debian 13 (WebKitGTK 2.54.3) and twice on Ubuntu 26.04 (2.52.6).
