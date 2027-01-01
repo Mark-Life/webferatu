@@ -7,7 +7,7 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED };
+enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @class WFSlot;
@@ -27,6 +27,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 // What Blood has not read.
 @property (nonatomic) uint64_t unread, heavy;
 @property (nonatomic) bool dropped;
+// Addresses that did not load, each told once.
+@property (nonatomic) NSMutableSet<NSString *> *missing;
 // Blood has closed it, so it tells nothing more.
 @property (nonatomic) bool gone;
 // `answered`: when it first answered after the last touch, 0 until then.
@@ -102,7 +104,6 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) bool online, local, loaded, ready, sized, sideways;
 @property (nonatomic) double wide;
 @property (nonatomic) NSMutableArray<void (^)(void)> *waiting;
-@property (nonatomic) NSMutableSet<NSString *> *missing;
 @property (nonatomic) NSMutableDictionary<NSNumber *, NSString *> *loads;
 @property (nonatomic) NSMutableDictionary<NSNumber *, id> *frames;
 @property (nonatomic) NSSet *there;
@@ -145,6 +146,7 @@ NSString *wf_text(const uint8_t *s, size_t len);
 NSString *wf_problem(NSError *e);
 bool wf_can_end(WKWebView *page);
 bool wf_kill(WKWebView *page);
+bool wf_share_process(WKWebView *a, WKWebView *b);
 // Only when no other page lives in the same process.
 void wf_end_process(WKWebView *page);
 
@@ -161,7 +163,9 @@ void wf_uncover_later(WFSlot *s);
 void wf_forget_frames(WFSlot *s);
 extern NSString *const WF_NO_CURSOR;
 // Tells once what the page could not load.
-void wf_missing(WFSlot *s, NSString *what);
+void wf_missing(WFPlace *s, NSString *what);
+// The PNG of a picture, on a color if there is one.
+void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *));
 
 // frame.m
 void wf_moved(uint64_t window);
@@ -169,6 +173,13 @@ void wf_moved(uint64_t window);
 bool wf_move_later(uint64_t window, dispatch_block_t move);
 
 // page.m
+// The console and the errors of a page, in its own world. `port` is the name of the handler that hears them.
+#define WF_CONSOLE(port) "const port=webkit.messageHandlers." port ",post=port.postMessage.bind(port),text=JSON.stringify;" \
+     "const say=(level,s)=>post(level+':'+String(s).slice(0,8192).replace(/[\\0\\p{Surrogate}]/gu,'\\ufffd'));" \
+     "const show=v=>{if(typeof v==='string')return v;if(v instanceof Error)return v.name+': '+v.message;try{return text(v)??String(v)}catch{return String(v)}};" \
+     "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}" \
+     "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);" \
+     "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
 WKWebViewConfiguration *wf_configuration(WFSlot *slot);
 // What locks the crypto keys that pages of this store keep. Without it WebKit puts one into the keychain of the person.
 void wf_keep_keys(WKWebsiteDataStore *s, NSData *key);
@@ -187,6 +198,8 @@ NSArray<NSString *> *wf_guard(WKWebViewConfiguration *c, bool online, bool local
 void wf_note(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSString *text);
 bool wf_too_long(NSString *s);
 void wf_picture(WFSlot *s, double width, double height, int why, NSData *png);
+// A text, a zero, and a picture or nothing.
+void wf_sight(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSString *text, NSData *png);
 void wf_line(WFPlace *s, NSString *level, NSString *text);
 void wf_wake_in(double seconds);
 void wf_forget(uint64_t window, uint32_t n);

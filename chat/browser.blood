@@ -1,9 +1,12 @@
 /// The browser beside the chat: a bar, a tab for each panel, and what is wrong when there is no page.
 namespace webferatu.chat
 
-pub struct Browser { pub tabs: Vec<webferatu.Id> = [], pub shown: u64 = 0, pub typed: str = "", at: str = "" }
+pub struct Browser { pub tabs: Vec<webferatu.Id> = [], pub shown: u64 = 0, pub typed: str = "", at: str = "", pub note: Option<Note> = .None, sent: Vec<str> = [], pub asks: Vec<Asked> = [], files: Vec<File> = [], pub folder: str = "" }
 
-pub enum Step { Typed { text: str }, Enter, Go { how: webferatu.Go }, Show { tab: u64 }, Close { tab: u64 } }
+pub enum Step { Typed { text: str }, Enter, Go { how: webferatu.Go }, Show { tab: u64 }, Close { tab: u64 }, Look, Point, Comment { text: str }, Send, Drop, Answer { how: Answer }, Words { text: str }, Second { text: str }, File { at: u64 } }
+
+@derive(Copy, Eq)
+pub enum Answer { Yes, No, NoMore }
 
 pub fn Browser.new(mut web: webferatu.Widgets, address: str, move panel: webferatu.Panel) -> Browser { Browser { tabs: [web.browse(address, move panel)], typed: address.clone() } }
 
@@ -16,6 +19,18 @@ pub fn Browser.step(mut b: Browser, mut web: webferatu.Widgets, move s: Step) {
         .Go { how } => if b.id() is .Some(id) { web.go(id, move how) }
         .Show { tab } => { b.shown = tab; b.follow(web) }
         .Close { tab } => if tab < b.tabs.len() { let id = b.tabs[tab]; web.close(id); b.left(web, id) }
+        .Look => if b.id() is .Some(id) { let _ = web.see(id) }
+        .Point => if b.id() is .Some(id) { b.note = .None; web.pick(id, !web.picking(id)) }
+        .Comment { text } => if b.note is .Some(n) { b.note = .Some(Note { page: n.page.clone(), found: n.found.clone(), words: move text }) }
+        .Send => if b.note is .Some(n) { b.sent.push(n.for_agent()); b.note = .None }
+        .Drop => b.note = .None
+        .Answer { how } => b.answer(mut web, how)
+        .Words { text } => if !b.asks.is_empty() { b.asks[0].words = move text }
+        .Second { text } => if !b.asks.is_empty() { b.asks[0].second = move text }
+        .File { at } => if at < b.files.len() {
+            let q = b.files[at].question
+            if b.files[at].load is .Loading { .. } { web.stop_file(q) } else { b.files.retain({ f => f.question != q }) }
+        }
     }
 }
 
@@ -35,11 +50,19 @@ fn Browser.left(mut b: Browser, web: webferatu.Widgets, id: webferatu.Id) {
 /// True when the event was of one of its panels.
 pub fn Browser.hear(mut b: Browser, web: webferatu.Widgets, e: webferatu.Event) -> bool {
     if e.what is .Opened { by } && b.tabs.contains(by) { b.tabs.push(e.id); b.shown = b.tabs.len() - 1; return true }
+    if e.what is .Settled { question } { b.asks.retain({ a => a.question != question }); return true }
+    if e.what is .File { question, load } { b.loads(question, load); return true }
     if !b.tabs.contains(e.id) { return false }
+    if e.what is .Asks { question, by, ask } { b.asked(question, by, ask) }
     if e.what is .Closed { b.left(web, e.id) }
     if e.what is .Page && b.id() == .Some(e.id) { b.follow(web) }
+    if e.what is .Picked { found } && found is .Some(f) { b.note = .Some(Note { page: web.page(e.id), found: f.clone() }) }
+    if e.what is .Saw { sight, .. } { b.sent.push(seen(sight)) }
     true
 }
+
+/// What the chat has to show.
+pub fn Browser.takes(mut b: Browser) -> Vec<str> { std.mem.take(mut b.sent) }
 
 /// What a person can do about it.
 fn words(t: webferatu.Trouble) -> str {
@@ -76,6 +99,8 @@ fn beside(b: Browser, web: webferatu.Widgets, dark: bool, mut v: ui.View<Msg>) {
             if page.loading { ui.kit.button(mut v, "stop", "Stop", plain, theme, .Browser { step: .Go { how: .Stop } }) } else { ui.kit.button(mut v, "reload", "Reload", plain, theme, .Browser { step: .Go { how: .Reload } }) }
             v.field("address", "Address", b.typed, ui.FieldSpec { style: typing }, { move text => Msg.Browser { step: .Typed { text: move text } } })
             v.on_key(.Enter, ui.Mods {}, .Browser { step: .Enter })
+            ui.kit.button(mut v, "look", "Look", ui.kit.ButtonStyle { kind: .Secondary, disabled: page.loading }, theme, .Browser { step: .Look })
+            ui.kit.button(mut v, "point", "Point", ui.kit.ButtonStyle { kind: if web.picking(id) { .Primary } else { .Secondary } }, theme, .Browser { step: .Point })
         }
         if b.tabs.len() > 1 {
             v.row("tabs", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
@@ -83,7 +108,9 @@ fn beside(b: Browser, web: webferatu.Widgets, dark: bool, mut v: ui.View<Msg>) {
                 ui.kit.button(mut v, "close", "Close tab", plain, theme, .Browser { step: .Close { tab: b.shown } })
             }
         }
+        files(b, dark, mut v)
         let wrong = if page.trouble is .Some(t) { words(t) } else if web.stopped(id) is .Some(why) { if why == .NotSupported { "Pages need macOS 14." } else if why == .Hung { "" } else { "This page has stopped." } } else { "" }
+        if b.note is .Some(n) { comment(n, dark, mut v) }
         if wrong.is_empty() { web.fill(mut v, "page", id) } else {
             v.col("wrong", ui.Box { w: .Fill, h: .Fill, gap: 12.0, align: .Center, justify: .Center }) { mut v =>
                 v.text("words", wrong, ui.StyleId.none())

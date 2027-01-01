@@ -1,0 +1,75 @@
+/// Pointing where a page makes it hard, and what an agent reads in a page that hides things.
+namespace webferatu.check
+
+fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    Probe.ghost(window)
+    let id = b.beside(mut r, "$at/shift", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "shift", id)
+    b.web.pick(id, true)
+    b.wait(mut r, 0.1)
+    for _ in 0..2u64 { for kind in [0u32, 2] { Probe.button(window, 430.0, 20.0, kind); b.wait(mut r, 0.05) }; b.wait(mut r, 0.1) }
+    b.yes("a double click picks", b.until(mut r, id, LONG) { w => if w is .Picked { found } { found is .Some(_) } else { false } } is .Some(_))
+    b.yes("  then the view goes", b.until_true(mut r) { Probe.pointers(window) == 0 })
+    b.is("  the page heard neither click", "[]", b.ask(mut r, id, "return log"))
+    for kind in [0u32, 2] { Probe.button(window, 430.0, 20.0, kind); b.wait(mut r, 0.05) }
+    b.becomes(mut r, "  control: one later it hears", "true", id, "return log.includes('click')")
+
+    b.seen.clear()
+    b.web.pick(id, true)
+    b.web.pick(id, false)
+    b.yes("on and off at once: it ends", b.until(mut r, id, LONG) { w => w == .Picked { found: .None } } is .Some(_) && !b.web.picking(id))
+    b.seen.clear()
+    b.web.pick(id, true)
+    b.wait(mut r, 0.1)
+    Probe.move_to(window, 430.0, 20.0)
+    b.yes("the frame is around the first", b.until_true(mut r) { Probe.outline(window, 2) == 200.0 })
+    let _ = b.ask(mut r, id, "one.style.top='60px';two.style.top='0';two.style.width='100px';return 1")
+    for kind in [0u32, 2] { Probe.button(window, 430.0, 20.0, kind); b.wait(mut r, 0.05) }
+    b.yes("the page put another under the mouse: the click only shows that", b.until_true(mut r) { Probe.outline(window, 2) == 100.0 } && b.count(id) { w => w is .Picked { .. } } == 0)
+    for kind in [0u32, 2] { Probe.button(window, 430.0, 20.0, kind); b.wait(mut r, 0.05) }
+    let got = b.until(mut r, id, LONG) { w => w is .Picked { .. } }
+    b.is("  the next one picks it", "#two", if got is .Some(w) && w is .Picked { found } && found is .Some(f) { f.selector.clone() } else { "nothing" })
+
+    b.web.go(id, .To { address: "$at/scaled" })
+    b.titled(mut r, "a page with a frame at half its size", "scaled", id)
+    b.wait(mut r, 0.3)
+    if b.picks(mut r, id, 50.0, 110.0) is .Some(f) { b.is("what is under the mouse, and its place", "#row4 0 100 150 25", "${f.selector} ${place(f)}") } else { b.yes("a pick in a small frame", false) }
+    let _ = b.ask(mut r, id, "f.style.transform='rotate(5deg)';return 1")
+    if b.picks(mut r, id, 50.0, 110.0) is .Some(f) { b.is("a frame that is turned: the frame", "#f", f.selector) } else { b.yes("a pick in a turned frame", false) }
+    let _ = b.ask(mut r, id, "f.style.transform='';return 1")
+    Probe.magnify(window, 2.0)
+    b.wait(mut r, 0.3)
+    if b.picks(mut r, id, 50.0, 110.0) is .Some(f) { b.is("pinched to twice its size", "#row1 0 100 600 100", "${f.selector} ${place(f)}") } else { b.yes("a pick in a pinched page", false) }
+
+    b.web.go(id, .To { address: "$at/bundle" })
+    b.titled(mut r, "an app in one file with React", "bundle", id)
+    if b.picks(mut r, id, 50.0, 20.0) is .Some(f) { b.is("the line of the app, not of React", "Card /src/Card.jsx:5:7", code(f)) } else { b.yes("a pick in a bundle", false) }
+    if b.picks(mut r, id, 50.0, 70.0) is .Some(f) { b.is("only React is known: no file", "Card :0:0", code(f)) } else { b.yes("a pick in a bundle", false) }
+    b.is("  and a line end in a name is none", "Card Name", if b.picks(mut r, id, 50.0, 120.0) is .Some(f) && f.source is .Some(s) { s.component.clone() } else { "nothing" })
+
+    b.web.go(id, .To { address: "$at/names" })
+    b.titled(mut r, "a page that hides things", "names", id)
+    if b.sight(mut r, id) is .Some(s) {
+        b.say(s.text.replace("\n", "\n       "))
+        for line in ["checkbox \"Styled checkbox\" e", " checked", "textbox \"Message\" e", "= \"Draft in the editor\"", "textbox \"\" e", "= \"Riga\"", "button \"Open list\" e", "treeitem \"src\" e", "  treeitem \"app.js\" e", "button \"Buy in card\" e", "\"SHOWN CHILD\"", "\"OFFSCREEN words\" unseen", "\"SIZE0 words\" unseen", "\"CLIPPED words\" unseen"] { b.yes("its text has: $line", s.text.contains(line)) }
+        b.yes("nothing that is hidden", !s.text.contains("INVISIBLE") && !s.text.contains("FAINT") && !s.text.contains("PASSVALUE"))
+        b.yes("  and the rest is not marked", s.text.contains("\"plain words\"\n") && !s.silent)
+    } else { b.yes("it is seen", false) }
+
+    let _ = b.ask(mut r, id, "let e=document.body;for(let i=0;i<320;i++)e=e.appendChild(document.createElement('nav'));e.textContent='DEEP';return 1")
+    b.yes("deeper than 300 lines in each other: that is said", if b.sight(mut r, id) is .Some(s) { s.cut && !s.text.contains("DEEP") } else { false })
+
+    b.web.pick(id, true)
+    b.wait(mut r, 0.1)
+    b.seen.clear()
+    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<7000);")
+    if b.sight(mut r, id) is .Some(s) { b.yes("a page that does not answer: that is said", s.silent && s.text.is_empty()) } else { b.yes("an answer for it", false) }
+    b.yes("  it hangs, and the picker goes", b.until(mut r, id, LONG) { w => w == .Stopped { why: .Hung } } is .Some(_) && b.until_true(mut r) { Probe.pointers(window) == 0 })
+    b.is("  which is told once", "1", "${b.count(id) { w => w is .Picked { .. } }}")
+    b.web.close(id)
+    b.page.side = .None
+}

@@ -8,8 +8,10 @@
 WKWebView *check_page(uint64_t h);
 
 // What a page hears when it asks for the camera, from the place where WebKit asks: 0 nothing, 1 "ask the person", 2 yes, 3 no.
+static uint32_t said;
+uint32_t check_camera_said(void) { return said; }
 uint32_t check_camera(uint64_t h) {
-    WKWebView *p = check_page(h); id<WKUIDelegate> d = p.UIDelegate; __block uint32_t said = 0;
+    WKWebView *p = check_page(h); id<WKUIDelegate> d = p.UIDelegate; said = 0;
     WKSecurityOrigin *nobody = nil; WKFrameInfo *none = nil;
     if ([d respondsToSelector:@selector(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:)])
         [d webView:p requestMediaCapturePermissionForOrigin:nobody initiatedByFrame:none type:WKMediaCaptureTypeCameraAndMicrophone decisionHandler:^(WKPermissionDecision x) { said = (uint32_t)x + 1; }];

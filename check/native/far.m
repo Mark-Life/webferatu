@@ -49,6 +49,16 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) { @autoreleasepool {
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) { @autoreleasepool { [page_of(h, n) evaluateJavaScript:[[NSString alloc] initWithBytes:script length:len encoding:NSUTF8StringEncoding] completionHandler:nil]; } }
 uint32_t check_clear(uint64_t h, uint32_t n) { return page_of(h, n).alphaValue > 0; }
 uint32_t check_ready(uint64_t h, uint32_t n) { return [[(id)wf_find(h, n) valueForKey:@"ready"] boolValue]; }
+// What AppKit tells the page and what stands on it when the mouse moves over them.
+WKWebView *check_page(uint64_t h);
+void check_move(uint64_t h, float x, float y) { @autoreleasepool {
+    NSWindow *w = (__bridge NSWindow *)blood_mac_nswindow(h);
+    NSEvent *e = [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:NSMakePoint(x, NSHeight(w.contentView.frame) - y) modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0];
+    NSView *top = [w.contentView hitTest:[w.contentView.superview convertPoint:e.locationInWindow fromView:nil]];
+    [check_page(h) mouseMoved:e];
+    if (top != check_page(h)) [top mouseMoved:e];
+} }
+
 void check_button(uint64_t h, float x, float y, uint32_t kind) { @autoreleasepool {
     static NSView *held;
     NSWindow *w = (__bridge NSWindow *)blood_mac_nswindow(h);

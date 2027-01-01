@@ -61,14 +61,18 @@ fn Widgets.taken(mut w: Widgets, i: u64, move png: Vec<u8>, width: f32, height: 
 
 /// Each sort has its own room, so a page that talks much hides no error.
 fn Widgets.keep(mut w: Widgets, i: u64, level: str, text: str) {
+    let line = line_of(level, text)
+    let n: u64 = 0
+    for l in w.list[i].lines { if l.sort == line.sort { n += 1 } }
+    if n < LINES { w.list[i].lines.push(move line) }
+}
+
+fn line_of(level: str, text: str) -> Line {
     let missing = level == "error" && text.starts_with("not loaded: ")
     let sort = if missing { Sort.Missing } else if level == "open" { Sort.Open } else if level == "error" { Sort.Error } else { Sort.Console }
-    let n: u64 = 0
-    for l in w.list[i].lines { if l.sort == sort { n += 1 } }
     let from: u64 = if missing { 12 } else { 0 }
-    if n >= LINES { return }
     let rest = text[from..text.len()].clone()
-    w.list[i].lines.push(Line { sort, text: short(rest) })
+    Line { sort, text: short(rest) }
 }
 
 /// The app holds the lines as long as the widget is open.

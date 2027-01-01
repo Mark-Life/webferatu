@@ -11,6 +11,10 @@ void webferatu_wait(double seconds) {}
 uint32_t webferatu_browse(uint64_t window, uint32_t n, const uint8_t *store, size_t store_len, const uint8_t *browser, size_t browser_len, const uint8_t *address, size_t len) { return 0; }
 void webferatu_go(uint64_t window, uint32_t n, uint32_t how, const uint8_t *address, size_t len) {}
 void webferatu_forget(const uint8_t *store, size_t len) {}
+void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) {}
+void webferatu_pick(uint64_t window, uint32_t n, uint32_t on) {}
+void webferatu_reply(uint64_t window, uint32_t n, uint32_t question, uint32_t how, const uint8_t *text, size_t len) {}
+void webferatu_stop_file(uint64_t window, uint32_t n, uint32_t question) {}
 void webferatu_close(uint64_t window, uint32_t n) {}
 void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) {}
 void webferatu_stay(uint64_t window, uint32_t n) {}

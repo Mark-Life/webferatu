@@ -23,6 +23,14 @@ uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; 
 void check_own_clipboard(void) {}
 void check_wide_scroll_bars(void) {}
 uint32_t check_copied(uint8_t *out, size_t len) { return 0; }
+uint32_t check_camera_said(void) { return 0; }
+void check_patience(float seconds) {}
+uint32_t check_folder(uint8_t *out, size_t len) { return 0; }
+float check_file(const uint8_t *path, size_t len) { return -1; }
+uint32_t check_safe_site(void) { return 0; }
+uint32_t check_folder_ends(void) { return 0; }
+uint32_t check_pointers(uint64_t h) { return 0; }
+void check_magnify(uint64_t h, float by) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
 uint32_t check_catch_questions(void) { return 0; }
 uint32_t check_questions(void) { return 0; }
@@ -36,6 +44,8 @@ uint32_t check_color(uint64_t h, float x, float y) { return 0; }
 void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
+void check_move(uint64_t h, float x, float y) {}
+float check_outline(uint64_t h, uint32_t what) { return -1; }
 void check_button(uint64_t h, float x, float y, uint32_t kind) {}
 uint32_t check_guard_keychain(void) { return 0; }
 uint32_t check_keys_given(void) { return 0; }

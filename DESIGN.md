@@ -260,7 +260,7 @@ A panel has its own list in `Widgets`, its own state in `panel.blood`, and its o
 ```
 WFPlace   place.m   where it stands, who has the keys, does it still answer, one script
   WFSlot    widget.m, page.m, guard.m, far.m, hold.m, select.m     widget
-  WFPanel   panel.m                                                 panel
+  WFPanel   panel.m, eyes.m, point.m, ask.m                         panel
 ```
 
 | Shared on purpose | Not shared |
@@ -277,6 +277,29 @@ WFPlace   place.m   where it stands, who has the keys, does it still answer, one
 - **Crypto keys** that a page stores are locked with a secret of the app. WebKit would put one into the login keychain of the person. Ours is made from the name of the store. It is not secret, and nothing is lost by that: who can read the store on disk has the cookies too, and could read a file with a secret beside it. A page asks its delegate for it, a service worker asks the delegate of the store, from macOS 15 on.
 - **Near.** A panel that is drawn counts as near, so it moves together with the page of `ui`, and with the edge of the window.
 
+### See and point
+
+- **Words.** One script walks over the page, in a world of its own: the page cannot find it or change what it calls. It takes each function from its prototype, as a field called `children` hides that of its form. WebKit tells which frames there are (`_frames:`), and each is asked by itself, so no message goes through a page. When a page and WebKit do not count the same number of frames, we stay outside.
+- **Names** count on for the whole life of the panel. So a name of an old page fits nothing on a new one.
+- **Words of a page stand in quotes**, without line ends, so a text cannot look like a button.
+- **Pointing.** A view of ours stands above the page, takes the mouse and draws the frame. WebKit still hears the mouse through areas of its own, so for that time the page is told to hear only the wheel. Blood reads its keys before AppKit hands them out, so this view has them for that time. When the page has the keys it keeps them, and Escape is heard before the page gets it. After a pick the view stays, without its frame, until no second click can follow.
+- **Source.** React keeps its notes in the world of the page, so only this script runs there. It gets the place of the element as a list of numbers. React 19 has only a stack: the first call outside of `node_modules` made the element, and the source map in that module gives the line in the file. An app in one file has React in it too, so the file is looked at after the source map.
+
+### Questions and files
+
+```
+page asks ──> WebKit waits ──> Asks, with a number ──> dialog of the app ──> reply ──> WebKit goes on
+                    └── 5 minutes, or the page or the panel is gone: no, and Settled ──┘
+```
+
+- **One answer.** WebKit ends the program when one of its questions gets none or two. So each waits in one list under its number, and leaves the list before it is answered.
+- **The app sends the page away** while a dialog stands: that is a no, and until the page is gone each further dialog is one too. A jump inside the page, or an address that turns out to be a file, ends that: the page stays. Else a page that asks without end could not be left.
+- **Waiting is not hanging.** A page in a dialog answers nobody, nor do the pages that share its process. So they are not told as `Hung` for that time.
+- **A person stays on a page** that is not saved: WebKit then says for ever that it loads the other one. So we keep the address and `loading` of the page that is there.
+- **Sign-ins and certificates.** A page with many parts asks for each of them. The app hears one question, and all parts get its answer. A certificate that is accepted is known by its bytes, its host and its store.
+- **Camera and place.** macOS ends a program that asks without a text for it. So after a yes we look for the text first.
+- **Downloads.** WebKit writes the file under a hidden name of our own beside the path of the app, and marks it as one from the web. When it is whole, we make an empty file at the path, which fails when anything stands there, and move ours over it. So what we write over or remove is always ours. WebKit can make its file after a stop: so a stop waits until the file is there.
+
 ## Broken pages
 
 - Each web view has its own process. When that ends: `Stopped { why: .Crashed }`.
@@ -290,11 +313,11 @@ WFPlace   place.m   where it stands, who has the keys, does it still answer, one
 | | Needs | Covers |
 |---|---|---|
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
-| `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
+| `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, questions of a page, files and downloads in a folder of its own, what an agent sees of a page and a person pointing at it, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
 | `tools/picture.sh` | macOS | The command: what it writes, its exit codes, that it never writes over the page, an endless page, and that it is no app in the Dock. On other systems: that it says no |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --alike` | the same, the web | The picture of a page against the screen with the same page open, pixel by pixel: light, dark, Chart.js, three.js, D3, Tailwind. No color may differ by more than 64 of 255. A page with one other digit must fail. The gate does not run this: run it after a change of `picture.m` |
-| `check --panel` | the same | Keys as AppKit gives them, wheel, click, a drag of the corner, a dark window, for a panel beside a widget |
+| `check --panel` | the same | Keys as AppKit gives them, wheel, click, a drag of the corner, a dark window, for a panel beside a widget. Then pointing, with Escape |
 | `check --demo` | the same | The demo, with pictures |
 | `check --lag` | the same, macOS 14.4 | Records each refresh of its own window: a chat with 30 widgets (`many`), a scroll, a scroll while text streams, a virtual list of 80 rows with 20 widgets, and a drag of the corner with a plain page and with that list. The page and the widget show the same ruler: their distance is read from the picture, in a drag also all four edges. `late` after the part shows that it would see an error: each widget then moves one frame late. With `panel` a live one stands at the right, and a drag also reads its left edge |
 
