@@ -86,7 +86,7 @@ pub extern service Probe {
     fn say(text: [u8]) = "check_say"
     fn on_disk(name: [u8]) -> u32 = "check_on_disk"
     fn remove_store(name: [u8]) = "check_remove_store"
-    fn lag(window: u64, part: [u8], late: u32) = "check_lag"
+    fn lag(window: u64, part: [u8], late: u32, beside: u32) = "check_lag"
     fn lag_turn(frames: u64) = "check_lag_turn"
     fn lag_done() -> u32 = "check_lag_done"
 }

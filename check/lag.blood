@@ -9,6 +9,8 @@ const EDGE: f32 = 8.0
 const LONG_RULER: u64 = 100
 const SHORT_RULER: u64 = 6
 const LINES: u64 = 80
+/// So narrow that the widget can still be read when the window is at its smallest.
+const PANEL: f32 = 240.0
 const RULER: str = "<style>body{margin:0;font:13px system-ui;background:#eee}i{position:absolute;width:4px;height:40px;background:#fff}p{position:absolute;margin:0;left:50px;line-height:40px}</style><div id=d style='position:relative;background:linear-gradient(90deg,#000 32px,#eee 32px)'></div><script>const add=(tag,x,y,s)=>{let e=document.createElement(tag);e.style.left=x+'px';e.style.top=y+'px';e.textContent=s;d.append(e)};d.style.height=rows*40+'px';for(let j=0;j<rows;j++){let k=j+from;for(let b=0;b<8;b++)if((k&1|k<<1)>>b&1)add('i',b*4,j*40,'');add('p',50,j*40,'Row '+k+' of the ruler')}webferatu.send(1)</script>"
 /// A page that never rests, for a panel.
 const MOVES: str = "data:text/html,<canvas id=c width=600 height=900 style='width:300px'></canvas><p id=p></p><script>const x=c.getContext('2d');let n=0;(function f(){n++;x.clearRect(0,0,600,900);for(let i=0;i<200;i++){x.fillStyle='hsl('+(i*2+n)+' 80 50)';x.fillRect(300+Math.sin(n/30+i)*250,450+Math.cos(n/40+i*2)*400,20,20)}p.textContent=('words '+n+' ').repeat(40);requestAnimationFrame(f)})()</script>"
@@ -48,9 +50,10 @@ fn some(n: u64) -> str { "${WORDS.repeat(n / WORDS.len())}${WORDS[0..n % WORDS.l
 
 fn draw_lag(s: Sheet, web: webferatu.Widgets, mut v: ui.View<Move>) {
     let .Some(id) = s.panel else { draw_part(s, web, mut v); return }
-    v.stack("both", ui.Box.fill()) { mut v =>
-        draw_part(s, web, mut v)
-        v.col("side", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 550.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v => web.fill(mut v, "panel", id) }
+    let red = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 0u8, 0u8, 1.0)) })
+    v.row("both", ui.Box { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+        v.stack("chat", ui.Box.fill()) { mut v => draw_part(s, web, mut v) }
+        v.col("side", ui.Box { w: .Fixed { pt: PANEL }, h: .Fill, pad: ui.Insets.all(EDGE), style: red }) { mut v => web.fill(mut v, "panel", id) }
     }
 }
 
@@ -135,7 +138,7 @@ fn lag(part: str, how: Vec<str>) -> u8 needs { std.sys.Stdio, ui.WindowHost, web
     }
     let stream = part == "stream"
     if stream { r.set_idle_wait_ms(5) }
-    Probe.lag(window, part, if how.contains("late") { 1 } else { 0 })
+    Probe.lag(window, part, if how.contains("late") { 1 } else { 0 }, if s.panel is .Some(_) { 1 } else { 0 })
     let last = ui.WindowHost.now_ns()
     while Probe.lag_done() == 0 {
         lag_turn(mut s, mut web, mut r)
