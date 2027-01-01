@@ -28,6 +28,7 @@ fn point(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     let _ = Probe.site_open()
     let at = "http://127.0.0.1:$port"
     b.page.width = 360.0
+    if !b.shown { Probe.ghost(window) }
     let id = b.beside(mut r, "$at/point", webferatu.Panel { store: .Memory })
     let .Some(s) = b.sight(mut r, id) else { b.yes("a page is seen", false); return }
     b.say(s.text.replace("\n", "\n       "))
@@ -54,7 +55,8 @@ fn point(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     b.wait(mut r, 0.1)
     let searched = b.page.searched
     Probe.key(window, 107, 40, 1)
-    b.yes("a shortcut of the app still reaches it", b.till(mut r) { b => b.page.searched == searched + 1 })
+    let _ = b.till(mut r) { b => b.page.searched > searched }
+    b.is("a shortcut of the app still reaches it", "1", "${b.page.searched - searched}")
     b.yes("  and the person still points", b.web.picking(id) && b.seen.is_empty())
     Probe.key(window, 27, 53, 0)
     b.yes("Escape ends it too", b.until(mut r, id, LONG) { w => w == .Picked { found: .None } } is .Some(_))
