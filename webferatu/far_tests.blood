@@ -182,6 +182,32 @@ test "how fast the page moves decides if one begins" {
     }
 }
 
+test "a place is gray until there is a page or a picture in it" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = some_loaded(1)
+        let a = w.list[0].id
+        w.keep_loaded(0)
+        assert w.blank(0)
+        Book.give(1, .Size { content: 0.0, wide: 700.0 })
+        w.send(false)
+        assert w.listen() && !w.blank(0) && !w.listen()
+        let _ = w.step([FAR])
+        Book.give(1, .Dropped { drawn: true })
+        assert !w.listen() && !w.blank(0)
+        w.restyle(a, Theme.dark())
+        w.send(false)
+        assert w.blank(0) && w.stale
+        Book.give(1, .Told { what: .Stopped { why: .Crashed } })
+        let _ = w.listen()
+        assert !w.blank(0)
+        w.reload(a)
+        assert w.blank(0)
+        w.step([HERE])
+        Book.give(1, .Dropped { drawn: false })
+        assert w.listen() && w.blank(0)
+    }
+}
+
 test "how far away a place is" {
     let at: fn(f32) -> f32 = { y => heights_away(ui.Rect { x: 0.0, y, w: 10.0, h: 50.0 }, 100.0) }
     assert at(-150.0) == 1.0 && at(-50.0) == 0.0 && at(20.0) == 0.0 && at(100.0) == 0.0 && at(350.0) == 2.5

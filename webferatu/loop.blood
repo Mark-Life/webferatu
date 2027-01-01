@@ -46,7 +46,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
         w.put(places)
     }
     Engine.settle(w.window, near, again)
-    if stale { r.invalidate(id) }
+    if stale || std.mem.replace(mut w.stale, false) { r.invalidate(id) }
 }
 
 fn Widgets.put(w: Widgets, places: [Option<Place>]) needs { Engine } {

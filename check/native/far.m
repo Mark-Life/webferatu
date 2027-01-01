@@ -13,6 +13,14 @@ static uint32_t count(NSView *v, bool (^right)(NSView *)) {
 static uint32_t in_window(uint64_t h, bool (^right)(NSView *)) { @autoreleasepool { return count(((__bridge NSWindow *)blood_mac_nswindow(h)).contentView, right); } }
 
 uint32_t check_pages(uint64_t h) { return in_window(h, ^bool(NSView *v) { return [v isKindOfClass:WKWebView.class]; }); }
+// How many different ones the pages have.
+static uint32_t different(uint64_t h, NSString *what) {
+    NSMutableSet *all = [NSMutableSet new];
+    in_window(h, ^bool(NSView *v) { if ([v isKindOfClass:WKWebView.class]) [all addObject:[v valueForKeyPath:what]]; return false; });
+    return (uint32_t)all.count;
+}
+uint32_t check_processes(uint64_t h) { return different(h, @"_webProcessIdentifier"); }
+uint32_t check_pools(uint64_t h) { return different(h, @"configuration.processPool"); }
 // Last pictures that can be seen now.
 uint32_t check_covers(uint64_t h) { return in_window(h, ^bool(NSView *v) { return [v.className isEqual:@"WFCover"] && v.layer.contents && !NSIsEmptyRect(v.visibleRect); }); }
 

@@ -114,9 +114,24 @@ After each frame `far.blood` knows how far each widget is from the window, in he
 | A page begins at 1.5 windows, ends from 2.5 | 1.5 windows give it about half a second in a quick scroll. The space between keeps one at the edge from going on and off |
 | Who was near longest ago ends first | Works in a virtual list too, where a widget that is not drawn has no distance |
 | 10 pages | In a window 700 points high, 8 stand near it already. Fewer would change nothing, more only cost memory |
-| One page for each turn, none in a fast scroll | WebKit blocks the main thread for about 20 ms while it starts a process: it asks macOS for the list of fonts each time. A frame has 16.7 |
+| All pages from one `WKProcessPool` | Apple calls it deprecated and without effect, but each pool reads the list of all fonts before its first process: see below |
+| One page for each turn, none faster than 3 windows a second | A page needs 2 to 12 ms of the main thread, a frame has 16.7. In a faster scroll it would come too late |
+| One with its last picture waits until 0.3 windows a second | Nobody misses it. With one limit for all, a hard throw showed a widget beside its place in 1 to 4 of 290 pictures, and 99 of 100 frames took under 7.7 ms, not 3.4 |
+| The gray place is drawn by `ui`, not by a view | It moves with the text, and it is there before there is a view. The page tells its first height: then it goes |
 | What moved is shown before a page begins | Else the widgets and the text are shown one frame apart |
 | Used pages stay, unless they save | The app cannot know what a page holds. To keep the whole process would be right, but WebKit cannot store one. To guess, as by copying the fields, would lose the rest without a word |
+
+Where the start of a page went, in milliseconds of the main thread. A small program of its own, Apple M4, macOS 27.0.1, 5 pages after the first:
+
+| | A pool for each page | One pool | One pool, and a page made ahead |
+|---|---|---|---|
+| Configuration and scripts | 0.1 to 0.2 | 0.1 to 0.2 | 0.1 to 0.2 |
+| `WKWebView` | 8 to 9 | 7 to 8 | 2 to 8, ahead |
+| Put into the window | 0.4 to 0.9 | 0.2 to 0.5 | 1.1 to 1.7 |
+| Load, and with it the process | 30 to 35 | 2 to 5 | 2 to 9 ahead, then 0.2 to 0.6 |
+| Loaded after | 55 to 60 | 46 to 62 | 7 to 11 |
+
+Of the first load, 54 of 69 samples stood in `WebProcessPool::registerUserInstalledFonts`. In a scroll through the chat of `tools/many.sh` a page then took about 2 ms in all, and up to 12 when several begin one after the other. So no page is made ahead: it would save 50 ms until a page is there, for one or two empty processes and a second life of each view, which the guards would have to cover too.
 
 The last picture is that of `picture_of`, but with its clear parts. It is kept as a PNG, and unpacked only within one window of the screen. A snapshot that takes longer than 2 seconds is given up: then the page ends without one.
 

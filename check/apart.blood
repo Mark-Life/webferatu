@@ -1,0 +1,49 @@
+/// Widgets that run side by side: none hears of another, or gets what another may have.
+namespace webferatu.check
+
+/// Writes its name in all places that pages of one address share, and tells what it finds there. `twice` is the control: what the page finds of itself.
+const MEETS: str = r#"<script>
+const rest=ms=>new Promise(r=>setTimeout(r,ms)),name=Math.random(),heard=[],twice=[];
+const a=new BroadcastChannel('x'),c=new BroadcastChannel('x');a.onmessage=e=>heard.push(e.data);c.onmessage=e=>twice.push(e.data);
+const hold=()=>navigator.locks.request('x',{ifAvailable:true},l=>(l&&setTimeout(()=>0),l?new Promise(()=>{}):Promise.resolve()));
+const free=async()=>!(await navigator.locks.query()).held.some(l=>l.name==='x');
+const base=()=>new Promise((r,no)=>{const q=indexedDB.open('x',1);let fresh=false;q.onupgradeneeded=()=>fresh=true;q.onsuccess=()=>{q.result.close();r(fresh)};q.onerror=()=>r('error')});
+webferatu.onmessage=async()=>{
+const first={store:localStorage.x??'',cookie:document.cookie,lock:await free(),base:await base()};
+localStorage.x=1;document.cookie='x=1';hold();await rest(50);
+const then={store:localStorage.x,cookie:document.cookie,lock:await free(),base:await base()};
+for(let i=0;i<10;i++){a.postMessage(name);await rest(50)}
+const reached=await fetch('http://@HOST@/side',{mode:'no-cors'}).then(()=>true,()=>false);
+webferatu.send({first,then,heard:heard.length,twice:twice.length,reached})}
+webferatu.send('ready')</script><p>x"#
+const WORKS: str = r#"<script>webferatu.onmessage=async()=>{const u='data:text/javascript,let n=0;onconnect=e=>e.ports[0].postMessage(++n)';
+const one=()=>new Promise(r=>{const w=new SharedWorker(u,'x');w.port.onmessage=e=>r(e.data);setTimeout(()=>r('none'),3000)});webferatu.send([await one(),await one()])};webferatu.send('ready')</script><p>x"#
+
+/// All pages are there before one begins, so they run at the same time.
+fn Bench.together(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, ids: [webferatu.Id]) -> Vec<str> needs { ui.WindowHost, webferatu.Engine } {
+    b.seen.clear()
+    b.page.show = ids.to_vec()
+    r.invalidate(ui.app.MAIN)
+    for id in ids { let _ = b.until(mut r, id, LONG) { w => w is .Message { .. } } }
+    b.seen.clear()
+    for id in ids { b.web.tell(id, "1") }
+    let all: Vec<str> = []
+    for id in ids { all.push(b.first_message(mut r, id)) }
+    for id in ids { b.web.close(id) }
+    b.page.show = []
+    r.invalidate(ui.app.MAIN)
+    b.turn(mut r)
+    move all
+}
+
+fn apart(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    Probe.ghost(r.window_handle(ui.app.MAIN))
+    let page = MEETS.replace("@HOST@", "127.0.0.1:${Probe.listen()}")
+    let told = b.together(mut r, [b.web.open(page, webferatu.Options { network: on, first: 40.0 }) for on in [true, true, false]])
+    let want: fn(bool) -> str = { on => "{\"first\":{\"store\":\"\",\"cookie\":\"\",\"lock\":true,\"base\":true},\"then\":{\"store\":\"1\",\"cookie\":\"x=1\",\"lock\":false,\"base\":false},\"heard\":0,\"twice\":10,\"reached\":$on}" }
+    b.is("a widget finds nothing of the others in its store, cookies, locks, data base and channels, and hears itself", want(true), told[0])
+    b.is("  the second one too", want(true), told[1])
+    b.is("  nor one without the web, and beside two that have it, it has none", want(false), told[2])
+    let workers = b.together(mut r, [b.web.open(WORKS, webferatu.Options { first: 40.0 }) for _ in 0..2u64])
+    b.is("a shared worker is shared in one page only", "[1,2] [1,2]", "${workers[0]} ${workers[1]}")
+}

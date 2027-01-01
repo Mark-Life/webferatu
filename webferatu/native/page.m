@@ -30,8 +30,15 @@ static NSString *const PAGE_JS =
 
 WKContentWorld *wf_world(void) { return [WKContentWorld worldWithName:@"webferatu"]; }
 
+// For each pool WebKit reads the list of all fonts before its first process: 20 ms of the main thread and more. A page still has a process, a store and a proxy of its own.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+static WKProcessPool *pool(void) { static WKProcessPool *all; if (!all) all = [WKProcessPool new]; return all; }
+#pragma clang diagnostic pop
+
 WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
     WKWebViewConfiguration *c = [WKWebViewConfiguration new];
+    c.processPool = pool();
     c.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     c.preferences.tabFocusesLinks = YES;
     c.preferences.javaScriptCanOpenWindowsAutomatically = NO;

@@ -4,8 +4,8 @@ namespace webferatu
 /// Heights of the window between its edge and a widget. Nearer than `NEAR` a page begins, farther than `AWAY` it may end.
 const NEAR: f32 = 1.5
 const AWAY: f32 = 2.5
-/// macOS needs about 20 ms of the main thread to start a page, more than a frame has. So a widget with its last picture waits until the page of `ui` moves slower than `SLOW` heights in a second, about as text does that is being written.
-/// One without starts also in a scroll, but not faster than `FAST`: its page would come too late.
+/// Heights of the window in a second. In a scroll faster than `FAST` no page begins: it would come too late.
+/// One with its last picture can wait: it begins below `SLOW`, about as text moves that is being written. Without this a hard throw starts many pages for nothing, and a widget can stand beside its place.
 const SLOW: f32 = 0.3
 const FAST: f32 = 3.0
 /// Seconds between two looks at how fast it moves.
@@ -95,10 +95,17 @@ fn Widgets.gone(mut w: Widgets, i: u64, drawn: bool) {
     }
     w.asks = move asks
     w.list[i].stage = .Gone { drawn }
+    w.list[i].drawn = drawn
     w.list[i].far = true
     w.unselected(i)
     w.told.push(Event { id: w.list[i].id, what: .Dropped })
 }
+
+/// What is drawn on a place that has no page and no picture yet: on white 242 of 255, on a dark page as much lighter.
+fn blank_color(dark: bool) -> ui.Color { if dark { ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 0.012 } } else { ui.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.11 } } }
+
+/// One that has stopped is the app's to show.
+fn Widgets.blank(w: Widgets, i: u64) -> bool { !w.list[i].drawn && w.list[i].stopped is .None }
 
 fn Widgets.opens(w: Widgets) -> bool {
     for ask in w.asks { if ask is .Open { .. } && !w.held(ask, false) { return true } }

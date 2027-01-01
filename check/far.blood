@@ -36,13 +36,15 @@ fn far(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     let window = r.window_handle(ui.app.MAIN)
     Probe.ghost(window)
     b.web.keep_loaded(1000)
-    let many: Vec<webferatu.Id> = [b.web.open(BORN, webferatu.Options { first: 300.0 }) for _ in 0..30u64]
+    let many: Vec<webferatu.Id> = [b.web.open("<div style='height:300px'></div>", webferatu.Options { first: 300.0 }) for _ in 0..30u64]
     b.page.show = many.clone()
     r.invalidate(ui.app.MAIN)
     b.yes("a chat with 30 widgets opens", b.till(mut r) { b => b.web.height(many[0]) == 300.0 })
     b.wait(mut r, 1.0)
     let pages = Probe.pages(window)
-    b.yes("only those near the window run: $pages", pages >= 3 && pages <= 9)
+    b.yes("only those near the window run: $pages", pages >= 3 && pages <= 7)
+    b.is("  each in a process of its own", "$pages", "${Probe.processes(window)}")
+    b.is("  all from one pool, so macOS lists its fonts once", "1", "${Probe.pools(window)}")
     b.web.keep_loaded(0)
     for id in many { b.web.close(id) }
     b.page.show = []

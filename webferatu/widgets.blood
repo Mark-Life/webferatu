@@ -4,8 +4,8 @@ namespace webferatu
 /// Places of `View.surface` from here on are ours.
 const SURFACES: u32 = 0x57_0000
 
-/// `runs`: tickets without an answer. `used`: its page holds something that the person or the app gave it. `near_at`: the last turn in which it was near the screen.
-struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None, stage: Stage = .Waits, far: bool = false, used: bool = false, saves: bool = false, near_at: u64 = 0, top: Option<f32> = .None, runs: Vec<u32> = [], shot: Option<Shot> = .None, pictures: u32 = 0, wide: f32 = 0.0, lines: Vec<Line> = [] }
+/// `runs`: tickets without an answer. `used`: its page holds something that the person or the app gave it. `near_at`: the last turn in which it was near the screen. `drawn`: its page or its last picture stands in its place.
+struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None, drawn: bool = false, stage: Stage = .Waits, far: bool = false, used: bool = false, saves: bool = false, near_at: u64 = 0, top: Option<f32> = .None, runs: Vec<u32> = [], shot: Option<Shot> = .None, pictures: u32 = 0, wide: f32 = 0.0, lines: Vec<Line> = [] }
 
 enum Ask { Open { n: u32 }, Drop { n: u32 }, Unselect { n: u32 }, Close { n: u32, hidden: bool }, Style { n: u32 }, Tell { n: u32, json: str }, Run { n: u32, script: str, ticket: u32 }, Picture { n: u32 } }
 
@@ -29,6 +29,8 @@ pub struct Widgets {
     priv ui_selects: bool = false
     /// A widget has just begun a selection.
     priv takes: bool = false
+    /// A picture has gone since the last `draw`.
+    priv stale: bool = false
 }
 
 pub fn Widgets.new() -> Widgets { Widgets {} }
@@ -64,6 +66,7 @@ fn Widgets.again(mut w: Widgets, i: u64) {
     w.no_answers(i, "the widget was loaded again")
     w.list[i].stopped = .None
     w.list[i].fit.content = 0.0
+    w.list[i].drawn = false
     w.list[i].lines.clear()
     w.list[i].used = false
     w.list[i].saves = false
@@ -88,12 +91,15 @@ pub fn Widgets.close(mut w: Widgets, id: Id) {
     let _ = w.list.remove(i) ?? { return }
 }
 
-/// The empty place in the page where the widget stands. As wide as what is around it.
+/// The place in the page where the widget stands. As wide as what is around it. A quiet gray until there is something to see.
 /// Give each widget at most one place in a frame.
 pub fn Widgets.draw<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
     let .Some(i) = w.at(id) else { return }
-    let style = v.style(ui.Style { radius: w.list[i].options.radius })
-    v.surface_styled(key, SURFACES + id.n, .Fill, .Fixed { pt: w.list[i].fit.points }, style)
+    let radius = w.list[i].options.radius
+    let high = ui.Sizing.Fixed { pt: w.list[i].fit.points }
+    let round = v.style(ui.Style { radius })
+    let ground = if w.blank(i) { v.style(ui.Style { radius, bg: .Some(blank_color(w.list[i].options.theme.dark)) }) } else { round }
+    v.col(key, ui.Box { w: .Fill, h: high, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, high, round) }
 }
 
 pub fn Widgets.height(w: Widgets, id: Id) -> f32 { if w.at(id) is .Some(i) { w.list[i].fit.points } else { 0.0 } }
@@ -169,7 +175,7 @@ fn Widgets.send(mut w: Widgets, only_unseen: bool) needs { Engine } {
             .Unselect { n } => Engine.unselect(w.spot(n))
             .Style { n } => {
                 let .Some(i) = w.at(Id { n }) else { continue }
-                if w.list[i].stage is .Gone { .. } { w.list[i].stage = .Gone { drawn: false } }
+                if w.list[i].stage is .Gone { .. } { w.list[i].stage = .Gone { drawn: false }; w.list[i].drawn = false; w.stale = true }
                 Engine.style(w.spot(n), w.list[i].options.theme.css(), w.list[i].options.theme.dark)
             }
             .Tell { n, json } => Engine.tell(w.spot(n), json)
@@ -195,7 +201,7 @@ fn Widgets.move_to(mut w: Widgets, window: u64) needs { Engine } {
     w.window = window
 }
 
-/// Takes the notes of the engine. True when a height changed.
+/// Takes the notes of the engine. True when a height or a place without a page changed.
 fn Widgets.listen(mut w: Widgets) -> bool needs { Engine, ui.WindowHost } {
     let changed = w.listen_to(w.window)
     if w.home != 0 { let _ = w.listen_to(w.home) }
@@ -212,6 +218,7 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
         match move note {
             .Size { content, wide } => {
                 w.list[i].wide = wide
+                if !w.list[i].drawn { w.list[i].drawn = true; changed = true }
                 if w.list[i].fit.take(content) {
                     changed = true
                     let f = w.list[i].fit
@@ -221,7 +228,7 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
             .Key { letter, code, mods } => { let _ = ui.WindowHost.post_event(w.window, ui.engine.EV_KEY.to_u64(), mods, letter, code) }
             .Picture { png, width, height, end } => w.taken(i, move png, width, height, end)
             .Touched => w.list[i].used = true
-            .Dropped { drawn } => w.gone(i, drawn)
+            .Dropped { drawn } => { w.gone(i, drawn); if !drawn { changed = true } }
             .Told { what } => {
                 match move what {
                     .Stopped { why } => w.stop(i, why)
