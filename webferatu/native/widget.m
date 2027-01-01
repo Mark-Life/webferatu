@@ -168,9 +168,11 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
         return [@[@"http", @"https"] containsObject:s] && self.online && (self.local || !wf_is_local(u));
     }
     if (!self.started) { self.started = true; return true; }
-    // A jump inside the page loads nothing.
+    // A jump inside the page loads nothing. When a script has just changed the address, only the frame that asks knows the new one.
+    NSURL *now = a.sourceFrame.isMainFrame ? a.sourceFrame.request.URL : nil;
+    bool here = [without_fragment(u) isEqual:without_fragment(self.page.URL)] || (now && [without_fragment(u) isEqual:without_fragment(now)]);
     bool plain = a.navigationType == WKNavigationTypeOther || a.navigationType == WKNavigationTypeLinkActivated;
-    if (plain && u.fragment && [a.request.HTTPMethod isEqual:@"GET"] && [without_fragment(u) isEqual:without_fragment(self.page.URL)]) return true;
+    if (plain && u.fragment && [a.request.HTTPMethod isEqual:@"GET"] && here) return true;
     if (a.navigationType == WKNavigationTypeLinkActivated) [self link:u];
     else wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: a widget stays at %@, not: %@", self.page.URL.absoluteString, u.absoluteString]);
     return false;
