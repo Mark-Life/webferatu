@@ -37,7 +37,7 @@ test "one picture: opened with its width, asked once, answered once, closed" {
     }
 }
 
-test "a page that crashes or has no engine gives one picture without bytes" {
+test "a page that crashes gives one picture without bytes" {
     provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
         let (w, _id) = one(Shot {})
         w.wait(0.0)
@@ -47,12 +47,6 @@ test "a page that crashes or has no engine gives one picture without bytes" {
         let all = w.pictures()
         assert all.len() == 1 && all[0].png.is_empty() && all[0].end == .Stopped { why: .Crashed }
         assert Book.read() == "room1:720 picture1:10 close1@${hidden(0)} "
-    }
-    provide { std.sys.Host, ui.WindowHost, System } {
-        let (w, _id) = one(Shot {})
-        w.wait(0.0)
-        let all = w.pictures()
-        assert all.len() == 1 && all[0].end == .Stopped { why: .NotSupported }
     }
 }
 

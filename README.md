@@ -109,6 +109,8 @@ Keys: a shortcut of your app such as Command and K works while a widget has the 
 
 A model that writes a widget can see it before the person does. The picture comes from the same engine, with the same rules, heights and colors as the widget.
 
+![A picture that the command made: a chart of Chart.js in a card of Tailwind, dark](docs/picture.png)
+
 ```blood
 let id = web.picture(html, webferatu.Options {}, webferatu.Shot { width: 640.0, scale: 2.0 })
 // later, in your events
