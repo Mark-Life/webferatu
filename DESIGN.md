@@ -89,17 +89,17 @@ Nearly all errors that are left come in the first 0.1 seconds of a scroll. The c
 
 To see how long the first one is possible, we ended transactions at any time of a refresh, in a steady scroll. Widgets were beside their place in 51 of 54 pictures that were put together 2.5 to 5.5 ms after the end, and in none of 478 from 7.5 ms on. With the widgets 3 or 4 ms later the same test had 3 to 11 such pictures in a run, not 43 to 53.
 
-`tools/lag.sh` on an Apple M4, macOS 27.0.1, 60 pictures a second, 3 runs of each in turns:
+`tools/lag.sh` on an Apple M4, macOS 27.0.1, 60 pictures a second, in turns, 3 runs of `scroll` and `list`, 5 of the others:
 
 | Widgets beside their place | All in one transaction | Widgets 3.5 ms later after a rest |
 |---|---|---|
-| Short scrolls, plain page (`starts`) | 49 of 1423 | 15 of 1420 |
-| Short scrolls, virtual list (`list-starts`) | 46 of 1425 | 4 of 1431 |
+| Short scrolls, plain page (`starts`) | 88 of 2359 | 36 of 2354 |
+| Short scrolls, virtual list (`list-starts`) | 82 of 2366 | 7 of 2377 |
 | `scroll` | 18 of 1299 | 3 of 1301 |
 | `list` | 15 of 1335 | 5 of 1332 |
-| A chat with 30 widgets (`many`) | 6 of 2088 | 2 of 2103 |
-| - steps of the scroll never shown | 1 of 1248 | 5 of 1248 |
-| From the first step of the wheel to its picture, plain page and list | 24.5 and 26.5 ms | 24.3 and 26.1 ms |
+| A chat with 30 widgets (`many`) | 10 of 3503 | 2 of 3515 |
+| - steps of the scroll never shown | 2 of 2080 | 7 of 2080 |
+| From the first step of the wheel to its picture, plain page and list | 24.5 and 27.1 ms | 24.7 and 25.5 ms |
 
 Tried without use, 4 runs each: an activity that asks for low latency (68 of 1877, without it 73 of 1865) and a higher priority for the thread, which has the highest already (68 of 1875). A longer wait before the one transaction helped by half (41 of 1875). Fewer pictures in the queue of the Metal layer, or that layer without `displaySyncEnabled`, did not change the second error.
 
