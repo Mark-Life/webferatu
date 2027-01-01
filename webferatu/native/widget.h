@@ -21,6 +21,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) WKWebView *page;
 // Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
 @property (nonatomic) NSRect stands;
+// What the last frame asked for.
+@property (nonatomic) NSRect asked_page, asked_part;
 @property (nonatomic, weak) id element;
 // What Blood has not read.
 @property (nonatomic) uint64_t unread, heavy;
@@ -167,6 +169,8 @@ void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *));
 
 // frame.m
 void wf_moved(uint64_t window);
+// False when no frame waits: then the move is for the caller to do.
+bool wf_move_later(uint64_t window, dispatch_block_t move);
 
 // page.m
 // The console and the errors of a page, in its own world. `port` is the name of the handler that hears them.
