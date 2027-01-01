@@ -2,7 +2,14 @@
 namespace webferatu.check
 
 pub extern service Probe {
+    /// 1: macOS, 2: Windows, 0: no widgets here.
     fn mac() -> u32 = "check_mac"
+    /// For Windows. 1: looks at one column of the screen again and again, 0: ends that. Since then, 2: pictures, 3: those with a part of the widget missing, 4: most pixels of it, 5: places where it stood. 6: how high it is now.
+    fn strips(window: u64, what: u32) -> u32 = "check_strips"
+    /// For Windows: windows of the system that opened since the last call. They are closed.
+    fn windows() -> u32 = "check_windows"
+    /// For Windows: the timers of two windows at once.
+    fn ticks(window: u64) = "check_ticks"
     fn listen() -> u32 = "check_listen"
     /// Answers what waits for `/hold`.
     fn let_go() = "check_let_go"
@@ -232,12 +239,14 @@ fn Bench.till(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, right: |Benc
 fn Bench.until_true(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, right: || -> bool) -> bool needs { ui.WindowHost, webferatu.Engine } { b.till(mut r) { _ => right() } }
 
 /// The first page of a program can take many seconds on a small machine. It is not what the parts check, so it is waited for here.
-fn Bench.warm(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+fn Bench.warm(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) -> bool needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
     let from = ui.WindowHost.now_ns()
     let id = b.show(mut r, "<p>warm<script>webferatu.send(1)</script>", webferatu.Options {})
-    b.yes("a first page loads", b.until(mut r, id, 60.0) { w => w is .Message { .. } } is .Some(_))
+    let came = b.until(mut r, id, 60.0) { w => w is .Message { .. } || w is .Stopped { .. } } is .Some(.Message { .. })
+    b.yes("a first page loads", came)
     std.sys.Stdio.eprintln("       it took ${(ui.WindowHost.now_ns() - from) / 1000000} ms")
     b.end(mut r, id)
+    came
 }
 
 fn Bench.show(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, html: str, move options: webferatu.Options) -> webferatu.Id {

@@ -72,6 +72,9 @@ pub service Engine {
     fn wait(seconds: f64) -> ()
     /// `None`: it has no place in this frame, so it is hidden and keeps its size.
     fn place(at: Spot, place: Option<Place>) -> ()
+    /// Where the app has menus and dialogs above the widgets, and what color it has painted behind each. Only for an engine that stands under the picture of `ui`: see `UNDER`.
+    fn covers(window: u64, areas: [ui.Rect]) -> ()
+    fn ground(at: Spot, color: Option<ui.Color>) -> ()
     /// All have their place: they are shown together with the frame that was drawn before. `near`: one is on the screen, or could be soon. `again`: a page waits to begin, so the next turn must come in so many seconds, also without input. 0: none waits.
     fn settle(window: u64, near: bool, again: f32) -> ()
     /// While on, `ui` may draw frames that come without `place`: the engine finds the places itself.
@@ -110,6 +113,8 @@ pub extern service Native {
     fn run(window: u64, n: u32, script: [u8], ticket: u32) = "webferatu_run"
     fn place(window: u64, n: u32, page: Box4, shown: Box4, radius: f32, zoom: f32, view: f32) = "webferatu_place"
     fn hide(window: u64, n: u32) = "webferatu_hide"
+    fn covers(window: u64, areas: [Box4]) = "webferatu_covers"
+    fn ground(window: u64, n: u32, color: i64) = "webferatu_ground"
     fn unfocus(window: u64) = "webferatu_unfocus"
     fn settle(window: u64, near: u32, again: f32) = "webferatu_settle"
     fn waits(window: u64, on: u32) = "webferatu_waits"
@@ -119,9 +124,10 @@ pub extern service Native {
 }
 
 fn bit(b: bool) -> u32 { if b { 1 } else { 0 } }
+fn rgb(c: ui.Color) -> i64 { (ui.linear_to_srgb_u8(c.r).to_i64() << 16) | (ui.linear_to_srgb_u8(c.g).to_i64() << 8) | ui.linear_to_srgb_u8(c.b).to_i64() }
 fn box4(r: ui.Rect) -> Box4 { Box4 { x: r.x, y: r.y, w: r.w, h: r.h } }
 
-/// The web view of the system. Only macOS has one here.
+/// The web view of the system. Linux has none here.
 pub layer Engine.System: Engine needs { Native } {
     fn open(at: Spot, page: str, guard: Guard, room: Option<Room>) -> bool {
         let r = room ?? Room { width: 0.0, scale: 0.0 }
@@ -157,6 +163,12 @@ pub layer Engine.System: Engine needs { Native } {
             .None => Native.hide(at.window, at.n)
         }
     }
+    fn covers(window: u64, areas: [ui.Rect]) -> () {
+        let all: Vec<Box4> = []
+        for r in areas { all.push(box4(r)) }
+        Native.covers(window, all)
+    }
+    fn ground(at: Spot, color: Option<ui.Color>) -> () { Native.ground(at.window, at.n, match color { .Some(c) => rgb(c), .None => -1 }) }
     fn settle(window: u64, near: bool, again: f32) -> () { Native.settle(window, bit(near), again) }
     fn waits(window: u64, on: bool) -> () { Native.waits(window, bit(on)) }
     fn unfocus(window: u64) -> () { Native.unfocus(window) }
@@ -228,7 +240,7 @@ fn page_of(can: u64, trouble: u64, text: str) -> Page {
     Page { address: parts[0].clone(), title: parts[1].clone(), loading: can & 1 != 0, back: can & 2 != 0, forward: can & 4 != 0, trouble: wrong }
 }
 
-fn end(c: f64) -> End { if c == 0.0 { .Ready } else if c == 1.0 { .Moving } else if c == 2.0 { .TimeUp } else if c == 3.0 { .Now } else if c == 4.0 { .Waiting } else { .Stopped { why: .Hung } } }
+fn end(c: f64) -> End { if c == 0.0 { .Ready } else if c == 1.0 { .Moving } else if c == 2.0 { .TimeUp } else if c == 3.0 { .Now } else if c == 4.0 { .Waiting } else if c == 6.0 { .Stopped { why: .NotSupported } } else { .Stopped { why: .Hung } } }
 
 /// `level: text`
 fn line(move text: str) -> What {

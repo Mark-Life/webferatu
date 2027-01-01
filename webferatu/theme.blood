@@ -61,16 +61,17 @@ fn Theme.background(t: Theme) -> str {
     ""
 }
 
-/// The sheet stands before the page's own styles, so these win.
+/// The sheet stands before the page's own styles, so these win. For a dark root Chromium paints a black of its own in place of the color of the app. So there only the body is dark.
 fn Theme.css(t: Theme) -> str {
+    let body_only = UNDER && t.dark
     let s = ":root{color-scheme:"
-    s.push(if t.dark { "dark" } else { "light" })
+    s.push(if body_only { "only light" } else if t.dark { "dark" } else { "light" })
     for v in t.vars { if is_name(v.name) { s.push(";--${v.name}:"); push_value(mut s, v.value) } }
     s.push(";--font-sans:")
     push_value(mut s, t.font)
     s.push(";--font-mono:")
     push_value(mut s, t.mono)
-    s.push(";font:${t.size}px/1.5 var(--font-sans);color:var(--foreground);background:transparent}body{margin:0}code,pre{font-family:var(--font-mono)}")
+    s.push(";font:${t.size}px/1.5 var(--font-sans);color:var(--foreground);background:transparent}body{margin:0${if body_only { ";color-scheme:dark" } else { "" }}}code,pre{font-family:var(--font-mono)}")
     s
 }
 

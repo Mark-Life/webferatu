@@ -101,7 +101,7 @@ fn part(c: Chat, i: u64, web: webferatu.Widgets, t: ui.Theme, mut v: ui.View<Msg
             }
             if web.stopped(id) is .Some(why) {
                 v.row("stopped$i", ui.Box { gap: 8.0, align: .Center }) { mut v =>
-                    v.text("why", if why == .NotSupported { "Widgets work on macOS only." } else { "This widget has stopped." }, ui.StyleId.none())
+                    v.text("why", if why == .NotSupported { "This system cannot show widgets." } else { "This widget has stopped." }, ui.StyleId.none())
                     if why != .NotSupported { ui.kit.button(mut v, "again", "Load it again", ui.kit.ButtonStyle { kind: .Secondary }, tokens(c.dark), .Reload { id }) }
                 }
             }

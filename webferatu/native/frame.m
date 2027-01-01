@@ -221,3 +221,7 @@ void webferatu_set_post_pass(uint64_t window, Pass pass, void *ctx) { @autorelea
     WFFrame *f = frame_of(window);
     [f turn:f.on pass:pass ctx:ctx];
 } }
+
+// For an engine that stands under the picture of `ui`. Here AppKit gives the mouse to what is above, and sees through.
+void webferatu_covers(uint64_t window, const Rect4 *areas, size_t count) {}
+void webferatu_ground(uint64_t window, uint32_t n, int64_t color) {}

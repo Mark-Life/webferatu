@@ -4,6 +4,7 @@
 #import <WebKit/WebKit.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "scripts.h"
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
@@ -176,13 +177,6 @@ void wf_moved(uint64_t window);
 bool wf_move_later(uint64_t window, dispatch_block_t move);
 
 // page.m
-// The console and the errors of a page, in its own world. `port` is the name of the handler that hears them.
-#define WF_CONSOLE(port) "const port=webkit.messageHandlers." port ",post=port.postMessage.bind(port),text=JSON.stringify;" \
-     "const say=(level,s)=>post(level+':'+String(s).slice(0,8192).replace(/[\\0\\p{Surrogate}]/gu,'\\ufffd'));" \
-     "const show=v=>{if(typeof v==='string')return v;if(v instanceof Error)return v.name+': '+v.message;try{return text(v)??String(v)}catch{return String(v)}};" \
-     "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}" \
-     "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);" \
-     "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
 WKWebViewConfiguration *wf_configuration(WFSlot *slot);
 // What locks the crypto keys that pages of this store keep. Without it WebKit puts one into the keychain of the person.
 void wf_keep_keys(WKWebsiteDataStore *s, NSData *key);
