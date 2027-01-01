@@ -1,0 +1,178 @@
+/// Panels, with a site on this computer. Where each page goes, what it tells, and what it may not do.
+namespace webferatu.check
+
+/// The title of the page, or what stands in its way.
+fn Bench.titled(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let _ = b.till(mut r) { b => b.web.page(id).title == want && !b.web.page(id).loading }
+    let p = b.web.page(id)
+    b.is(what, want, if p.trouble is .Some(t) { "$t" } else { p.title })
+}
+
+fn Bench.fails(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: webferatu.Trouble, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let _ = b.till(mut r) { b => b.web.page(id).trouble == .Some(want.clone()) }
+    b.is(what, "${Option<webferatu.Trouble>.Some(want.clone())}", "${b.web.page(id).trouble}")
+}
+
+fn Bench.beside(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, address: str, move panel: webferatu.Panel) -> webferatu.Id {
+    let id = b.web.browse(address, move panel)
+    b.seen.clear()
+    b.page.side = .Some(id)
+    r.invalidate(ui.app.MAIN)
+    id
+}
+
+fn Bench.press(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    for kind in [0u32, 2] { Probe.button(window, 560.0, 300.0, kind); b.wait(mut r, 0.05) }
+}
+
+fn places(p: webferatu.Page) -> str { "${if p.back { "back" } else { "-" }} ${if p.forward { "forward" } else { "-" }}" }
+
+fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    b.yes("questions and file windows can be caught", Probe.catch_questions() == 1 && Probe.catch_file_windows() == 1)
+    let port = Probe.site_port()
+    let at = "http://127.0.0.1:$port"
+    b.page.width = 360.0
+    let id = b.beside(mut r, "127.0.0.1:$port/a", webferatu.Panel { store: .Memory })
+    b.fails(mut r, "the server does not run", .NoServer, id)
+    b.is("its address is there", "$at/a", b.web.page(id).address)
+    b.yes("and no page", Probe.hidden(window) == 1)
+    b.yes("the server starts", Probe.site_open() == 1)
+    b.web.go(id, .Reload)
+    b.titled(mut r, "Reload finds it", "page a", id)
+    b.yes("and the page is seen", Probe.hidden(window) == 0)
+
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "another page", "page b", id)
+    b.is("back is possible", "back -", places(b.web.page(id)))
+    b.web.go(id, .Back)
+    b.titled(mut r, "back", "page a", id)
+    b.is("forward is possible", "- forward", places(b.web.page(id)))
+    b.is("the address went back too", "$at/a", b.web.page(id).address)
+    b.web.go(id, .Forward)
+    b.titled(mut r, "forward", "page b", id)
+    b.web.go(id, .To { address: "$at/count" })
+    b.titled(mut r, "a page that counts", "count 1", id)
+    b.web.go(id, .Reload)
+    b.titled(mut r, "reload", "count 2", id)
+
+    b.web.go(id, .To { address: "$at/held" })
+    b.yes("loading is told, with the new address", b.till(mut r) { b => b.web.page(id).loading && b.web.page(id).address.ends_with("/held") })
+    b.web.go(id, .Stop)
+    b.yes("stop: the page before stays, with its address", b.till(mut r) { b => !b.web.page(id).loading && b.web.page(id).address.ends_with("/count") })
+    b.yes("and it is seen", Probe.hidden(window) == 0 && b.web.page(id).trouble is .None)
+    b.web.go(id, .To { address: "$at/held" })
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a load that another one ends is no trouble", "page b", id)
+    Probe.site_go_on()
+    b.web.go(id, .To { address: "$at/count" })
+    b.titled(mut r, "on", "count 3", id)
+
+    b.web.go(id, .To { address: "http://127.0.0.1:1/x" })
+    let _ = b.till(mut r) { b => b.web.page(id).trouble is .Some(_) }
+    b.yes("a page that fails hides the one before", Probe.hidden(window) == 1 && b.web.page(id).address == "http://127.0.0.1:1/x")
+    b.web.go(id, .Back)
+    b.titled(mut r, "back from it shows that again, without a load", "count 3", id)
+    b.yes("and it is seen", Probe.hidden(window) == 0)
+    for bad in ["file:///etc/hosts", "http://a b/"] { b.web.go(id, .To { address: bad.clone() }); b.fails(mut r, "no address of a page: $bad", .BadAddress, id) }
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "and on", "page b", id)
+
+    b.web.go(id, .To { address: "$at/zip" })
+    b.yes("a file is not loaded, and the page stays", b.until(mut r, id, LONG) { w => if w is .Console { text, .. } { text.contains("downloads") } else { false } } is .Some(_) && b.web.page(id).title == "page b")
+    b.web.go(id, .To { address: "$at/secret" })
+    b.titled(mut r, "a server that wants a password: its own page", "secret", id)
+    b.web.go(id, .To { address: "$at/asks" })
+    b.titled(mut r, "alert, confirm, prompt, camera, screen and speech: no, and the page goes on", "false,,no,no,false", id)
+    b.web.go(id, .To { address: "$at/file" })
+    b.titled(mut r, "a page with a field for files", "file", id)
+    b.press(mut r)
+    b.titled(mut r, "a click on it gives no file", "no file", id)
+    b.is("no question and no window of macOS", "0 0", "${Probe.questions()} ${Probe.file_windows()}")
+
+    b.web.go(id, .To { address: "$at/mails-alone" })
+    b.titled(mut r, "a page that opens a mail by itself", "alone", id)
+    b.wait(mut r, 0.3)
+    b.is("is not told as a link", "0", "${b.count(id) { w => w is .Link { .. } }}")
+    b.web.go(id, .To { address: "$at/mail" })
+    b.titled(mut r, "a page with a link to a mail", "mail", id)
+    b.press(mut r)
+    b.yes("a click on it is told", b.until(mut r, id, LONG) { w => w == .Link { address: "mailto:a@b.c" } } is .Some(_))
+
+    b.is("a script", "{\"a\":1}", b.ask(mut r, id, "return {a:1}"))
+    let wide = b.ask(mut r, id, "return innerWidth")
+    b.is("as wide as its place", "380", wide)
+    b.web.zoom(id, 2.0)
+    r.invalidate(ui.app.MAIN)
+    b.becomes(mut r, "zoom", "190", id, "return innerWidth")
+    b.yes("the page sees the name of Safari", b.ask(mut r, id, "return /Version\\/[0-9.]+ Safari\\/605/.test(navigator.userAgent)") == "true")
+    b.page.side = .None
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.2)
+    b.is("a panel that is not drawn goes on", "3", b.ask(mut r, id, "await new Promise(r=>setTimeout(r,50));return 1+2"))
+    b.web.close(id)
+    opened(mut b, mut r, at)
+    stops(mut b, mut r, at)
+}
+
+/// The one new event of this kind.
+fn Bench.child(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, by: webferatu.Id) -> Option<webferatu.Id> needs { ui.WindowHost, webferatu.Engine } {
+    let _ = b.till(mut r) { b => opened_by(b, by) is .Some(_) }
+    opened_by(b, by)
+}
+fn opened_by(b: Bench, by: webferatu.Id) -> Option<webferatu.Id> {
+    for e in b.seen { if e.what == (webferatu.What.Opened { by }) { return .Some(e.id) } }
+    .None
+}
+
+fn opened(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.beside(mut r, "$at/opens-alone", webferatu.Panel { store: .Memory, browser: .Some("Mine/1") })
+    b.titled(mut r, "no new window without a click", "refused", id)
+    b.is("the app can give the browser a name", "true", b.ask(mut r, id, "return navigator.userAgent.endsWith(' Mine/1')"))
+    b.web.go(id, .To { address: "$at/opens" })
+    b.titled(mut r, "a page that opens one at a click", "opens", id)
+    b.press(mut r)
+    let .Some(child) = b.child(mut r, id) else { b.yes("the new window is a panel", false); return }
+    b.titled(mut r, "the new window is a panel", "child", child)
+    b.titled(mut r, "and talks to the page that opened it", "heard hello", id)
+    b.is("  which sees it open", "false", b.ask(mut r, id, "return w.closed"))
+    let _ = b.web.run(child, "window.close()")
+    b.yes("it closes itself, as a sign-in does", b.until(mut r, child, LONG) { w => w == .Closed } is .Some(_) && b.web.page(child).address == "")
+    b.becomes(mut r, "  and the other page sees that", "true", id, "return w.closed")
+    b.seen.clear()
+    b.press(mut r)
+    let .Some(second) = b.child(mut r, id) else { b.yes("a second one", false); return }
+    b.titled(mut r, "a second one", "child", second)
+    b.page.side = .Some(second)
+    b.web.close(id)
+    r.invalidate(ui.app.MAIN)
+    // Longer than a page that was closed has to end.
+    b.wait(mut r, 2.5)
+    b.is("the first is closed, the second lives on", "\"child\"", b.ask(mut r, second, "return document.title"))
+    b.web.close(second)
+}
+
+fn stops(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    b.yes("its process is ended from outside", Probe.kill(window) == 1)
+    b.yes("the app hears of it", b.until(mut r, id, LONG) { w => w == .Stopped { why: .Crashed } } is .Some(_) && b.web.stopped(id) == .Some(webferatu.Why.Crashed))
+    b.yes("and sees no page", Probe.hidden(window) == 1)
+    b.web.go(id, .Reload)
+    let _ = b.till(mut r) { _ => Probe.hidden(window) == 0 }
+    b.titled(mut r, "Reload brings it back", "page b", id)
+    b.yes("it is seen, and not stopped", Probe.hidden(window) == 0 && b.web.stopped(id) is .None)
+    b.web.go(id, .To { address: "$at/endless" })
+    b.yes("an endless page is found", b.until(mut r, id, 20.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "and left for another", "page b", id)
+    b.web.go(id, .To { address: "$at/endless" })
+    b.titled(mut r, "again", "endless", id)
+    b.wait(mut r, 0.5)
+    let process = Probe.process(window)
+    b.web.close(id)
+    b.page.side = .None
+    b.yes("closed, its process ends too", process > 0 && Probe.alive(process) == 1 && b.until_true(mut r) { Probe.alive(process) == 0 })
+}

@@ -2,7 +2,7 @@
 #include "widget.h"
 #import <Network/Network.h>
 
-// Block lists do not cover WebRTC and WebTransport. These two scripts are the second guard, for a WebKit without the names in `leave_out`:
+// Block lists do not cover WebRTC and WebTransport. These two scripts are the second guard, for a WebKit without the names in `wf_leave_out`:
 // a page can take the objects out of a new frame before a script runs in it.
 NSString *const WF_GUARD =
     @"for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','WebTransport','SharedWorker'])"
@@ -50,8 +50,7 @@ static void in_all_frames(WKWebViewConfiguration *c, NSString *script) {
     [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:script injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:WKContentWorld.pageWorld]];
 }
 
-// What a script can only hide, WebKit itself can leave out. Gives back the names that it does not know.
-static NSArray<NSString *> *leave_out(WKPreferences *p, NSArray<NSString *> *names) {
+NSArray<NSString *> *wf_leave_out(WKPreferences *p, NSArray<NSString *> *names) {
     NSMutableArray *left = [names mutableCopy];
     SEL all = NSSelectorFromString(@"_features"), set = NSSelectorFromString(@"_setEnabled:forFeature:"), key = NSSelectorFromString(@"key");
     if (![WKPreferences respondsToSelector:all] || ![p respondsToSelector:set]) return left;
@@ -67,7 +66,7 @@ NSArray<NSString *> *wf_guard(WKWebViewConfiguration *c, bool online, bool local
     NSArray *names = @[@"SpeechRecognitionEnabled", @"ScreenCaptureEnabled"];
     // A shared worker does not hear that WebTransport is off, and no script of ours runs in it.
     if (!online || !local) names = [names arrayByAddingObjectsFromArray:@[@"PeerConnectionEnabled", @"WebTransportEnabled", @"SharedWorkerEnabled"]];
-    NSArray *left = leave_out(c.preferences, names);
+    NSArray *left = wf_leave_out(c.preferences, names);
     in_all_frames(c, NO_QUESTIONS);
     if (!online || !local) in_all_frames(c, WF_GUARD);
     if (!online) {

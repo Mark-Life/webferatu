@@ -26,5 +26,5 @@ NSString *const WF_SELECT_JS =
 @end
 
 void webferatu_unselect(uint64_t window, uint32_t n) { @autoreleasepool {
-    [wf_find(window, n).page evaluateJavaScript:@"unselect()" inFrame:nil inContentWorld:wf_world() completionHandler:nil];
+    [wf_widget(window, n).page evaluateJavaScript:@"unselect()" inFrame:nil inContentWorld:wf_world() completionHandler:nil];
 } }

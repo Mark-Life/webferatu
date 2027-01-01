@@ -1,0 +1,79 @@
+/// What sites store in a panel: who sees it, and if it is there when the program starts again. All in stores of this check, which are removed.
+namespace webferatu.check
+
+fn named(name: str) -> webferatu.Store { .Named { name: name.clone() } }
+
+/// The second program: what the title of this page becomes.
+fn stored(name: str, port: str, path: str) needs { std.sys.Host, ui.WindowHost, webferatu.Engine, Probe } {
+    let b = Bench {}
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    r.set_idle_wait_ms(10)
+    Probe.quiet()
+    b.turn(mut r)
+    let id = b.beside(mut r, "127.0.0.1:$port$path", webferatu.Panel { store: named(name) })
+    let _ = b.till(mut r) { b => !b.web.page(id).loading && (b.web.page(id).title.len() > 4 || b.web.page(id).trouble is .Some(_)) }
+    Probe.say(if b.web.page(id).trouble is .Some(t) { "$t" } else { b.web.page(id).title })
+}
+
+fn Bench.again(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, name: str, port: u32, path: str) -> str needs { ui.WindowHost, webferatu.Engine, Probe } {
+    if Probe.again(name, port, path) == 0 { return "no second program" }
+    let bytes: Vec<u8> = Vec.filled(256, 0)
+    let n: u32 = 0
+    let end = ui.WindowHost.now_ns() + (3.0 * LONG * 1e9).to_u64()
+    while n == 0 && ui.WindowHost.now_ns() < end { b.turn(mut r); n = Probe.again_said(mut bytes) }
+    std.text.from_utf8(bytes.slice(0, n.to_u64())) ?? ""
+}
+
+fn Bench.sees(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, address: str, move store: webferatu.Store) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let id = b.beside(mut r, address, webferatu.Panel { store: move store })
+    b.titled(mut r, what, want, id)
+    b.web.close(id)
+}
+
+fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    let at = "http://127.0.0.1:$port"
+    let name = "webferatu check $port ${ui.WindowHost.now_ns()}"
+    let (mine, other) = ("$name a", "$name b")
+    b.page.width = 360.0
+    b.sees(mut r, "a page stores a cookie and a value", "set", "$at/set", named(mine))
+    b.sees(mut r, "another panel with the same store sees them", "kept=yes|yes", "$at/get", named(mine))
+    b.sees(mut r, "one with another store does not", "|undefined", "$at/get", named(other))
+    b.sees(mut r, "nor one in memory", "|undefined", "$at/get", .Memory)
+    b.yes("they are on disk", Probe.on_disk(mine) == 1)
+
+    // A widget has the name `webferatu.localhost`, so a panel at that name would share its cookies if the two had one store.
+    let own = "http://webferatu.localhost:$port"
+    b.sees(mut r, "a panel at the address of the widgets", "set", "$own/set", named(mine))
+    b.sees(mut r, "  keeps what it stores", "kept=yes|yes", "$own/get", named(mine))
+    b.page.side = .None
+    let widget = b.show(mut r, "x", webferatu.Options {})
+    b.is("a widget sees nothing of it", "\"\"", b.ask(mut r, widget, "const c=document.cookie;document.cookie='widget=1;max-age=999';return c"))
+    b.is("  control: it sees its own", "\"widget=1\"", b.ask(mut r, widget, "return document.cookie"))
+    b.sees(mut r, "and a panel nothing of the widget", "kept=yes|yes", "$own/get", named(mine))
+    b.end(mut r, widget)
+
+    let id = b.beside(mut r, "$at/a", webferatu.Panel { store: named(mine) })
+    b.titled(mut r, "a page", "page a", id)
+    let safe = Probe.answers_for_keychain(window) == 1
+    b.yes("nothing of a page goes into the keychain: the library answers", safe)
+    b.web.close(id)
+    if safe { b.sees(mut r, "so a page can store a crypto key", "made", "$at/crypto", named(mine)) }
+
+    b.is("the program starts again: both are there", "kept=yes|yes", b.again(mut r, mine, port, "/get"))
+    b.is("  and not in the other store", "|undefined", b.again(mut r, other, port, "/get"))
+    if safe { b.is("  and the crypto key still opens what it closed", "read words", b.again(mut r, mine, port, "/crypto")) }
+
+    b.web.forget(mine)
+    b.page.side = .None
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.5)
+    b.sees(mut r, "forgotten: nothing is left", "|undefined", "$at/get", named(mine))
+    b.page.side = .None
+    r.invalidate(ui.app.MAIN)
+    let gone = b.until_true(mut r) { for n in [mine.clone(), other.clone()] { Probe.remove_store(n) }; Probe.on_disk(mine) == 0 && Probe.on_disk(other) == 0 }
+    b.yes("the stores of this check are off the disk", gone)
+}

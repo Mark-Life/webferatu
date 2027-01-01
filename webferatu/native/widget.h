@@ -7,10 +7,44 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED };
+enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @class WFSlot;
+
+// A page in the window, and what a widget and a panel have in common. `box` has the round corners, and is cut by this view to what the scroll areas leave.
+@interface WFPlace : NSView
+@property (nonatomic) uint64_t window_id;
+@property (nonatomic) uint32_t n;
+@property (nonatomic, weak) NSView *blood;
+@property (nonatomic) NSView *box;
+@property (nonatomic) WKWebView *page;
+// Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
+@property (nonatomic) NSRect stands;
+@property (nonatomic, weak) id element;
+// What Blood has not read.
+@property (nonatomic) uint64_t unread, heavy;
+@property (nonatomic) bool dropped;
+// `answered`: when it first answered after the last touch, 0 until then.
+@property (nonatomic) bool started, dead, asking, hung, still;
+@property (nonatomic) double touched, answered, asked, watched;
+@property (nonatomic) uint64_t turn;
+- (instancetype)initAt:(uint64_t)window n:(uint32_t)n blood:(NSView *)blood;
+// The page and its box, with a place before and after it where Tab gives the keys back to Blood.
+- (void)hold_page:(WKWebView *)page;
+- (void)stand:(NSRect)all shown:(NSRect)show;
+// The size that `100vw` and `100vh` mean in a widget.
+- (void)see:(NSSize)size;
+- (void)hide;
+- (void)end;
+- (void)unfocus;
+// Escape gives the keys back, and a shortcut of the app goes there. False for any other key.
+- (bool)gives_back:(NSEvent *)e;
+- (void)watch;
+- (void)talked;
+- (void)hangs;
+- (void)when_ready:(void (^)(void))f;
+@end
 
 @interface WFPage : WKWebView
 @property (nonatomic, weak) WFSlot *slot;
@@ -37,13 +71,10 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) double since;
 @end
 
-// Shows the part that the scroll areas leave. In it `box`, the whole widget with its round corners, and in that the page.
-@interface WFSlot : NSView
-@property (nonatomic) uint64_t window_id;
-@property (nonatomic) uint32_t n;
-@property (nonatomic, weak) NSView *blood;
+// A widget.
+@interface WFSlot : WFPlace
+@property (nonatomic) WFPage *page;
 @property (nonatomic) WFRoom *room;
-@property (nonatomic) NSView *box;
 @property (nonatomic) WFCover *cover;
 // What the page said of its size while it was covered.
 @property (nonatomic) NSArray<NSNumber *> *size;
@@ -64,28 +95,16 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) NSEvent *given;
 // What had the keys when that began.
 @property (nonatomic, weak) NSResponder *other;
-@property (nonatomic) WFPage *page;
-@property (nonatomic) bool online, local, started, loaded, ready, dead, sized, sideways;
-// `answered`: when it first answered after the last touch, 0 until then.
-@property (nonatomic) double wide, touched, answered, asked, watched;
-@property (nonatomic) bool asking, hung, still;
+@property (nonatomic) bool online, local, loaded, ready, sized, sideways;
+@property (nonatomic) double wide;
 @property (nonatomic) NSMutableArray<void (^)(void)> *waiting;
-@property (nonatomic) uint64_t turn, unread, heavy;
-@property (nonatomic) bool dropped;
 @property (nonatomic) NSMutableSet<NSString *> *missing;
 @property (nonatomic) NSMutableDictionary<NSNumber *, NSString *> *loads;
 @property (nonatomic) NSMutableDictionary<NSNumber *, id> *frames;
 @property (nonatomic) NSSet *there;
 @property (nonatomic) uint64_t traffic;
 @property (nonatomic) NSSize view;
-// Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
-@property (nonatomic) NSRect stands;
-@property (nonatomic, weak) id element;
-- (void)stand:(NSRect)all shown:(NSRect)show;
-- (void)unfocus;
-- (void)watch;
 - (void)stop:(int)why;
-- (void)when_ready:(void (^)(void))f;
 @end
 
 @interface WFSlot (Far)
@@ -98,7 +117,6 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @interface WFSlot (Hold)
 - (bool)hold:(NSEvent *)e;
 - (bool)hold_command:(NSEvent *)e;
-- (bool)not_for_page:(NSEvent *)e;
 - (void)pass_on;
 - (void)forget_held;
 @end
@@ -112,10 +130,21 @@ WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size);
 // select.m
 extern NSString *const WF_SELECT_JS;
 
-// widget.m
+// place.m
+NSArray<__kindof WFPlace *> *wf_slots(uint64_t window);
+__kindof WFPlace *wf_find(uint64_t window, uint32_t n);
+void wf_add(WFPlace *s);
+void wf_remove(WFPlace *s);
+NSString *wf_text(const uint8_t *s, size_t len);
+NSString *wf_problem(NSError *e);
+bool wf_can_end(WKWebView *page);
+bool wf_kill(WKWebView *page);
+// Only when no other page lives in the same process.
+void wf_end_process(WKWebView *page);
+
+// widget.m: nil for a panel.
+WFSlot *wf_widget(uint64_t window, uint32_t n);
 void wf_end_page(WFSlot *s);
-NSArray<WFSlot *> *wf_slots(uint64_t window);
-WFSlot *wf_find(uint64_t window, uint32_t n);
 
 // picture.m
 WFRoom *wf_room(float width, float scale);
@@ -139,13 +168,15 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter);
 // guard.m
 extern NSString *const WF_GUARD;
 bool wf_is_local(NSURL *u);
+// What a script can only hide, WebKit itself can leave out. Gives back the names that it does not know.
+NSArray<NSString *> *wf_leave_out(WKPreferences *p, NSArray<NSString *> *names);
 // Calls back on the main thread, with false when a guard could not be made.
 NSArray<NSString *> *wf_guard(WKWebViewConfiguration *c, bool online, bool local, void (^then)(bool));
 
 // notes.m
-void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, double d, NSString *text);
+void wf_note(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSString *text);
 bool wf_too_long(NSString *s);
 void wf_picture(WFSlot *s, double width, double height, int why, NSData *png);
-void wf_line(WFSlot *s, NSString *level, NSString *text);
+void wf_line(WFPlace *s, NSString *level, NSString *text);
 void wf_wake_in(double seconds);
 void wf_forget(uint64_t window, uint32_t n);
