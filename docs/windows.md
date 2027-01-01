@@ -1,6 +1,6 @@
 # Windows
 
-The widgets run in WebView2, the browser part that Windows 11 has. Your code stays the same. Your app needs no file of Microsoft beside it: the one of the system is used. If `WebView2Loader.dll` stands beside your program, that is asked first.
+The widgets and the panels run in WebView2, the browser part that Windows 11 has. Your code stays the same. Your app needs no file of Microsoft beside it: the one of the system is used. If `WebView2Loader.dll` stands beside your program, that is asked first.
 
 ![Three widgets in the demo on Windows, dark](windows.png)
 
@@ -15,7 +15,8 @@ The widgets run in WebView2, the browser part that Windows 11 has. Your code sta
 | `network`, `localhost` | as on macOS, with guards of Chromium |
 | Crash, hang, `reload`, pages far from the screen end | as on macOS, but the place is gray until the page is back |
 | Pictures: `picture`, `picture_of`, the command | as on macOS, see [below](#pictures) |
-| Panels | `.Stopped { why: .NotSupported }` |
+| Panels: pages, `go`, `zoom`, stores, `forget`, all questions, downloads | as on macOS, but for [these](#panels) |
+| `see`, `pick` and `act` on a panel | `Saw` and `Picked` without anything in them, `Did` with `Cannot`, and a console line |
 | The text that a person selected, as an event | never comes |
 
 Without WebView2, or when `ui` cannot draw with DirectComposition, a widget says `NotSupported`.
@@ -32,7 +33,7 @@ what you see
 - A window can have two picture trees. `ui` takes the upper one. So the widgets go into the lower one, and the hole is `Style.vibrancy`, which `ui` cuts with round corners and in a scroll area. What `ui` draws later lies above by itself.
 - A page below cannot see what your app paints behind it. So the nearest solid `bg` around the widget becomes the background of the page. A gradient or a picture behind a widget is not seen through it.
 - Widgets are only pictures there. So the window of Blood hears the mouse, and the engine gives it to the page, except where a layer of `ui` lies above.
-- There is one browser process for each of the three ways to reach the network, as the guards are in its command line. In `%LOCALAPPDATA%\webferatu` each has a folder that WebView2 wants. Each widget has a profile in memory of its own.
+- There is one browser process for each of the three ways to reach the network, as the guards are in its command line, and one for all panels. In `%LOCALAPPDATA%\webferatu` each has a folder that WebView2 wants. Each widget has a profile in memory of its own.
 
 ## Pictures
 
@@ -44,6 +45,32 @@ what you see
 - After the page has answered, the picture itself may take 15 seconds, as a large one is slow without a graphics card. An endless script still ends 2 seconds after `within`.
 - `picture_of` shows the widget on the color that your app has behind it.
 - The command on a virtual machine without a graphics card, 3 runs: 1.5 to 1.6 seconds for a simple page, 2.3 to 2.8 for the chart above. Called again at once, it sometimes takes 5 seconds more until WebView2 has started. The cause is not known.
+
+## Panels
+
+![The demo on Windows with a panel beside the chat: a shop page with six teas](windows-panel.png)
+
+A panel has a browser process and a folder of its own, so nothing that guards a widget holds in it, and the two share no data. Each store is a profile of WebView2 there, with a name made from that of the store. `.Memory` is a private profile.
+
+What differs from macOS:
+
+| | Windows |
+|---|---|
+| Name of the browser | That of Edge. With `browser` yours stands in its place, after that of Chrome |
+| An address that fails | It stays in the list of pages, and what was forward of it is gone. `Back` loads the page before it again |
+| `Back` | Skips places that a page made without a click or a key of the person |
+| `run` while the page leaves for another site | Waits until that site answers |
+| `forget` | Empties the store. Its folder stays |
+| Camera, microphone, place | After your yes nothing of ours asks the person again. What the settings of Windows do then is not tried |
+| Name of a download | A sign that turns letters around becomes `_`, and the ending is that of the server |
+| A download that breaks off | `Failed`. Chromium would begin again by itself, without end |
+| Menu of the right button | Back, reload, copy, paste and such. What would open a window of Edge is not in it |
+
+These would open a window of Windows or Edge that your app could not answer, so they are not there or say no: print, passkeys, choosing a file by script, share, payment, USB, Bluetooth, serial, speech recognition, a picture of the screen, a certificate of the person for a server, notifications.
+
+- A panel has nothing in its place until its first page is there. Then `ui` cuts the hole.
+- A page gets each key first. A script of ours in a world of its own hears what the page left, and gives it to your app. When a page hangs, your app gets its shortcuts directly.
+- Not tried: a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
 
 ## Limits
 
@@ -63,5 +90,6 @@ what you see
 ```
 webferatu-check FOLDER            all, in a window on the screen, with real mouse and keys. Its pictures go into FOLDER
 webferatu-check FOLDER demo       pictures of the demo. Needs the web
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks, pictures or missing
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks, pictures, panels, astray, stores, questions, panel-keys or beside
+webferatu-check FOLDER demo-panel pictures of the demo with a panel. Needs the web
 ```

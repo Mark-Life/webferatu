@@ -66,6 +66,7 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.is("stop: the page before stays, with its address", "$at/count", if b.web.page(id).loading { "loading" } else { b.web.page(id).address })
     b.yes("and it is seen", Probe.hidden(window) == 0 && b.web.page(id).trouble is .None)
     b.web.go(id, .To { address: "$at/held" })
+    b.web.go(id, .Reload)
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "a load that another one ends is no trouble", "page b", id)
     let empty = b.web.browse("$at/held", webferatu.Panel { store: .Memory })

@@ -3,7 +3,7 @@ namespace webferatu
 
 @derive(Eq, Show)
 pub enum Store {
-    /// On disk, for all panels of this app with the same name. What a person signed in to is still there after the app starts again. Needs macOS 14.
+    /// On disk, for all panels of this app with the same name. What a person signed in to is still there after the app starts again. Needs macOS 14 or Windows.
     Named { name: str }
     /// For this panel and the windows that it opens, until they are closed.
     Memory
@@ -13,7 +13,7 @@ pub struct Panel {
     pub store: Store = .Named { name: "panels" }
     pub zoom: f32 = 1.0
     pub radius: f32 = 0.0
-    /// What the page sees as the name of the browser, after that of the engine. `None`: that of Safari, as some sites refuse a name they do not know.
+    /// What the page sees as the name of the browser, after that of the engine. `None`: that of Safari, on Windows of Edge, as some sites refuse a name they do not know.
     pub browser: Option<str> = .None
     /// For `Widgets.act`.
     pub hands: Hands = .Free
@@ -52,7 +52,7 @@ pub enum Trouble {
     NoPage
     /// It was told to stop before there was a page.
     Halted
-    /// In the words of macOS.
+    /// In the words of the system.
     Other { why: str }
 }
 
@@ -110,7 +110,7 @@ pub fn Widgets.go(mut w: Widgets, id: Id, move how: Go) {
 /// Empty for an id that is no panel.
 pub fn Widgets.page(w: Widgets, id: Id) -> Page { if w.tab(id) is .Some(i) { w.tabs[i].page.clone() } else { Page {} } }
 
-/// 1 is the size that the page has in Safari. At least 0.25, at most 5.
+/// 1 is the size that the page has in a browser. At least 0.25, at most 5.
 pub fn Widgets.zoom(mut w: Widgets, id: Id, by: f32) { if w.tab(id) is .Some(i) { w.tabs[i].panel.zoom = within(by, 0.25, 5.0) } }
 
 /// Takes all that sites have stored under this name off the disk: sign-ins, `localStorage` and the rest. A page that is open keeps what it shows until it is loaded again.

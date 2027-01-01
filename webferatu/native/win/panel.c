@@ -124,14 +124,15 @@ static void go(Slot *s, int how, const wchar_t *to) {
         wf_tool(s, L"", L"Page.crash", L"{}", NULL, 0);
         return;
     }
-    if (how != HALT) { p->led = true; set(&p->coming, NULL); }
+    if (how != HALT) p->led = true;
+    if (how == BACK || how == FORWARD) set(&p->coming, NULL);
     switch (how) {
         case LOAD: load(s, to); return;
         case HALT:
             if (p->expects && p->loading) p->halt = true; else CALL(s->view, VIEW_STOP, (void *));
             return;
         case RELOAD:
-            if (p->lost && !p->failing) { wchar_t *again = wf_copy(p->lost); load(s, again ? again : L""); free(again); return; }
+            if ((p->lost && !p->failing) || (p->loading && p->coming)) { wchar_t *again = wf_copy(p->lost ? p->lost : p->coming); load(s, again ? again : L""); free(again); return; }
             p->loading = true; p->expects++;
             if (p->lost) set(&p->coming, wf_copy(p->lost));
             clear(s);
