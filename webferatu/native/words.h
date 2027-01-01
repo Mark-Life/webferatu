@@ -7,7 +7,7 @@
     "const all=(r,s)=>(type(r)===9?P(Document,'querySelectorAll'):type(r)===11?P(DocumentFragment,'querySelectorAll'):P(Element,'querySelectorAll'))(r,s);" \
     "const clean=(s,n)=>{s=String(s??'').slice(0,n*4).replace(/[\\s\\p{Cc}\\p{Cs}]+/gu,' ').trim();return s.length>n?s.slice(0,n).replace(/\\p{Cs}$/u,'')+'...':s};" \
     "const words=(e,n)=>clean(inner(e)??raw(e),n),q=s=>JSON.stringify(s);" \
-    "const names=globalThis[Symbol.for('webferatu')]??=new WeakMap,back=globalThis[Symbol.for('webferatu.back')]??=new Map;let next=from;const name=e=>{let n=names.get(e);if(!n){names.set(e,n='e'+ ++next);back.set(n,new WeakRef(e))}return n};" \
+    "const names=globalThis[Symbol.for('webferatu')]??=new WeakMap,back=globalThis[Symbol.for('webferatu.back')]??=new Map,said=globalThis[Symbol.for('webferatu.said')]??=new WeakMap;let next=from;const name=e=>{let n=names.get(e);if(!n){names.set(e,n='e'+ ++next);back.set(n,new WeakRef(e))}return n};" \
     /* The role of an element that a person can use, or nothing. */ \
     "const INPUTS={checkbox:'checkbox',radio:'radio',range:'slider',file:'file',submit:'button',button:'button',reset:'button',image:'button',color:'color',password:'password',hidden:''},ROLES=['button','link','tab','menuitem','menuitemcheckbox','menuitemradio','checkbox','radio','switch','option','combobox','textbox','searchbox','slider','spinbutton','treeitem'];" \
     "const pointer=e=>e&&type(e)===1&&getComputedStyle(e).cursor==='pointer';" \
@@ -18,4 +18,5 @@
      "if(t==='input'||t==='select'||t==='textarea'){const id=attr(e,'id'),l=near(e,'label')??(id&&all(root(e),'label[for='+CSS.escape(id)+']')[0]);s=l?words(l,120):'';if(!s&&r==='button')s=clean(P(HTMLInputElement,'value')(e),120)}else if(r!=='textbox')s=words(e,120);" \
      "const img=s?null:all(e,'img[alt],[aria-label],title')[0];return s||clean(attr(e,'placeholder')||attr(e,'title')||attr(e,'alt')||(img&&(attr(img,'alt')||attr(img,'aria-label')||raw(img)))||attr(e,'name'),120)};" \
     /* The frame that stands in this element has the same number among the frames of its page. */ \
-    "const frame=e=>{const w=P(HTMLIFrameElement,'contentWindow')(e);for(let k=0;k<window.length;k++)if(window[k]===w)return k;return -1};"
+    "const frame=e=>{const w=P(HTMLIFrameElement,'contentWindow')(e);for(let k=0;k<window.length;k++)if(window[k]===w)return k;return -1};" \
+    "const turned=e=>{for(let n=e;n&&type(n)===1;n=parent(n)){const m=getComputedStyle(n).transform;if(m!=='none'&&!/^matrix\\([^,]+, 0, 0, /.test(m))return true}return false};"

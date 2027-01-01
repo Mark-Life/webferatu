@@ -1,0 +1,60 @@
+/// What an agent does, with an engine that only writes down what it is asked.
+namespace webferatu
+
+fn acted(told: [Event]) -> str {
+    let all = ""
+    for e in told { match e.what { .Did { ticket, did } => all.push("$ticket:${match did { .Done { .. } => "done", .Not { why } => "$why" }} "), .Wants { ticket, .. } => all.push("wants$ticket "), .Taken => all.push("taken "), _ => () } }
+    all
+}
+
+fn press(n: str) -> Act { .Click { on: .Name { name: n.clone() } } }
+
+test "each act has one answer, and the app can hold it" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Memory })
+        w.move_to(5)
+        w.send(false)
+        let _ = Book.read()
+        let one = w.act(id, press("e1"))
+        w.send(false)
+        assert Book.read() == "${Do.Act { ticket: one, act: press("e1") }}1 "
+        Book.give(id.n, .Did { ticket: one, did: .Done { change: Change { moved: false, asks: false, more: [], less: [] } } })
+        Book.give(id.n, .Did { ticket: one, did: .Not { why: .TimeUp } })
+        let _ = w.listen()
+        assert acted(w.events()) == "$one:done "
+
+        w.hands(id, .Asks)
+        let (two, three) = (w.act(id, press("e2")), w.act(id, press("e3")))
+        w.send(false)
+        assert Book.read() == ""
+        assert acted(w.events()) == "wants$two wants$three "
+        w.allow(three, true)
+        w.allow(three, true)
+        w.allow(two, false)
+        w.send(false)
+        assert Book.read() == "${Do.Act { ticket: three, act: press("e3") }}1 "
+        assert acted(w.events()) == "$two:${Obstacle.Refused} "
+
+        Book.give(id.n, .Taken)
+        let _ = w.listen()
+        let four = w.act(id, press("e4"))
+        assert acted(w.events()) == "taken $three:${Obstacle.Taken} $four:${Obstacle.Taken} "
+        w.hands(id, .Off)
+        let five = w.act(id, press("e5"))
+        assert acted(w.events()) == "$five:${Obstacle.Refused} "
+        w.hands(id, .Free)
+        let six = w.act(id, press("e6"))
+        w.move_to(0)
+        assert acted(w.events()).starts_with("$six:")
+    }
+}
+
+test "an act for the engine, and its answer" {
+    assert order(.Type { on: .Name { name: "e1" }, text: "a\u{1f}b", add: true }).text == "e1\u{1f}a b"
+    assert order(.Click { on: .At { x: -3.0, y: 4.0 } }).x == 0.0
+    let d = did_of(0, 1, "\u{1e}a\n  b\u{1e}  b\nc\nc")
+    assert d == .Done { change: Change { moved: true, asks: false, more: ["c", "c"], less: ["a"] } }
+    assert did_of(2, 0, "div \"x\"") == .Not { why: .Covered { by: "div \"x\"" } }
+    assert did_of(6, 0, "") == .Not { why: .TimeUp }
+}

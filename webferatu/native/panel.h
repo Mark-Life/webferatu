@@ -84,7 +84,7 @@ void wf_at(WFPanel *s, NSPoint at, bool full, void (^then)(NSDictionary *found, 
 // The component and the line that made it, when the page says so: [component, file, line, column] or nil.
 void wf_source(WFPanel *s, NSArray *path, WKFrameInfo *frame, void (^then)(NSArray *));
 // The words of `see`. Empty when the page does not answer.
-void wf_words(WFPanel *s, void (^then)(NSString *));
+void wf_words(WFPanel *s, bool told, void (^then)(NSString *));
 void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id));
 // The tree of frames, each with `childFrames` in the order in which the page counts them. nil: nobody knows it.
 void wf_frames(WKWebView *p, void (^then)(id));

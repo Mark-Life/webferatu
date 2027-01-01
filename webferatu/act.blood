@@ -58,7 +58,7 @@ pub struct Change {
 
 @derive(Eq, Show)
 pub enum Obstacle {
-    /// No such element, or not any more: `see` again.
+    /// No such element, not any more, or it says something else since you last saw it: `say` has the new words, and the next act with this name goes through.
     Gone { say: str }
     /// Something lies on it.
     Covered { by: str }

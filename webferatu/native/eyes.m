@@ -13,8 +13,9 @@ static NSString *const TREE_JS = @BASE_JS
     "const SKIP=['script','style','noscript','template','head','iframe','svg'],PARTS={nav:'navigation',main:'main',form:'form',dialog:'dialog',aside:'aside',header:'header',footer:'footer',table:'table'},USE='a[href],button,input,select,textarea,summary,[role],[tabindex],[onclick],[contenteditable]';"
     "const out=[],frames=[];let left=most,count=20000,cut=false,run='',dark=false;"
     "const put=(d,s)=>{left-=s.length+1+2*Math.min(d,20);if(left<0)cut=true;else out.push(' '.repeat(2*Math.min(d,20))+s)},flush=d=>{const s=clean(run,1000);run='';if(s)put(d,q(s)+(dark?' unseen':''))};"
+    "const called=(n,r)=>{if(keep)said.set(n,label(n,r));return name(n)};"
     "const edits=e=>{const v=attr(e,'contenteditable');return v!==null&&v!=='false'},state=(e,r)=>{const t=local(e),a=[];if(edits(e))a.push('= '+q(words(e,1000)));if(t==='input'){const v=P(HTMLInputElement,'value')(e);if(r==='password'){if(v)a.push('filled')}else if(r==='checkbox'||r==='radio'){if(P(HTMLInputElement,'checked')(e))a.push('checked')}else if(r==='file')a.push(P(HTMLInputElement,'files')(e)?.length?'filled':'empty');else if(r!=='button')a.push('= '+q(clean(v,200)))}"
-     "if(t==='textarea')a.push('= '+q(clean(P(HTMLTextAreaElement,'value')(e),200)));if(t==='select'){const o=P(HTMLSelectElement,'selectedOptions')(e);a.push('= '+q([...o].map(x=>words(x,80)).join(', ')))}"
+     "if(t==='textarea')a.push('= '+q(clean(P(HTMLTextAreaElement,'value')(e),200)));if(t==='select'){const o=P(HTMLSelectElement,'selectedOptions')(e);const all=[...P(HTMLSelectElement,'options')(e)];a.push('= '+q([...o].map(x=>words(x,80)).join(', '))+' of '+all.slice(0,20).map(x=>q(words(x,80))).join(', ')+(all.length>20?', ...':''))}"
      "for(const k of ['checked','selected','pressed','expanded']){const v=attr(e,'aria-'+k);if(v==='true')a.push(k);else if(v==='false'&&k==='expanded')a.push('closed')}if(has(e,'disabled')||attr(e,'aria-disabled')==='true')a.push('disabled');if(dark)a.push('unseen');return a.length?' '+a.join(' '):''};"
     /* Words that a person cannot see: no size, cut to nothing, or outside of the page. */ \
     "const lost=(e,s)=>{if(s.fontSize==='0px')return true;const b=box(e);return (b.width<=1||b.height<=1)&&s.overflowX!=='visible'&&s.overflowY!=='visible'||b.width>0&&b.height>0&&(b.right+scrollX<=0||b.bottom+scrollY<=0)};"
@@ -23,10 +24,10 @@ static NSString *const TREE_JS = @BASE_JS
     "const part=(n,d,style)=>{"
      "const t=local(n),field=t==='input'||t==='select'||t==='textarea',mute=style.visibility!=='visible';if(style.display!=='contents'&&P(Element,'checkVisibility')(n,{opacityProperty:!field})===false)return;if(mute){into(n,d,true);return}"
      "if(t==='iframe'){flush(d);put(d,'frame '+q(clean(attr(n,'title')||attr(n,'name'),120)));const k=frame(n);if(!cut&&k>=0)frames.push([out.length-1,k]);return}"
-     "const r=role(n);if(r&&r!=='clickable'){flush(d);const holds=!field&&!edits(n)&&[...all(n,USE)].some(role),own=holds&&clean(attr(n,'aria-label')||[...nodes(n)].filter(x=>type(x)===3).map(raw).join(' '),120);put(d,r+' '+q(own||label(n,r))+' '+name(n)+state(n,r));if(holds){into(n,d+1);flush(d+1)}return}"
+     "const r=role(n);if(r&&r!=='clickable'){flush(d);const holds=!field&&!edits(n)&&[...all(n,USE)].some(role),own=holds&&clean(attr(n,'aria-label')||[...nodes(n)].filter(x=>type(x)===3).map(raw).join(' '),120);put(d,r+' '+q(own||label(n,r))+' '+called(n,r)+state(n,r));if(holds){into(n,d+1);flush(d+1)}return}"
      "const level=/^h[1-6]$/.test(t)?t[1]:attr(n,'role')==='heading'?attr(n,'aria-level')??'2':'',part=PARTS[t]??({navigation:1,main:1,dialog:1,alertdialog:1,alert:1,status:1}[attr(n,'role')]&&attr(n,'role'));"
      "const open=r||part||(level&&all(n,USE).length);if(level&&!open){flush(d);put(d,'heading '+level+' '+q(words(n,300)));return}"
-     "if(open){flush(d);const at=out.length,l=r||part?clean(attr(n,'aria-label'),120):'';put(d,(r||part||'heading '+level)+(l?' '+q(l):'')+(r?' '+name(n)+state(n,r):''));into(n,d+1);flush(d+1);if(part&&!r&&out.length===at+1)out.pop();return}"
+     "if(open){flush(d);const at=out.length,l=r||part?clean(attr(n,'aria-label'),120):'';put(d,(r||part||'heading '+level)+(l?' '+q(l):'')+(r?' '+called(n,r)+state(n,r):''));into(n,d+1);flush(d+1);if(part&&!r&&out.length===at+1)out.pop();return}"
      "if(t==='img'){const a=clean(attr(n,'alt'),200);if(a){flush(d);put(d,'image '+q(a))}return}if(t==='canvas'||t==='video'||t==='audio'){flush(d);put(d,t+' '+q(clean(attr(n,'aria-label'),120)));return}if(t==='br'){run+=' ';return}if(SKIP.includes(t))return;"
      "const block=!style.display.startsWith('inline')&&style.display!=='contents';if(block)flush(d);into(n,d);if(block)flush(d)};"
     "if(document.documentElement){walk(document.documentElement,0);flush(0)}return {out,frames,count:window.length,next,cut,left}";
@@ -35,7 +36,7 @@ static NSString *const TREE_JS = @BASE_JS
 static NSString *const AT_JS = @BASE_JS
     "const v=visualViewport,z=v.scale,left=top?v.offsetLeft:0,up=top?v.offsetTop:0,px=x/z+left,py=y/z+up,out=b=>[(b.x-left)*z,(b.y-up)*z,b.width*z,b.height*z];"
     "let e=P(Document,'elementFromPoint')(document,px,py);while(e&&shadow(e)){const i=P(ShadowRoot,'elementFromPoint')(shadow(e),px,py)??P(DocumentFragment,'elementFromPoint')(shadow(e),px,py);if(!i||i===e||root(i)!==shadow(e))break;e=i}if(!e)return null;"
-    "if(local(e)==='iframe'){const k=frame(e);let turned=false;for(let n=e;n&&type(n)===1;n=parent(n)){const m=getComputedStyle(n).transform;if(m!=='none'&&!/^matrix\\([^,]+, 0, 0, /.test(m))turned=true}if(k>=0&&!turned){const b=box(e),s=getComputedStyle(e),n=k=>parseFloat(s[k])||0,w=b.width/P(HTMLElement,'offsetWidth')(e),h=b.height/P(HTMLElement,'offsetHeight')(e);return {inner:k,count:window.length,scale:[w*z,h*z],out:out({x:b.x+(n('borderLeftWidth')+n('paddingLeft'))*w,y:b.y+(n('borderTopWidth')+n('paddingTop'))*h,width:0,height:0})}}}"
+    "if(local(e)==='iframe'){const k=frame(e);if(k>=0&&!turned(e)){const b=box(e),s=getComputedStyle(e),n=k=>parseFloat(s[k])||0,w=b.width/P(HTMLElement,'offsetWidth')(e),h=b.height/P(HTMLElement,'offsetHeight')(e);return {inner:k,count:window.length,scale:[w*z,h*z],out:out({x:b.x+(n('borderLeftWidth')+n('paddingLeft'))*w,y:b.y+(n('borderTopWidth')+n('paddingTop'))*h,width:0,height:0})}}}"
     "while(e instanceof SVGElement&&local(e)!=='svg'&&parent(e)&&type(parent(e))===1)e=parent(e);"
     "const found={box:out(box(e))};if(!full)return found;"
     "const one=(r,s)=>all(r,s).length===1,up1=e=>{const p=parent(e);return p&&type(p)===1?p:null};"
@@ -84,7 +85,8 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
 @property (nonatomic) double began;
 @property (nonatomic) NSMutableArray<NSString *> *lines;
 @property (nonatomic) long left, frames;
-@property (nonatomic) bool cut, done;
+// `told`: the agent reads it, so what it says of each name counts.
+@property (nonatomic) bool cut, done, told;
 // Only the words are wanted, without a picture.
 @property (nonatomic) void (^then)(NSString *);
 @end
@@ -123,7 +125,7 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     WFPanel *s = self.panel;
     if (!s.page || s.dead) return;
     uint32_t from = take_names(s);
-    wf_ask(s.page, f, TREE_JS, @{ @"from": @(from), @"most": @(MAX(self.left, 0)) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(s.page, f, TREE_JS, @{ @"from": @(from), @"most": @(MAX(self.left, 0)), @"keep": @(self.told) }, wf_world(), ^(NSDictionary *r) {
         if (!r) { then(f ? @[] : nil); return; }
         used_names(s, from, r[@"next"]);
         self.cut |= [r[@"cut"] boolValue];
@@ -224,9 +226,9 @@ void wf_follow_requests(WFPanel *s) {
         ((void (*)(id, SEL, id))[s.page methodForSelector:set])(s.page, set, s);
 }
 
-void wf_words(WFPanel *s, void (^then)(NSString *)) {
+void wf_words(WFPanel *s, bool told, void (^then)(NSString *)) {
     WFLook *l = [WFLook new];
-    l.panel = s; l.left = LETTERS; l.then = then;
+    l.panel = s; l.left = LETTERS; l.then = then; l.told = told;
     [l look:s.page];
 }
 
@@ -234,6 +236,6 @@ void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) { @autoreleasep
     WFPlace *s = wf_find(window, n);
     if (![s isKindOfClass:WFPanel.class]) return;
     WFLook *l = [WFLook new];
-    l.panel = (WFPanel *)s; l.ticket = ticket; l.began = CACurrentMediaTime(); l.left = LETTERS;
+    l.panel = (WFPanel *)s; l.ticket = ticket; l.began = CACurrentMediaTime(); l.left = LETTERS; l.told = true;
     [l wait];
 } }

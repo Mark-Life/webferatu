@@ -21,6 +21,8 @@ static const double LOADS = 10, PERSON = 1, MOVES = 0.25, LEAVES = 3, AT_LEAST =
 static NSString *const HAS_JS = @BASE_JS MINE "return {}";
 // Where to click. It is moved into view first.
 static NSString *const PLAN_JS = @BASE_JS MINE HIT
+    // A list can use its rows again: then a name stands for the same element, but for something else to who reads it.
+    "if(named){const now=label(e,role(e)),was=said.get(e);if(was!==undefined&&was!==now){said.set(e,now);return {why:1,say:'it says '+q(now)+' now'}}}"
     "if(P(Element,'matches')(e,':disabled')||attr(e,'aria-disabled')==='true')return {why:5,say:'it is disabled'};"
     "const menu=t==='select'&&!has(e,'multiple')&&!(+attr(e,'size')>1),own=['color','date','time','month','week','datetime-local'].includes(sort);"
     "if(press&&menu)return {why:5,say:'its menu would stop the app: use Choose'};if(press&&own)return {why:5,say:'it opens a window of macOS: use Type'};"
@@ -30,7 +32,7 @@ static NSString *const PLAN_JS = @BASE_JS MINE HIT
     "return by?{why:2,say:by}:{why:3,say:'it cannot be brought into view'}";
 // The same point, seen from the page around the frame.
 static NSString *const AROUND_JS = @BASE_JS HIT
-    "const e=[...all(document,'iframe')].find(f=>frame(f)===k);if(!e||window.length!==count)return {why:3,say:'its frame cannot be found'};"
+    "const e=[...all(document,'iframe')].find(f=>frame(f)===k);if(!e||window.length!==count)return {why:3,say:'its frame cannot be found'};if(turned(e))return {why:5,say:'its frame is turned'};"
     "const s=getComputedStyle(e),n=k=>parseFloat(s[k])||0,to=()=>{const b=box(e),w=b.width/P(HTMLElement,'offsetWidth')(e),h=b.height/P(HTMLElement,'offsetHeight')(e);return [b.x+(n('borderLeftWidth')+n('paddingLeft')+x)*w,b.y+(n('borderTopWidth')+n('paddingTop')+y)*h]};let [px,py]=to();"
     "if(px<0||py<0||px>=W||py>=H){scrollBy({left:px<0||px>=W?px-W/2:0,top:py<0||py>=H?py-H/2:0,behavior:'instant'});[px,py]=to()}"
     "if(px<0||py<0||px>=W||py>=H)return {why:3,say:'it cannot be brought into view'};const h=deep(px,py);if(h!==e)return {why:2,say:say(h)};return {x:(px-dx)*z,y:(py-dy)*z}";
@@ -42,8 +44,7 @@ static NSString *const TYPE_JS = @BASE_JS MINE
     "P(HTMLElement,'focus')(e,{preventScroll:true});const o=t==='textarea'?HTMLTextAreaElement:HTMLInputElement;"
     "if(field){if(!add)P(o,'select')(e);else try{const n=P(o,'value')(e).length;P(o,'setSelectionRange')(e,n,n)}catch{}}else{const s=getSelection(),r=document.createRange();r.selectNodeContents(e);if(add)r.collapse(false);s.removeAllRanges();s.addRange(r)}"
     "const old=field?P(o,'value')(e):raw(e);if(text===''&&(add||old===''))return {};/* Else macOS makes other quotes, dashes and words of it. */ const was=attr(e,'spellcheck'),set=P(Element,'setAttribute');set(e,'spellcheck','false');const took=document.execCommand(text===''?'delete':'insertText',false,text);if(was===null)P(Element,'removeAttribute')(e,'spellcheck');else set(e,'spellcheck',was);return took?{}:{why:5,say:'the page did not take the text'}";
-// WebKit tells a page of a moved mouse only while the window is in front.
-static NSString *const HOVER_JS = @BASE_JS "const e=back.get(id)?.deref();return !e||P(Element,'matches')(e,':hover')?{}:{why:5,say:'a page feels the mouse only while its window is in front'}";
+static NSString *const HOVER_JS = @BASE_JS "const e=back.get(id)?.deref();for(let i=0;i<20;i++){if(!e||P(Element,'matches')(e,':hover'))return {};await new Promise(r=>setTimeout(r,25))}return {why:5,say:'the page does not feel the mouse there'}";
 static NSString *const CHOOSE_JS = @BASE_JS MINE
     "if(t!=='select')return {why:5,say:'it is no select: use Click'};if(P(Element,'matches')(e,':disabled'))return {why:5,say:'it is disabled'};"
     "const list=[...P(HTMLSelectElement,'options')(e)],value=P(HTMLOptionElement,'value'),o=list.find(o=>words(o,500)===text)??list.find(o=>value(o)===text);if(!o)return {why:5,say:'it has only: '+list.slice(0,40).map(o=>q(words(o,60))).join(', ')};if(P(Element,'matches')(o,':disabled'))return {why:5,say:'this option is disabled'};"
@@ -74,7 +75,13 @@ static bool keeps_keys(WKWebView *p, BOOL on) {
     switch (e.type) {
         case NSEventTypeLeftMouseDown: [super mouseDown:e]; break;
         case NSEventTypeLeftMouseUp: [super mouseUp:e]; break;
-        case NSEventTypeMouseMoved: [super mouseMoved:e]; break;
+        case NSEventTypeMouseMoved: {
+            // A newer WebKit hears this only as the owner of its tracking area.
+            bool told = false;
+            for (NSTrackingArea *t in self.trackingAreas) if (t.owner != self && [t.owner respondsToSelector:@selector(mouseMoved:)]) { [t.owner mouseMoved:e]; told = true; }
+            if (!told) [super mouseMoved:e];
+            break;
+        }
         case NSEventTypeKeyDown: [super keyDown:e]; break;
         case NSEventTypeKeyUp: [super keyUp:e]; break;
         default: break;
@@ -172,7 +179,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     if (!waits && (s.trouble || s.hidden || s.page.hidden || s.hung)) { [self end:a how:NOT_READY say:s.hidden ? @"the panel is not shown" : @"there is no page"]; return; }
     if (!waits && (s.loads_now || !s.page.backForwardList.currentItem)) { if (now - a.began > LOADS) [self end:a how:NOT_READY say:@"the page still loads"]; else later(); return; }
     if (!waits && !keeps_keys(s.page, YES)) { [self end:a how:CANNOT say:@"this macOS would take the keys from the person"]; return; }
-    wf_words(s, ^(NSString *words) {
+    wf_words(s, false, ^(NSString *words) {
         if (![self lives:a]) return;
         a.before = words; a.address = s.page.URL.absoluteString; a.page = s.page.backForwardList.currentItem.hash;
         if (waits) [self look:a];
@@ -240,7 +247,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
 }
 - (void)plan:(WFAct *)a then:(void (^)(NSPoint, NSRect, bool))then {
     bool press = a.kind == CLICK || a.kind == TWICE;
-    wf_ask(self.panel.page, a.frame, PLAN_JS, @{ @"id": a.on, @"from": @0, @"press": @(press), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, a.frame, PLAN_JS, @{ @"id": a.on, @"from": @0, @"press": @(press), @"named": @(!a.fixed), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
         // The app named the place, so what covers it there is what it meant.
         if (a.fixed && [r[@"why"] intValue] != CANNOT) { then(a.at, NSMakeRect(a.at.x - 8, a.at.y - 8, 16, 16), [r[@"own"] boolValue]); return; }
@@ -274,17 +281,32 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     bool click = a.kind == CLICK || a.kind == TWICE || (a.kind == TYPE && !own);
     if (click) [self counts];
     for (int n = 1; click && n <= (a.kind == TWICE ? 2 : 1); n++) { [p agent:mouse(NSEventTypeLeftMouseDown, p, at, n)]; [p agent:mouse(NSEventTypeLeftMouseUp, p, at, n)]; }
+    [self handled:a then:^{ [self go_on:a]; }];
+}
+// The page answers a mouse when it can. One that asks the person something does not answer until then.
+- (void)handled:(WFAct *)a then:(void (^)(void))then {
+    SEL after = NSSelectorFromString(@"_doAfterProcessingAllPendingMouseEvents:"); WKWebView *p = self.panel.page; double since = CACurrentMediaTime();
+    __block bool heard = ![p respondsToSelector:after];
+    if (!heard) ((void (*)(id, SEL, void (^)(void)))[p methodForSelector:after])(p, after, ^{ heard = true; });
+    [self until:^bool { return heard || self.panel.stands_still || CACurrentMediaTime() - since > AT_MOST; } of:a then:then];
+}
+- (void)until:(bool (^)(void))right of:(WFAct *)a then:(void (^)(void))then {
+    if (![self lives:a]) return;
+    if (right()) then(); else in_s(0.02, ^{ [self until:right of:a then:then]; });
+}
+- (void)go_on:(WFAct *)a {
     if (a.kind == TYPE) [self script:a js:TYPE_JS with:@{ @"id": a.on, @"text": a.text, @"add": @(a.a != 0) }];
     else if (a.kind == CHOOSE) [self script:a js:CHOOSE_JS with:@{ @"id": a.on, @"text": a.text }];
-    else if (a.kind == HOVER) in_s(EVERY, ^{ if ([self lives:a]) [self script:a js:HOVER_JS with:@{ @"id": a.on }]; });
+    else if (a.kind == HOVER) [self script:a js:HOVER_JS with:@{ @"id": a.on }];
     else [self settle:a];
 }
 - (void)press:(WFAct *)a {
     NSArray *k = keys()[a.text]; WFBrowser *p = (WFBrowser *)self.panel.page;
     if (!k) { [self end:a how:CANNOT say:[@"keys: " stringByAppendingString:[[keys().allKeys sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]]]; return; }
     [self counts];
+    // WebKit sends a key that the page does not use to the app again. Without a window it does not reach the field of the person.
     for (NSNumber *t in @[@(NSEventTypeKeyDown), @(NSEventTypeKeyUp)])
-        [p agent:[NSEvent keyEventWithType:t.unsignedIntegerValue location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:p.window.windowNumber context:nil characters:k[0] charactersIgnoringModifiers:k[0] isARepeat:NO keyCode:[k[1] unsignedShortValue]]];
+        [p agent:[NSEvent keyEventWithType:t.unsignedIntegerValue location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:0 context:nil characters:k[0] charactersIgnoringModifiers:k[0] isARepeat:NO keyCode:[k[1] unsignedShortValue]]];
     [self settle:a];
 }
 - (void)script:(WFAct *)a js:(NSString *)js with:(NSDictionary *)with {
@@ -312,7 +334,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     WFPanel *s = self.panel;
     if (s.stands_still || s.page.hidden) { [self end:a how:DONE say:@"" after:a.before]; return; }
     if (![self quiet:since] && CACurrentMediaTime() - since < AT_MOST) { in_s(EVERY, ^{ [self settle:a since:since]; }); return; }
-    wf_words(s, ^(NSString *words) { if ([self lives:a]) [self end:a how:DONE say:@"" after:s.stands_still ? a.before : words]; });
+    wf_words(s, true, ^(NSString *words) { if ([self lives:a]) [self end:a how:DONE say:@"" after:s.stands_still ? a.before : words]; });
 }
 - (void)look:(WFAct *)a {
     if (![self lives:a]) return;
@@ -326,7 +348,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     if (until == IS_QUIET) found([self quiet:a.began]);
     else if (until == AT_ADDRESS) found(!s.loads_now && !s.trouble && [s.page.URL.absoluteString containsString:a.text]);
     else if (s.stands_still) found(false);
-    else if (until == HAS_TEXT) wf_words(s, ^(NSString *words) { found([words containsString:a.text]); });
+    else if (until == HAS_TEXT) wf_words(s, false, ^(NSString *words) { found([words containsString:a.text]); });
     else wf_ask(s.page, nil, THERE_JS, @{ @"from": @0, @"text": a.text }, wf_world(), ^(NSDictionary *r) { if (r[@"why"] && [self lives:a]) [self end:a how:CANNOT say:r[@"say"]]; else found([r[@"there"] boolValue]); });
 }
 - (void)end:(WFAct *)a how:(int)how say:(NSString *)say { [self end:a how:how say:say after:nil]; }

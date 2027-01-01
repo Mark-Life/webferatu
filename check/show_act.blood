@@ -1,0 +1,41 @@
+/// The demo, where an agent does three steps in a page: pictures of that.
+namespace webferatu.check
+
+fn acts_in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let web = webferatu.Widgets.new()
+    let chat = webferatu.chat.Chat.new(mut web)
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    chat.browser = webferatu.chat.Browser.new(mut web, "127.0.0.1:$port/shop", webferatu.Panel { store: .Memory })
+    let s = Show { chat: move chat, web: move web, r: ui.app.Runner.open<ui.app.Main, webferatu.chat.Msg>() }
+    s.r.set_idle_wait_ms(10)
+    s.wait(0.1)
+    let window = s.r.window_handle(ui.app.MAIN)
+    Probe.front(window)
+    let id = s.chat.browser.tabs[0]
+    s.until({ s => s.web.page(id).title == "Tea shop" && !s.web.page(id).loading })
+    s.wait(1.5)
+    webferatu.chat.update(mut s.chat, mut s.web, .Browser { step: .Drive })
+    s.r.invalidate(ui.app.MAIN)
+    for i in 1..4u64 {
+        s.until({ s => s.chat.browser.acts_left() == 4 - i })
+        s.wait(0.3)
+        let _ = Probe.picture(window, "$folder/act-$i.png")
+        b.yes("step $i: a second pointer", Probe.ghosts(window) == 1)
+        s.until({ s => s.chat.browser.acts_left() < 4 - i })
+    }
+    let asked = s.web.run(id, "return [basket.textContent,document.querySelector('input').value,document.querySelector('select').value].join()")
+    let got = ""
+    let end = ui.WindowHost.now_ns() + 5000000000
+    while got.is_empty() && ui.WindowHost.now_ns() < end {
+        let _ = s.web.next(mut s.r, ui.app.MAIN, mut s.chat, { _, mut sh => sh.window_with(ui.app.MAIN, "Webferatu", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 1360.0, h: 900.0 } } }) }, { _, c, web, mut v => webferatu.chat.draw(c, web, mut v) }, { mut c, mut web, move m, mut _k => webferatu.chat.update(mut c, mut web, move m) })
+        for e in s.web.events() { if e.what is .Answer { ticket, result } && ticket == asked && result is .Ok(t) { got = t.clone() } }
+    }
+    b.is("the page has all three", "\"Basket (3),Thank you for the tea!,Gift box\"", got)
+    Probe.wheel(window, 200.0, 500.0, 0, 6000, 1)
+    Probe.wheel(window, 200.0, 500.0, 0, 0, 4)
+    s.wait(4.0)
+    b.is("the second pointer goes", "0", "${Probe.ghosts(window)}")
+    let _ = Probe.picture(window, "$folder/act-chat.png")
+    s.r.close()
+}
