@@ -43,9 +43,9 @@ pub enum End {
     Ready
     /// All was loaded, but it still moved when the time was over.
     Moving
-    /// The page was loaded, but still asked the web for something when the time was over: `open` says what. Its picture may not be done.
+    /// The page was loaded, but still asked the web for something in the last 0.5 seconds: `open` says what had no answer. Its picture may not be done.
     Waiting
-    /// The page itself was still loading when the time was over: the picture shows what was there.
+    /// The time was over before the page had loaded and stood still for 0.5 seconds: the picture shows what was there. `open` says what it waited for.
     TimeUp
     /// An open widget as it was at this moment.
     Now
@@ -74,7 +74,7 @@ pub struct Picture {
     pub errors: Vec<str>
     /// Addresses that did not load.
     pub missing: Vec<str>
-    /// Addresses that had no answer yet, when `end` is `Waiting`. One that the page gave up itself can be among them.
+    /// Addresses that had no answer yet, when `end` is `Waiting` or `TimeUp`. One that the page gave up itself can be among them.
     pub open: Vec<str>
 }
 

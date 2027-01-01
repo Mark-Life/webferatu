@@ -132,20 +132,20 @@ Theme, network and the most height come from `Options`. Nothing is higher than 1
 | `end` | How it ended, see below |
 | `console`, `errors` | The first 200 lines of each |
 | `missing` | Addresses and fonts that did not load, also those that a server answered with an error |
-| `open` | Addresses without an answer yet, when `end` is `Waiting`. One that the page gave up itself can be among them |
+| `open` | Addresses without an answer yet, when `end` is `Waiting` or `TimeUp`. One that the page gave up itself can be among them. They are complete, also with a `?token=`: think of that before you log them |
 
 | `end` | |
 |---|---|
 | `Ready` | All was loaded and it stood still |
 | `Moving` | All was loaded, but it still moved when the time was over |
-| `Waiting` | It still asked the web for something when the time was over. The picture may not be done |
-| `TimeUp` | The page itself was still loading when the time was over |
+| `Waiting` | It still asked the web for something when the time was over. The picture may not be done, and `open` says what had no answer |
+| `TimeUp` | The time was over before the page had loaded and stood still for 0.5 seconds |
 | `Now` | An open widget, as it is |
 | `Stopped` | No picture, and why |
 
 One answer comes for each picture, also when the page crashes or hangs or your window closes, but not after `web.close(id)`. After it the page and its process are gone.
 
-A page is ready when it is loaded, its fonts are there, it asks the web for nothing and it looked the same for 0.5 seconds. So a chart that moves at its start is shown at its end. A page that never rests, or keeps a request open as for news, takes all of `within`: give a smaller one for such a page.
+A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. WebKit does not tell the end of such a request, only that of a frame that was removed.
 
 On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page 747 to 767 ms, one with Chart.js from the web 1798 to 1896 ms. The first of all took 837 ms. Their processes had 16 and 30 MB.
 
@@ -187,15 +187,16 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - In a frame inside the page, `100vh` and `100vw` are those of the widget, not of the frame. `height: 100%` follows the frame.
 - After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
 - A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
-- Pictures: a page that looks still can have more to come. Not seen are a timer of more than 0.5 seconds, a part that only blinks, a WebSocket, and a worker that still counts or loads: such a page is called `Ready` too early. They stand on the `background` of the theme: give it that of your app. On macOS 26 a part that CSS moves without end is shown as if it stood still. When 20 pictures begin together, the app can stand still for about 0.4 seconds.
+- Pictures: a page that looks still can have more to come. Not seen are a timer of more than 0.5 seconds, a part that only blinks, a WebSocket, and a worker that still counts: such a page is called `Ready` too early. The cursor in a field is not shown. Pictures stand on the `background` of the theme: give it that of your app. On macOS 26 a part that CSS moves without end is shown as if it stood still. When 20 pictures begin together, the app can stand still for about 0.4 seconds.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
 - Tab goes out of a widget, but not from `ui` into one: click it.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
+- With `localhost` or `network` off a page has no WebRTC, no WebTransport and no `SharedWorker`. WebKit does not tell a shared worker that WebTransport is off, so there is none.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.
 - All widgets stay loaded, also far from the screen. Ten small ones on an Apple M4: 109 MB in their ten processes. More than ten, or large ones: not measured.
 - VoiceOver: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
-- It uses seven names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for open requests, or does not name them. Without the last two only scripts hide WebRTC, WebTransport, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen.
+- It uses eight names of WebKit that Apple does not document: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests
 

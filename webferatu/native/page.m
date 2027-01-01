@@ -42,6 +42,7 @@ WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:WKContentWorld.pageWorld name:@"webferatu"];
     [all addUserScript:[[WKUserScript alloc] initWithSource:SIZE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     [all addUserScript:[[WKUserScript alloc] initWithSource:PAGE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:WKContentWorld.pageWorld]];
+    if (slot.room) [all addUserScript:[[WKUserScript alloc] initWithSource:WF_NO_CURSOR injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:wf_world()]];
     return c;
 }
 

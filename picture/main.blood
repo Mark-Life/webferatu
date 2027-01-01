@@ -18,7 +18,7 @@ Writes the picture and one line of JSON to standard output:
   end      ready    all was loaded and it stood still
            moving   all was loaded, but it still moved when the time was over
            waiting  it still asked the web for something when the time was over: see open
-           time-up  the page itself was still loading when the time was over
+           time-up  the time was over before the page had loaded and stood still: see open
            hung, crashed, unguarded, not-supported: no picture
   width, height    of the picture, in points
   content, wide    height and width of the whole page; cut: the picture does not show all of it

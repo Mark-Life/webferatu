@@ -51,3 +51,14 @@ uint32_t check_catch_questions(void) { @autoreleasepool {
     return 1;
 } }
 uint32_t check_questions(void) { return questions; }
+
+// A WebKit that does not know the names which turn things off.
+static id no_features(id k, SEL s) { return @[]; }
+uint32_t check_without_names(uint32_t on) {
+    static IMP real;
+    Method m = class_getClassMethod(WKPreferences.class, NSSelectorFromString(@"_features"));
+    if (!m) return 0;
+    if (!real) real = method_getImplementation(m);
+    method_setImplementation(m, on ? (IMP)no_features : real);
+    return 1;
+}

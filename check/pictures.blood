@@ -22,10 +22,12 @@ fn Bench.picture_from(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: 
     .None
 }
 
+fn nothing() -> webferatu.Picture { webferatu.Picture { png: [], width: 0.0, height: 0.0, content: 0.0, wide: 0.0, end: .Now, console: ["no picture came"], errors: [], missing: [], open: [] } }
+
 fn Bench.picture(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, html: str, move options: webferatu.Options, shot: webferatu.Shot) -> webferatu.Picture needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
     let from = ui.WindowHost.now_ns()
     let id = b.web.picture(html, move options, shot)
-    let p = b.picture_from(mut r, id) ?? webferatu.Picture { png: [], width: 0.0, height: 0.0, content: 0.0, wide: 0.0, end: .Now, console: ["no picture came"], errors: [], missing: [], open: [] }
+    let p = b.picture_from(mut r, id) ?? nothing()
     std.sys.Stdio.eprintln("       ${p.end} after ${(ui.WindowHost.now_ns() - from) / 1000000} ms")
     b.is("  one picture", "1", "${b.count(id, { w => w is .Picture { .. } })}")
     b.is("  and the app hears nothing else", "0", "${b.count(id, { w => !(w is .Picture { .. }) })}")
@@ -39,6 +41,7 @@ fn pictures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let window = r.window_handle(ui.app.MAIN)
     let host = "127.0.0.1:${Probe.listen()}"
     rest(mut b, mut r, host)
+    late_data(mut b, mut r, host)
     live(mut b, mut r)
     bad(mut b, mut r, host)
     without_window(mut b, mut r, host)
@@ -93,6 +96,16 @@ fn rest(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs {
     let named = b.picture(mut r, "<body style='height:60px;margin:0'><img name=fonts><img name=readyState>", webferatu.Options {}, webferatu.Shot {})
     b.is("elements with the names that our script asks for", "End.Ready", "${named.end}")
 
+    let cursor = b.picture(mut r, "<input autofocus style='caret-color:red!important' value=12><iframe srcdoc='<input id=i><script>i.focus()</script>'></iframe>", webferatu.Options {}, webferatu.Shot {})
+    b.is("a field with the cursor in it", "End.Ready", "${cursor.end}")
+    let short = b.picture(mut r, "<p>x", webferatu.Options {}, webferatu.Shot { within: 0.4 })
+    b.is("no time to see if it stands still: it is not called moving", "End.TimeUp", "${short.end}")
+    let asks = b.picture(mut r, "<p>x<script>setInterval(()=>fetch('http://$host/again'),200)</script>", webferatu.Options {}, webferatu.Shot { within: 4.0 })
+    b.is("one that asks again and again", "End.Waiting", "${asks.end}")
+    let loading = b.picture(mut r, "<p>x<script>new Image().src='http://$host/never'</script>", webferatu.Options {}, webferatu.Shot { within: 4.0 })
+    b.is("one that still loads says what it waits for", "End.TimeUp http://$host/never, ", "${loading.end} ${all(loading.open)}")
+    let long = b.picture(mut r, "<p>x<script>for(let i=0;i<150;i++)fetch('http://$host/never?'+i+'x'.repeat(40000)).catch(()=>{})</script>", webferatu.Options {}, webferatu.Shot { within: 4.0 })
+    b.yes("long open addresses are cut: ${long.open.len()}, ${all(long.errors)}", long.open.len() == 150 && long.open[0].len() < 2100 && long.errors.is_empty())
     let broken = b.picture(mut r, BROKEN.replace("@HOST@", host), webferatu.Options {}, webferatu.Shot {})
     for what in ["/gone.png", "/gone.css", "/gone.json"] { b.is("not loaded: $what", "1", "${times(broken.missing, "http://$host$what")}") }
     b.yes("not loaded: a font", broken.missing.contains("font F"))
@@ -116,6 +129,34 @@ fn rest(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs {
     let off = b.picture(mut r, grows, webferatu.Options { network: false }, webferatu.Shot { width: 400.0 })
     b.is("without network there are no numbers", "$WHITE", "${Probe.pixel(off.png, 200, 2)}")
     b.yes("  and it says why", !off.missing.is_empty() || !off.errors.is_empty())
+}
+
+/// Red until all has come. `get` asks for something that takes so many seconds, `go` makes it green.
+const WAITS: str = "<body style='margin:0'><div id=d style='height:100px;background:#f00'></div><script>const U='http://@HOST@/',go=()=>d.style.background='#0f0',get=s=>fetch(U+'wait='+s),late=f=>onload=()=>setTimeout(f,300);@SCRIPT@</script>"
+
+/// Pages that ask again, or later, or draw some time after the answer. All at once and three times: what is right by chance is not right.
+fn late_data(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for round in 1..4u64 {
+        let asked: Vec<(str, webferatu.Id)> = []
+        for (name, script) in [
+            ("two requests, one after the other", "get(.5).then(()=>get(2)).then(go)")
+            ("three, with a rest between", "(async()=>{for(const s of [.4,1,1.5]){await get(s);await new Promise(f=>setTimeout(f,200))}go()})()")
+            ("eight short ones", "(async()=>{for(let i=0;i<8;i++)await get(.3);go()})()")
+            ("one that begins 0.3 s after the load", "late(()=>get(2).then(go))")
+            ("the same by XHR", "late(()=>{const x=new XMLHttpRequest;x.open('GET',U+'wait=2');x.onload=go;x.send()})")
+            ("the same by an image", "late(()=>{const i=new Image;i.onload=()=>d.replaceWith(i);i.src=U+'svg?wait=2'})")
+            ("a script that adds a script", "let n=0;const add=()=>{const s=document.createElement('script');s.src=U+'js-step?wait=1&'+n;document.head.append(s)};self.step=()=>n++?go():add();late(add)")
+            ("import()", "late(()=>import(U+'js?wait=2').then(go))")
+            ("drawn in the next frame", "get(2).then(()=>requestAnimationFrame(go))")
+            ("drawn 0.3 s after the answer", "get(2).then(()=>setTimeout(go,300))")
+            ("a bar that grows 0.3 s after the answer", "const bar=()=>{d.style.cssText='height:0;background:#0f0;border-bottom:0';const t=performance.now(),f=()=>{const k=Math.min(1,(performance.now()-t)/900);d.style.height=100*k+'px';if(k<1)requestAnimationFrame(f)};f()};get(2).then(()=>setTimeout(bar,300))")
+            ("a frame that is gone before its answer", "go();const f=document.createElement('iframe');f.hidden=true;document.body.append(f);f.contentWindow.fetch(U+'never');setTimeout(()=>f.remove(),900)")
+        ] { asked.push((name.clone(), b.web.picture(WAITS.replace("@HOST@", host).replace("@SCRIPT@", script), webferatu.Options {}, webferatu.Shot { width: 600.0, within: 40.0 }))) }
+        for (name, id) in asked {
+            let p = b.picture_from(mut r, id) ?? nothing()
+            b.is("$name, $round", "End.Ready $GREEN", "${p.end} ${Probe.pixel(p.png, 300, 95)}")
+        }
+    }
 }
 
 /// The picture shows what the person sees. Without a slider: it is grey in this window, which is not in use. `alike` has one.

@@ -56,3 +56,4 @@ uint32_t check_kill_unseen(uint64_t h) { return 0; }
 uint32_t check_on_screen(void) { return 0; }
 uint32_t check_rooms(void) { return 0; }
 uint32_t check_footprint(uint32_t pid) { return 0; }
+uint32_t check_without_names(uint32_t on) { return 0; }

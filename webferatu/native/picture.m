@@ -4,7 +4,7 @@
 #import <ImageIO/ImageIO.h>
 #import <QuartzCore/QuartzCore.h>
 
-// A page is at rest when it looked the same for `STILL` seconds and `LOOKS` looks, and asks the web for nothing. On a busy machine looks are rare, and two can be the same by chance.
+// A page is at rest when it looked the same for `STILL` seconds and `LOOKS` looks, and asked the web for nothing in that time. On a busy machine looks are rare, and two can be the same by chance.
 // All others get the time the app gives them. `ANSWERS` is for the picture itself: a page with an endless script never gives one.
 static const double EVERY = 0.1, STILL = 0.5, ANSWERS = 2;
 enum { READY = 0, IS_MOVING, TIME_UP, NOW, WAITING, NO_ANSWER, LOOK = 400, LOOKS = 4 };
@@ -28,6 +28,9 @@ WFRoom *wf_room(float width, float scale) {
     return r;
 }
 
+// The window is in use, so a cursor in a field would blink. In a layer, `!important` is stronger than any style of the page.
+NSString *const WF_NO_CURSOR = @"(()=>{const s=new CSSStyleSheet;s.replaceSync('@layer webferatu{*{caret-color:transparent!important}}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]})()";
+
 // An element with the name `fonts` hides `document.fonts`, also from our scripts. So these come from the prototype.
 #define OWN_JS @"const own=k=>Reflect.get(Document.prototype,k,document);"
 
@@ -43,6 +46,8 @@ static NSString *const LAST_JS =
 @property (nonatomic) double same_since;
 @property (nonatomic) NSData *look;
 @property (nonatomic) int same;
+@property (nonatomic) uint64_t traffic;
+@property (nonatomic) int restless;
 @property (nonatomic) bool done, last, loaded;
 @end
 
@@ -63,13 +68,16 @@ static NSString *const LAST_JS =
         if (!self.done && self.slot && !self.slot.dead) then([i CGImageForProposedRect:NULL context:nil hints:nil]);
     }];
 }
+// WebKit knows of requests only until the page has loaded. `loads` has the later ones too.
 - (bool)busy {
     WKWebView *p = self.slot.page;
+    if (self.slot.loads.count) return true;
     return [p respondsToSelector:NSSelectorFromString(@"_networkRequestsInProgress")] && [[p valueForKey:@"_networkRequestsInProgress"] boolValue];
 }
 
 // Two frames between two looks: a page that had no time to move is not one at rest. Older systems do not show an animation of CSS in such a look, so the page is asked too.
 - (void)watch {
+    wf_forget_frames(self.slot);
     if (!self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
     [self.slot.page callAsyncJavaScript:OWN_JS "await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
      "return own('readyState')!=='complete'||own('fonts').status!=='loaded'?0:own('getAnimations').call(document).some(a=>a.playState==='running'&&a.timeline===own('timeline'))?1:2" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(NSNumber *now, NSError *e) {
@@ -87,17 +95,17 @@ static NSString *const LAST_JS =
     NSSize size = self.slot.box.bounds.size;
     [look appendBytes:&size length:sizeof size];
     double t = CACurrentMediaTime();
-    if (moves || ![look isEqual:self.look]) { self.look = look; self.same_since = t; self.same = 0; }
+    bool other = moves || (self.look && ![look isEqual:self.look]), asks = self.busy || self.traffic != self.slot.traffic;
+    if (!self.look || other || asks) { self.look = look; self.same_since = t; self.same = 0; self.restless = other ? IS_MOVING : asks ? WAITING : TIME_UP; self.traffic = self.slot.traffic; }
     self.same++;
-    if (self.same >= LOOKS && t - self.same_since >= STILL && !self.busy) { [self take:READY]; return; }
+    if (self.same >= LOOKS && t - self.same_since >= STILL) { [self take:READY]; return; }
     [self in:EVERY do:^{ [self watch]; }];
 }
 
 - (void)time_is_up {
     if (self.last) return;
-    bool busy = self.loaded && self.busy;
-    if (busy) for (NSString *address in self.slot.loads.allValues) wf_line(self.slot, @"open", address);
-    [self take:!self.loaded ? TIME_UP : busy ? WAITING : IS_MOVING];
+    for (NSString *address in self.slot.loads.allValues) if (address.length) wf_line(self.slot, @"open", address);
+    [self take:!self.loaded ? TIME_UP : self.busy ? WAITING : self.restless ?: TIME_UP];
 }
 
 - (void)take:(int)why {
@@ -136,24 +144,49 @@ static NSString *const LAST_JS =
 @end
 
 // What a page that nobody sees asks the web for, also in its frames and workers. A request that the page itself gave up never ends here.
-// So these are only names, and `busy` says if there is one at all.
+// Only the end of its frame is known.
+static NSString *cut(NSString *s) { return s.length > LONGEST_MISSING ? [[s substringToIndex:LONGEST_MISSING] stringByAppendingString:@"..."] : s; }
+static id ask(id x, NSString *key) { return [x respondsToSelector:NSSelectorFromString(key)] ? [x valueForKey:key] : nil; }
+static void add_frames(id node, NSMutableSet *all) {
+    id n = ask(ask(ask(node, @"info"), @"_handle"), @"frameID");
+    if (n) [all addObject:n];
+    for (id child in ask(node, @"childFrames")) add_frames(child, all);
+}
 @interface WFSlot (Loads) @end
 @implementation WFSlot (Loads)
 - (void)webView:(WKWebView *)w resourceLoad:(id)load didSendRequest:(NSURLRequest *)r {
-    NSString *a = r.URL.absoluteString;
-    if (self.loads.count < MOST_MISSING && a) self.loads[[load valueForKey:@"resourceLoadID"]] = a;
+    NSNumber *n = [load valueForKey:@"resourceLoadID"];
+    self.loads[n] = self.loads.count < MOST_MISSING ? cut(r.URL.absoluteString ?: @"") : @"";
+    self.frames[n] = ask(ask(load, @"frame"), @"frameID");
+    self.traffic++;
 }
 - (void)webView:(WKWebView *)w resourceLoad:(id)load didCompleteWithError:(NSError *)e response:(NSURLResponse *)r {
     [self.loads removeObjectForKey:[load valueForKey:@"resourceLoadID"]];
+    [self.frames removeObjectForKey:[load valueForKey:@"resourceLoadID"]];
+    self.traffic++;
     bool refused = [r isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)r).statusCode >= 400;
     if ((refused || (e && e.code != NSURLErrorCancelled)) && !self.dead) wf_missing(self, [[load valueForKey:@"originalURL"] absoluteString]);
 }
 @end
+void wf_forget_frames(WFSlot *s) {
+    SEL get = NSSelectorFromString(@"_frames:");
+    if (!s.loads.count || ![s.page respondsToSelector:get]) return;
+    ((void (*)(id, SEL, void (^)(id)))[s.page methodForSelector:get])(s.page, get, ^(id root) {
+        NSMutableSet *now = [NSMutableSet new];
+        add_frames(root, now);
+        for (NSNumber *n in s.frames.allKeys) {
+            if (![s.there containsObject:s.frames[n]] || [now containsObject:s.frames[n]]) continue;
+            [s.loads removeObjectForKey:n]; [s.frames removeObjectForKey:n];
+            s.traffic++;
+        }
+        s.there = now;
+    });
+}
 void wf_follow_loads(WFSlot *s) {
     SEL set = NSSelectorFromString(@"_setResourceLoadDelegate:");
     Class load = NSClassFromString(@"_WKResourceLoadInfo");
     if (![s.page respondsToSelector:set] || ![load instancesRespondToSelector:NSSelectorFromString(@"resourceLoadID")] || ![load instancesRespondToSelector:NSSelectorFromString(@"originalURL")]) return;
-    s.loads = [NSMutableDictionary new];
+    s.loads = [NSMutableDictionary new]; s.frames = [NSMutableDictionary new];
     ((void (*)(id, SEL, id))[s.page methodForSelector:set])(s.page, set, s);
 }
 
@@ -161,7 +194,7 @@ void wf_follow_loads(WFSlot *s) {
 void wf_missing(WFSlot *s, NSString *what) {
     if (!s.missing) s.missing = [NSMutableSet new];
     if (!what || s.missing.count >= MOST_MISSING) return;
-    if (what.length > LONGEST_MISSING) what = [[what substringToIndex:LONGEST_MISSING] stringByAppendingString:@"..."];
+    what = cut(what);
     if ([s.missing containsObject:what]) return;
     [s.missing addObject:what];
     wf_line(s, @"error", [@"not loaded: " stringByAppendingString:what]);

@@ -62,10 +62,15 @@ const all=()=>({javascript:look(frame('javascript:1')),web:look(frame('http://@H
 self.kept=[];
 </script>"#
 const TALKS: str = r#"<script>
-const look=w=>{const R=w.RTCPeerConnection;if(R)try{const p=new R({iceServers:[{urls:'stun:@HOST@'}]});kept.push(p);p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}return [typeof R,typeof w.WebTransport]+''};
+const look=w=>{const R=w.RTCPeerConnection;if(R)try{const p=new R({iceServers:[{urls:'stun:@HOST@'}]});kept.push(p);p.createDataChannel('x');p.createOffer().then(o=>p.setLocalDescription(o))}catch{}return [typeof R,typeof w.WebTransport,typeof w.SharedWorker]+''};
 webferatu.send(all())
 </script>"#
 const SPEAKS: str = r#"<script>
 const look=w=>{const S=w.webkitSpeechRecognition,m=w.navigator.mediaDevices;let s='no speech';if(S){s='SPEECH';try{const t=new S;kept.push(t);t.start()}catch(e){s+=' '+e.name}}return s+(String(m&&m.getDisplayMedia).includes('native code')?', SCREEN':'')};
 webferatu.send(all())
+</script>"#
+/// WebTransport from a worker that pages share. It tells what it found.
+const SHARES: str = r#"<p>x<script>
+try{const w=new SharedWorker(URL.createObjectURL(new Blob(["onconnect=e=>{try{self.kept=new WebTransport('https://@HOST@/');kept.ready.catch(()=>{});kept.closed.catch(()=>{})}catch{}e.ports[0].postMessage(typeof WebTransport)}"])));
+w.port.onmessage=e=>webferatu.send(e.data)}catch(e){webferatu.send(e.name)}
 </script>"#

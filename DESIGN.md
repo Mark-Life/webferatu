@@ -110,14 +110,18 @@ A picture is a widget like the others, with the same document, guards and rule f
 These widgets have a queue of their own, so they never touch the frames of the window or the places of its widgets. The queue stays when the window closes, so their pictures come also then.
 
 ```
-loaded, fonts there ──> a small picture every 0.1 s ──> 0.5 s the same, no open request ──> Ready
-the time is over ──┬── the page itself still loads ─────────────────────────────────────> TimeUp
-                   ├── a request is open ───────────────────────────────────────────────> Waiting
-                   └── else ────────────────────────────────────────────────────────────> Moving
-then the real picture ── none within 2 s ───────────────────────────────────────────────> Stopped, Hung
+loaded, fonts there ──> a small picture every 0.1 s ──> 0.5 s the same, and no request in that time ──> Ready
+the time is over ──┬── a request is open, or was just now ───────────────────────────────────> Waiting
+                   ├── it looked different just now ─────────────────────────────────────────> Moving
+                   └── still loading, or too new to tell ────────────────────────────────────> TimeUp
+then the real picture ── none within 2 s ────────────────────────────────────────────────────> Stopped, Hung
 ```
 
-Only a page that is at rest is taken early. All others get the time that the app gives: a page that says "Loading" looks still too. `_networkRequestsInProgress` of WebKit tells if a request is open. It does not see WebSockets, and not all of what a worker loads. The names in `open`, and the errors of servers in `missing`, come from another undocumented part, the resource load delegate. It never hears the end of a request that the page gave up, so it gives names but decides nothing.
+Only a page that is at rest is taken early. All others get the time that the app gives: a page that says "Loading" looks still too. Each request that begins or ends starts the 0.5 seconds again: many pages ask twice, or draw some time after the answer.
+
+Two parts of WebKit tell of requests, both undocumented. `_networkRequestsInProgress` knows them only until the page has loaded. The resource load delegate knows the later ones too, also those of workers, with their addresses and the errors of servers. Neither sees a WebSocket. The delegate never hears the end of a request that the page gave up, so such a page takes the whole time: that costs time, not truth. Only when the frame of the request is gone do we see it, by `_frames:`.
+
+The window says that it is in use, so a cursor would blink in a field and the page would never rest. A style that no style of the page can beat hides it.
 
 Between two looks the page gets two frames, and at least 4 looks must be the same. Without that, a busy machine takes a page that had no time to move for one at rest.
 
@@ -151,7 +155,7 @@ A block list of WebKit keeps the page from all servers under that name. Otherwis
 
 The page loads once. A request for another page is refused before it is sent. If one got through, its answer would be refused: the second answer for the whole page never replaces it. A jump to `#part` loads nothing and is allowed.
 
-For speech recognition and a picture of the screen macOS would ask the person, before any delegate of ours could say no. So both are turned off in WebKit, by names that Apple does not document: `_features` and `_setEnabled:forFeature:`. A script takes them away too, at the start of the page and of each frame, for a WebKit without these names. Alone it is a weak guard: a new frame that still loads has an empty document where no script has run, and the page can take the object from there. Camera and microphone are refused by the delegate.
+For speech recognition and a picture of the screen macOS would ask the person, before any delegate of ours could say no. So both are turned off in WebKit, by names that Apple does not document: `_features` and `_setEnabled:forFeature:`. A script takes them away too, at the start of the page and of each frame, for a WebKit without these names. Alone it is a weak guard: a new frame that still loads has an empty document where no script has run, and the page can take the object from there. When WebKit does not know a name, each widget says so in one console line. Camera and microphone are refused by the delegate.
 
 The store is in memory, one for each widget. Only `http` and `https` frames may load another page, never the widget itself.
 
@@ -162,7 +166,7 @@ With `network: false` there are four guards. The check proves that nothing comes
 | Content policy in the document | What the page asks for |
 | Block list of WebKit | All loads, also of frames without that policy |
 | A proxy where nobody listens | What still gets to the network, such as early connections |
-| No WebRTC, no WebTransport | What none of the others see. Turned off in WebKit in the same way, with a script as the weak second guard |
+| No WebRTC, no WebTransport, no shared workers | What none of the others see. Turned off in WebKit in the same way, with a script as the weak second guard. A shared worker would still have WebTransport: WebKit does not pass the setting on to it |
 
 If a block list cannot be made, the page is not loaded: `Stopped { why: .Unguarded }`.
 
