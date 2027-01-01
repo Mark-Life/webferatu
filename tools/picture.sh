@@ -33,7 +33,7 @@ yes "  and says so" "$(has '"png":null,"end":"hung"')"
 yes "  and writes none" "$(if [ -e endless.png ]; then echo false; else echo true; fi)"
 
 printf '%s' '<p>x<script>setInterval(()=>document.body.append("x"),50)</script>' >moves.html
-"$program" moves.html --seconds 5 >out 2>err &
+"$program" moves.html --seconds 30 >out 2>err &
 while kill -0 $! 2>/dev/null; do lsappinfo info "$(lsappinfo find pid=$!)" 2>/dev/null | grep -o 'type="[A-Za-z]*"' >>kinds; done
 wait $!
 yes "while it works it is no app in the Dock: $(sort -u kinds)" "$(if [ "$(sort -u kinds)" = 'type="BackgroundOnly"' ]; then echo true; else echo false; fi)"
