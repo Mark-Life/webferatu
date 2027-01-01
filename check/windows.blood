@@ -4,7 +4,7 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 10] = ["first", "messages", "heights", "hand", "moves", "reach", "network", "localhost", "breaks", "missing"]
+const ON_WINDOWS: [str; 11] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "missing"]
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
@@ -18,10 +18,11 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "messages" => messages(mut b, mut r)
             "heights" => heights(mut b, mut r)
             "hand" => by_hand(mut b, mut r, window, folder)
+            "asks" => system_windows(mut b, mut r, window)
             "moves" => moves(mut b, mut r, window, folder)
             "reach" => no_way_out(mut b, mut r)
             "network" => by_network(mut b, mut r)
-            "localhost" => localhost(mut b, mut r)
+            "localhost" => { localhost(mut b, mut r); dots(mut b, mut r) }
             "breaks" => breaks(mut b, mut r, window)
             _ => not_yet(mut b, mut r)
         }
@@ -128,7 +129,44 @@ fn by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, fo
 }
 
 /// While the page scrolls, the hole and the page under it must move as one: else a strip of the hole has no page in it.
+/// What would open a window of the system, which stops the app, or a panel of the browser.
+fn system_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.page.lines = 60
+    let port = Probe.listen()
+    let _ = Probe.windows()
+    let field = "<input type=file style='display:block;width:600px;height:100px'>"
+    for (what, html) in [("a field for a file", field.clone()), ("  also in a frame of its own", "<iframe srcdoc=\"$field\" style='width:650px;height:130px'></iframe>"), ("  and of another site", "<iframe src='http://127.0.0.1:$port/file-frame' style='width:650px;height:130px'></iframe>")] {
+        let id = b.show(mut r, html, webferatu.Options {})
+        let _ = b.ask(mut r, id, "return 1")
+        b.wait(mut r, 1.0)
+        click(mut b, mut r, Probe.where(window, 0) + 60.0, Probe.where(window, 1) + 60.0)
+        b.wait(mut r, 1.5)
+        b.is("$what opens no window", "0", "${Probe.windows()}")
+        b.end(mut r, id)
+    }
+    let id = b.show(mut r, "<style>body{background:#f0f;height:200px}iframe{display:none}</style><a id=a href='https://example.com/late'>x</a><iframe id=f></iframe>", webferatu.Options {})
+    b.is("no window to choose a file, also from a frame", "[]", b.ask(mut r, id, "return ['showOpenFilePicker','showSaveFilePicker','showDirectoryPicker'].filter(k=>k in self||k in f.contentWindow)"))
+    b.is("no print, also from a frame", "0", b.ask(mut r, id, "self.prints=0;for(const w of [self,f.contentWindow]){w.onbeforeprint=()=>prints++;w.print()}await new Promise(d=>setTimeout(d,1000));return prints"))
+    b.yes("  nothing lies over the page", Probe.color(window, Probe.where(window, 0) + 350.0, Probe.where(window, 1) + 100.0) == 0xff00ff)
+    let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
+    let _ = b.ask(mut r, id, "self.keys=[];onclick=()=>{onclick=null;navigator.credentials.get({publicKey:{challenge:new Uint8Array(16)}}).then(()=>'KEY',e=>e.name).then(n=>{keys.push(n);return navigator.credentials.create({publicKey:{challenge:new Uint8Array(16),rp:{name:'x'},user:{id:new Uint8Array(8),name:'x',displayName:'x'},pubKeyCredParams:[{type:'public-key',alg:-7}]}})}).then(()=>'KEY',e=>e.name).then(n=>keys.push(n))};return 1")
+    click(mut b, mut r, x + 350.0, y + 100.0)
+    b.wait(mut r, 2.0)
+    b.is("a passkey is refused", "[\"NotAllowedError\",\"NotAllowedError\"]", b.ask(mut r, id, "return keys"))
+    b.is("  without a window", "0", "${Probe.windows()}")
+    b.seen.clear()
+    let _ = b.ask(mut r, id, "onclick=()=>{onclick=null;setTimeout(()=>a.click(),2500)};return 1")
+    click(mut b, mut r, x + 350.0, y + 100.0)
+    b.wait(mut r, 3.5)
+    b.is("a click does not count for a link 2.5 seconds later", "0", "${b.count(id, { w => w is .Link { .. } })}")
+    let _ = b.ask(mut r, id, "a.focus();return 1")
+    Probe.key(window, 13, 0, 0)
+    b.yes("  but the Enter key does at once", b.until(mut r, id, 3.0) { w => w is .Link { .. } } is .Some(_))
+    b.end(mut r, id)
+}
+
 fn moves(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.page.lines = 60
     b.page.above = 12
     let id = b.show(mut r, SOLID, webferatu.Options {})
     b.high(mut r, "a page to scroll", 200, id)
@@ -178,8 +216,7 @@ fn by_network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.
     b.is("network on: what did not come", "", b.arrive(mut r, ALLOWED))
     b.wait(mut r, 1.0)
     b.came.push(hits())
-    b.yes("never, even with the network: /form", !b.came.contains("/form"))
-    // WebView2 refuses `location=...` only after the request is out. The answer is thrown away.
+    for never in ["/form", "/location"] { b.yes("never, even with the network: $never", !b.came.contains(never)) }
     b.is("  and the page stays", "\"http://webferatu.localhost/\"", b.ask(mut r, id, "return location.href"))
     b.close_and_empty(mut r, id)
     let own = b.show(mut r, "<script>const go=h=>fetch('http://'+h+':$port/'+h).then(()=>'came',()=>'refused');(async()=>webferatu.send([await go('webferatu.localhost'),await go('other.localhost')]))()</script>", webferatu.Options {})
@@ -194,6 +231,17 @@ fn by_network(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.
     b.end(mut r, off)
 }
 
+/// A dot at the end is the same name.
+fn dots(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.listen()
+    let page = "<script>const go=h=>fetch('http://'+h+':$port/dot').then(()=>'came',()=>'refused');(async()=>webferatu.send([await go('localhost.'),await go('a.localhost.')]))()</script>"
+    for (on, want) in [(true, "[\"came\",\"came\"]"), (false, "[\"refused\",\"refused\"]")] {
+        let id = b.show(mut r, page, webferatu.Options { localhost: on })
+        b.is("localhost $on, names with a dot at the end", want, b.first_message(mut r, id))
+        b.end(mut r, id)
+    }
+}
+
 fn breaks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let id = b.show(mut r, BOX, webferatu.Options {})
     b.is("the page runs", "\"more\"", b.ask(mut r, id, "return b.textContent"))
@@ -202,6 +250,9 @@ fn breaks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) nee
     b.web.reload(id)
     b.is("  it loads again", "\"more\"", b.ask(mut r, id, "return b.textContent"))
     b.seen.clear()
+    Probe.ticks(window)
+    b.wait(mut r, 0.5)
+    b.is("the timers of two windows at once: it is not called hung", "0", "${b.count(id, { w => w == .Stopped { why: .Hung } })}")
     let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<14000);")
     let from = b.turns
     b.yes("a page that does not answer is told", b.until(mut r, id, 15.0) { w => w == .Stopped { why: .Hung } } is .Some(_))

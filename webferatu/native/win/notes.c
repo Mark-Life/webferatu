@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// A page can talk without end. What Blood has not read by then is lost; heights, answers and stops are not.
+// A page can talk without end. What Blood has not read by then is lost, but not its last height, the answers that the app waits for, and stops.
 enum { MOST = 1000, LONGEST = 1 << 20, HEAVIEST = 4 << 20 };
 
 typedef struct Note { struct Note *next; uint64_t window, life; Head head; char *text; } Note;
@@ -44,12 +44,13 @@ static void drop(Slot *s) {
 
 void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text) {
     // Of these only the newest counts.
-    if (kind == SAVED || kind == UNSAVED) {
+    if (kind == SAVED || kind == UNSAVED || kind == HEIGHT) {
         for (Note **at = &first; *at;) {
-            bool old = (*at)->life == s->life && ((*at)->head.kind == kind || (*at)->head.kind == UNSAVED);
+            bool old = (*at)->life == s->life && ((*at)->head.kind == kind || (kind == SAVED && (*at)->head.kind == UNSAVED));
             if (old) unlink_note(at); else at = &(*at)->next;
         }
     }
+    if (kind == ANSWER) { if (!s->owed) return; s->owed--; }
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     size_t len = text ? strlen(text) : 0;
     if (talk && s->unread >= MOST) { drop(s); return; }

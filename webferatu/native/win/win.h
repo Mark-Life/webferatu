@@ -46,6 +46,10 @@ typedef struct Slot {
     Script *waiting;
     // When it was asked for an answer, 0 if it gave one. When it last did something.
     ULONGLONG asked, active;
+    // The last click or key of a person in it.
+    ULONGLONG clicked;
+    // Answers that the app still waits for.
+    uint32_t owed;
     // What Blood has not read.
     uint32_t unread, heavy;
 } Slot;
@@ -79,8 +83,8 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data);
 void wf_close_controller(void *composition);
 void wf_end(Slot *s);
 void wf_used(Slot *s);
-// Asks each page for an answer, and tells which gave none.
-void wf_watch(void);
+// Asks each page in this window for an answer, and tells which gave none.
+void wf_watch(Window *w);
 // An event of WebView2: `object` has the method `place` that takes who wants to hear it.
 void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
 

@@ -62,12 +62,14 @@ static HRESULT STDMETHODCALLTYPE options_no(Options *o, BOOL *out) { (void)o; *o
 static HRESULT STDMETHODCALLTYPE options_put(Options *o, void *v) { (void)o; (void)v; return E_NOTIMPL; }
 static void *options_table[] = { options_query, options_hold, options_hold, options_arguments, options_put, options_none, options_put, options_version, options_put, options_no, options_put };
 
+// Not there in any frame: showOpenFilePicker, showSaveFilePicker and showDirectoryPicker. Their windows would be of the system.
+#define NO_PICKERS L" --disable-blink-features=FileSystemAccessLocal"
 // Port 9 of this computer: nothing listens there. `<-loopback>`: also what is on this computer goes through it.
 #define DEAD L" --proxy-server=127.0.0.1:9 --proxy-bypass-list=<-loopback> --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-quic"
 static const wchar_t *const ARGUMENTS[KINDS] = {
-    L"--host-resolver-rules=\"MAP webferatu.localhost ~NOTFOUND\"",
-    L"--host-resolver-rules=\"MAP localhost ~NOTFOUND,MAP *.localhost ~NOTFOUND,MAP 127.* ~NOTFOUND,MAP 0.0.0.0 ~NOTFOUND,MAP ::1 ~NOTFOUND,MAP :: ~NOTFOUND,MAP ::ffff:* ~NOTFOUND\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-    (L"--host-resolver-rules=\"MAP * ~NOTFOUND\"" DEAD),
+    (L"--host-resolver-rules=\"MAP webferatu.localhost ~NOTFOUND\"" NO_PICKERS),
+    (L"--host-resolver-rules=\"MAP localhost ~NOTFOUND,MAP *.localhost ~NOTFOUND,MAP localhost. ~NOTFOUND,MAP *.localhost. ~NOTFOUND,MAP 127.* ~NOTFOUND,MAP 0.0.0.0 ~NOTFOUND,MAP ::1 ~NOTFOUND,MAP :: ~NOTFOUND,MAP ::ffff:* ~NOTFOUND\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp" NO_PICKERS),
+    (L"--host-resolver-rules=\"MAP * ~NOTFOUND\"" DEAD NO_PICKERS),
 };
 static const wchar_t *const FOLDERS[KINDS] = { L"web", L"not-local", L"nothing" };
 static Options options[KINDS];

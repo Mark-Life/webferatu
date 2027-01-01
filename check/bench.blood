@@ -6,6 +6,10 @@ pub extern service Probe {
     fn mac() -> u32 = "check_mac"
     /// For Windows. 1: looks at one column of the screen again and again, 0: ends that. Since then, 2: pictures, 3: those with a part of the widget missing, 4: most pixels of it, 5: places where it stood. 6: how high it is now.
     fn strips(window: u64, what: u32) -> u32 = "check_strips"
+    /// For Windows: windows of the system that opened since the last call. They are closed.
+    fn windows() -> u32 = "check_windows"
+    /// For Windows: the timers of two windows at once.
+    fn ticks(window: u64) = "check_ticks"
     fn listen() -> u32 = "check_listen"
     /// Answers what waits for `/hold`.
     fn let_go() = "check_let_go"

@@ -18,7 +18,9 @@ static const char PAGE[] =
     "if(window===top){const raw=chrome.webview.postMessage.bind(chrome.webview),webkit={messageHandlers:{webferatu:{postMessage:s=>raw(s)},used:{postMessage:()=>raw('used:')},size:{postMessage:v=>raw(v==='ready'?'ready:':'size:'+v)}}};"
     WF_PAGE_JS ";const begin=()=>{" WF_SIZE_JS "};"
     "if(document.documentElement)begin();else new MutationObserver((_,o)=>{if(document.documentElement){o.disconnect();begin()}}).observe(document,{childList:true});"
-    WF_USED_JS "}";
+    WF_USED_JS
+    // Else WebView2 refuses them only after the request is out. A page can get around this: `goes` is the guard.
+    ";navigation.addEventListener('navigate',e=>{if(e.cancelable&&!e.userInitiated&&!e.destination.sameDocument&&e.downloadRequest===null){e.preventDefault();raw('warn:webferatu: not opened: '+e.destination.url.slice(0,2000))}})}";
 
 void wf_listen(void *object, int place, uint64_t life, WhenCalled f) {
     int64_t token;
@@ -58,13 +60,14 @@ static void evaluate(Slot *s, const wchar_t *text, void *when) {
 }
 
 // Called every 5 seconds. Each question costs processor time, so a page where nothing happened for 30 seconds is asked once a minute.
-void wf_watch(void) {
+void wf_watch(Window *w) {
+    enum { PATIENCE = 4000 };
     static uint32_t turn;
     ULONGLONG now = GetTickCount64();
     turn++;
     for (Slot *s = wf_slots(); s; s = s->next) {
-        if (!s->ready || s->dead) continue;
-        if (s->asked) { if (!s->hung) { s->hung = true; wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); } continue; }
+        if (s->in != w || !s->ready || s->dead) continue;
+        if (s->asked) { if (now - s->asked < PATIENCE) continue; if (!s->hung) { s->hung = true; wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); } continue; }
         if (now - s->active > 30000 && turn % 12) continue;
         void *w = wf_when(s->life, answered, 0);
         if (!w) continue;
@@ -113,7 +116,7 @@ static void hear(Slot *s, char *t) {
     } else if (starts(t, "ready:")) {
         s->ready = true;
         while (s->waiting) { Script *x = s->waiting; s->waiting = x->next; run_now(s, x->text, x->ticket); free(x->text); free(x); }
-    } else if (starts(t, "used:")) wf_used(s);
+    } else if (starts(t, "used:")) { wf_used(s); s->clicked = s->active; }
     else if (starts(t, "message:")) wf_note(s, MESSAGE, 0, 0, 0, 0, t + 8);
     else if (starts(t, "saved:")) wf_note(s, SAVED, 0, 0, 0, 0, t + 6);
     else if (starts(t, "unsaved:")) { wf_note(s, UNSAVED, 0, 0, 0, 0, NULL); wf_line(s, "error", t + 8); }
@@ -142,7 +145,15 @@ static void line_with(Slot *s, const char *before, const wchar_t *address) {
     free(a);
 }
 
+// For WebView2 a click counts for 5 seconds. A key is still down when its link opens.
+static bool just_now(Slot *s) {
+    enum { LONG_AGO = 1000 };
+    bool key = s->in->keys == s->life && (GetAsyncKeyState(VK_RETURN) < 0 || GetAsyncKeyState(VK_SPACE) < 0);
+    return key || GetTickCount64() - s->clicked < LONG_AGO;
+}
+
 static void link(Slot *s, const wchar_t *address, bool person) {
+    person = person && just_now(s);
     bool plain = (is_web(address) || !_wcsnicmp(address, L"mailto:", 7)) && _wcsnicmp(address, ADDRESS, wcslen(ADDRESS));
     if (!person || !plain) { line_with(s, "webferatu: not opened: ", address); return; }
     char *a = wf_narrow(address);
@@ -207,6 +218,12 @@ static void failed(Slot *s, void *sender, void *args, uint32_t data) {
     else if (kind == SILENT && !s->hung && !s->dead) { s->hung = true; if (!s->asked) s->asked = GetTickCount64(); wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); }
 }
 
+// Rules of the browser for the page and all frames in it, which no script can take back. Without `allow-modals` there is no print panel.
+// The others would open a window of the system that stops the app.
+#define HEADERS L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n" \
+    L"Content-Security-Policy: sandbox allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-pointer-lock allow-orientation-lock allow-presentation allow-top-navigation allow-top-navigation-to-custom-protocols allow-storage-access-by-user-activation\r\n" \
+    L"Permissions-Policy: publickey-credentials-get=(), publickey-credentials-create=(), identity-credentials-get=(), otp-credentials=(), payment=(), hid=(), serial=(), usb=(), bluetooth=()"
+
 // All under our name comes from here: the page once, and nothing else. No server on this computer is asked.
 static void requested(Slot *s, void *environment, void *args) {
     enum { DOCUMENT = 1 };
@@ -215,7 +232,7 @@ static void requested(Slot *s, void *environment, void *args) {
     bool page = context == DOCUMENT && !s->served;
     void *response = NULL;
     IStream *body = page ? SHCreateMemStream((const BYTE *)s->html, (UINT)s->html_len) : NULL;
-    CALL(environment, ENV_MAKE_RESPONSE, (void *, IStream *, int, const wchar_t *, const wchar_t *, void **), body, page ? 200 : 404, page ? L"OK" : L"Not Found", L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store", &response);
+    CALL(environment, ENV_MAKE_RESPONSE, (void *, IStream *, int, const wchar_t *, const wchar_t *, void **), body, page ? 200 : 404, page ? L"OK" : L"Not Found", HEADERS, &response);
     if (response) CALL(args, REQUEST_RESPONSE, (void *, void *), response);
     RELEASE(response);
     if (body) body->lpVtbl->Release(body);
@@ -276,6 +293,36 @@ static bool script(Slot *s, const char *text, WhenCalled then) {
     return good;
 }
 
+static void tool(Slot *s, const wchar_t *session, const wchar_t *name, const wchar_t *with) {
+    CALL(s->view, VIEW_TOOLS_IN, (void *, const wchar_t *, const wchar_t *, const wchar_t *, void *), session, name, with, NULL);
+}
+
+// A window to choose a file would be one of the system. Without `Page.enable` the second call changes nothing.
+// A frame of another site is a page of its own for these tools, and so are the frames in it.
+static void no_files_in(Slot *s, const wchar_t *session) {
+    tool(s, session, L"Page.enable", L"{}");
+    tool(s, session, L"Page.setInterceptFileChooserDialog", L"{\"enabled\":true,\"cancel\":true}");
+    tool(s, session, L"Target.setAutoAttach", L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
+}
+
+static void frame_came(Slot *s, void *sender, void *args, uint32_t data) {
+    (void)sender; (void)data;
+    static const wchar_t before[] = L"\"sessionId\":\"";
+    wchar_t *json = NULL;
+    CALL(args, TOOLS_JSON, (void *, wchar_t **), &json);
+    wchar_t *at = json ? wcsstr(json, before) : NULL, *end = at ? wcschr(at += wcslen(before), '"') : NULL;
+    if (end) { *end = 0; no_files_in(s, at); }
+    CoTaskMemFree(json);
+}
+
+static void no_files(Slot *s) {
+    void *frames = NULL;
+    CALL(s->view, VIEW_TOOLS_EVENT, (void *, const wchar_t *, void **), L"Target.attachedToTarget", &frames);
+    if (frames) wf_listen(frames, TOOLS_ON, s->life, frame_came);
+    RELEASE(frames);
+    no_files_in(s, L"");
+}
+
 void wf_close_controller(void *composition) {
     void *controller = NULL;
     QUERY(composition, &WF_CONTROLLER_3, &controller);
@@ -310,8 +357,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     wf_commit(s->in);
     enum { ANY = 0, ANYWHERE = -1 };
     bool good = SUCCEEDED(CALL(s->view, VIEW_FILTER, (void *, const wchar_t *, int, int), ADDRESS L"*", ANY, ANYWHERE));
-    // A window to choose a file would be one of the system.
-    CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Page.setInterceptFileChooserDialog", L"{\"enabled\":true}", NULL);
+    no_files(s);
     if (s->kind != ALL_OF_IT) good = good && script(s, WF_GUARD_JS, NULL);
     good = good && script(s, WF_NO_QUESTIONS_JS, NULL) && script(s, PAGE, scripted);
     if (!good) stop(s, UNGUARDED);
@@ -357,5 +403,7 @@ void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t le
     wchar_t *body = wf_wide((const char *)script, len), *all = body ? malloc((wcslen(body) + 400) * sizeof *all) : NULL;
     if (all) swprintf(all, wcslen(body) + 400, L"(async()=>{%ls\n})().then(v=>{const s=JSON.stringify(v===undefined?null:v);chrome.webview.postMessage('answer:%u:'+(s===undefined?'0:the answer is no JSON':'1:'+s))},e=>chrome.webview.postMessage('answer:%u:0:'+String(e)));1", body, ticket, ticket);
     free(body);
-    run(wf_find(window, n), all, ticket);
+    Slot *s = wf_find(window, n);
+    if (s && ticket) s->owed++;
+    run(s, all, ticket);
 }

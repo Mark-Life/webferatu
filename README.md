@@ -105,7 +105,7 @@ Nothing waits for a page. Each call returns at once.
 | `Picture` | A [picture](#pictures) that you asked for |
 | `Dropped` | Its page has ended, as it is far from the screen. See [Many widgets](#many-widgets) |
 | `Saved` | The page called `webferatu.save(value)`: store the JSON with your chat if you like |
-| `Selected` | The text that a person selected in it, and the box around it, from the top left of the widget. An empty text: it is gone |
+| `Selected` | macOS only. The text that a person selected in it, and the box around it, from the top left of the widget. An empty text: it is gone |
 
 Height: `100vh` in a page is 480 points, or the height you fixed. It does not follow the content, so a page with `min-height: 100vh` is 480 points high, or higher if its content is. What still follows the window, such as `dvh` or a canvas that a script makes as high as the window, gets a few changes and then stays.
 

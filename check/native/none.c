@@ -91,6 +91,8 @@ void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
 #ifndef _WIN32
 uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
+uint32_t check_windows(void) { return 0; }
+void check_ticks(uint64_t h) {}
 uint32_t check_mac(void) { return 0; }
 uint32_t check_listen(void) { return 0; }
 uint32_t check_hits(uint8_t *out, size_t len) { return 0; }

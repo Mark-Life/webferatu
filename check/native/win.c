@@ -144,6 +144,24 @@ uint32_t check_strips(uint64_t h, uint32_t what) {
     }
 }
 
+// A window of the system stops the app, so another thread looks for it and closes it.
+static volatile LONG opened;
+static BOOL CALLBACK close_one(HWND w, LPARAM p) {
+    wchar_t kind[64] = L""; DWORD of = 0;
+    GetClassNameW(w, kind, 64);
+    GetWindowThreadProcessId(w, &of);
+    bool ours = !wcscmp(kind, L"#32770") && of == GetCurrentProcessId();
+    if (IsWindowVisible(w) && (ours || !wcscmp(kind, L"Credential Dialog Xaml Host"))) { InterlockedIncrement(&opened); PostMessageW(w, WM_CLOSE, 0, 0); }
+    return TRUE;
+}
+static DWORD WINAPI close_all(void *arg) { for (;;) { EnumWindows(close_one, 0); Sleep(300); } }
+uint32_t check_windows(void) {
+    static HANDLE closer;
+    if (!closer) closer = CreateThread(NULL, 0, close_all, NULL, 0, NULL);
+    return (uint32_t)InterlockedExchange(&opened, 0);
+}
+void check_ticks(uint64_t h) { for (int i = 0; i < 2; i++) SendMessageW(window(h), WM_TIMER, WATCH, 0); }
+
 uint32_t check_kill(uint64_t h) {
     Slot *s = last_slot(h);
     return s && s->view && SUCCEEDED(CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Page.crash", L"{}", NULL));
@@ -166,7 +184,7 @@ static DWORD WINAPI answer(void *arg) {
     if (n) { b[n] = 0; sscanf(b, "%*s %511s", path); }
     note(path);
     const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : "text/plain";
-    const char *body = strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*')</script>" : "";
+    const char *body = strstr(path, "file-frame") ? "<input type=file style='position:fixed;inset:0;width:100%;height:100%'>" : strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*')</script>" : "";
     if (n) {
         int size = snprintf(out, sizeof out, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", type, strlen(body), body);
         send(c, out, size, 0);

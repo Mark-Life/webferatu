@@ -69,11 +69,13 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             SetCapture(w->hwnd);
             take_keys(w, s);
             wf_used(s);
+            s->clicked = GetTickCount64();
             give(s, doubled(m, p), wp, 0, p);
             return true;
         }
         case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP:
             if (!held) return false;
+            held->clicked = GetTickCount64();
             if (!(wp & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON))) { w->pressed = 0; ReleaseCapture(); }
             give(held, m, wp, 0, p);
             return true;
@@ -106,7 +108,7 @@ LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, D
         }
         case WM_TIMER:
             if (wp == AGAIN) { KillTimer(hwnd, AGAIN); blood_win_wake_ui(); return 0; }
-            if (wp == WATCH) { wf_watch(); return 0; }
+            if (wp == WATCH) { wf_watch(w); return 0; }
             break;
         // Menus of a page open beside it.
         case WM_WINDOWPOSCHANGED:
