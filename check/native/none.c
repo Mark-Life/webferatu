@@ -37,6 +37,8 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
 void check_button(uint64_t h, float x, float y, uint32_t kind) {}
+uint32_t check_guard_keychain(void) { return 0; }
+uint32_t check_keys_given(void) { return 0; }
 void check_let_go(void) {}
 uint32_t check_ready(uint64_t h, uint32_t n) { return 0; }
 uint32_t check_focus_on(uint64_t h, uint32_t i) { return 0; }

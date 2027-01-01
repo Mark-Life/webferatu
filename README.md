@@ -312,7 +312,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 ## Always
 
 - No files are read. The page of a widget loads once: no script, form or server puts another one in its place. A script cannot open a link without a click or key of a person just before.
-- Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again.
+- Nothing is saved: cookies and `localStorage` live in memory until the widget is closed or loaded again. Nothing goes into the keychain.
 - No camera, microphone, speech recognition, picture of the screen, downloads or new windows.
 - Each widget has a process of its own. When that crashes or hangs, the app goes on.
 
@@ -345,7 +345,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - VoiceOver, and a pinch with two fingers: not tried.
 - A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
 - Panels use six names of WebKit that Apple does not document: `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them an endless page may go on after you close it, macOS may ask the person for speech or the screen, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
-- Widgets use eight: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
+- Widgets use nine: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 
 ## Tests
 

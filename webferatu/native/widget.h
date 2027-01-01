@@ -105,6 +105,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) NSMutableDictionary<NSNumber *, id> *frames;
 @property (nonatomic) NSSet *there;
 @property (nonatomic) uint64_t traffic;
+// For the keys that its page stores. It ends with the widget, as its store does.
+@property (nonatomic) NSData *secret;
 @property (nonatomic) NSSize view;
 - (void)stop:(int)why;
 @end

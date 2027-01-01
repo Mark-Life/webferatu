@@ -62,3 +62,18 @@ uint32_t check_without_names(uint32_t on) {
     method_setImplementation(m, on ? (IMP)no_features : real);
     return 1;
 }
+
+// WebKit asks a widget for a key before it takes one from the keychain. Counts that. 0: the widget has no answer. Then this gives one, so the keychain is never used here.
+static uint32_t keys_given;
+uint32_t check_keys_given(void) { return keys_given; }
+uint32_t check_guard_keychain(void) { @autoreleasepool {
+    Class slot = NSClassFromString(@"WFSlot"); SEL s = NSSelectorFromString(@"_webCryptoMasterKeyForWebView:completionHandler:");
+    typedef void (*Call)(id, SEL, WKWebView *, void (^)(NSData *));
+    Method m = class_getInstanceMethod(slot, s); Call real = m ? (Call)method_getImplementation(m) : NULL;
+    IMP ours = imp_implementationWithBlock(^(id me, WKWebView *w, void (^then)(NSData *)) {
+        if (!real) { then([NSMutableData dataWithLength:16]); return; }
+        real(me, s, w, ^(NSData *d) { if (d.length == 16) keys_given++; then(d ?: [NSMutableData dataWithLength:16]); });
+    });
+    if (m) method_setImplementation(m, ours); else class_addMethod(slot, s, ours, "v@:@@?");
+    return m != NULL;
+} }
