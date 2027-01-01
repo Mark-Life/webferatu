@@ -304,7 +304,7 @@ web.reply(question, .Yes)
 
 Everything else is a no: `No` itself, an answer that does not fit, and no answer. Each question gets one answer, and only your first one counts. `Settled` comes when it ended without you: after 5 minutes, or when the page or the panel is gone. Take your dialog away then. At most 8 questions wait at a time in one panel.
 
-**A page that asks without end.** Answer `NoMore`: that is a no, also to all that this page asks from then on, and its downloads stop too. It may ask again after a `go`, or when the person clicks a link.
+**A page that asks without end.** Answer `NoMore`: that is a no, also to all that this page asks from then on, and it can begin no download. It may ask again after a `go`, or when the person clicks a link.
 
 **Downloads.** After a path comes `File` with `Loading { done, of }`, and once at the end `Done { path }`, `Failed { why }` or `Stopped`. What is half done is removed. A file from the web gets the mark that lets macOS warn before it is opened. A download ends with its panel.
 
