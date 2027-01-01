@@ -33,7 +33,7 @@ pub enum Note {
     Closed
     /// Another page is in this panel now.
     Began
-    Saw { ticket: u32, png: Vec<u8>, width: f32, height: f32, text: str, cut: bool }
+    Saw { ticket: u32, png: Vec<u8>, width: f32, height: f32, text: str, cut: bool, silent: bool }
     Picked { found: Option<Spotted> }
     /// The page asks. It gets a `Do.Reply` with this number, or `Settled` comes.
     Asks { n: u32, by: str, ask: Ask }
@@ -159,7 +159,7 @@ pub layer Engine.System: Engine needs { Native } {
         if head.kind == 9 { return .Some((head.n, .Picture { png: move bytes, width: head.a.to_f32(), height: head.b.to_f32(), end: end(head.c) })) }
         if head.kind == 20 || head.kind == 21 {
             let (text, png) = halves(bytes)
-            if head.kind == 20 { return .Some((head.n, .Saw { ticket: head.a.to_u32(), png: move png, width: head.b.to_f32(), height: head.c.to_f32(), text: move text, cut: head.d == 1.0 })) }
+            if head.kind == 20 { return .Some((head.n, .Saw { ticket: head.a.to_u32(), png: move png, width: head.b.to_f32(), height: head.c.to_f32(), text: move text, cut: head.d.to_u64() & 1 != 0, silent: head.d.to_u64() & 2 != 0 })) }
             return .Some((head.n, .Picked { found: spotted(text, move png, ui.Rect { x: head.a.to_f32(), y: head.b.to_f32(), w: head.c.to_f32(), h: head.d.to_f32() }) }))
         }
         let text = std.text.from_utf8(bytes) ?? ""

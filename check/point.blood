@@ -104,6 +104,7 @@ fn point(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     if b.picks(mut r, id, 160.0, 320.0) is .Some(f) { b.is("React 19: the line in the file, not in what the server made of it", "New src/Add.jsx:12:9", code(f)) } else { b.yes("React 19", false) }
     b.is("the page heard nothing of all this, and nothing in it has changed", "[]", b.ask(mut r, id, "return log"))
     Probe.move_to(window, 380.0 + 50.0, 80.0)
+    let _ = b.until_true(mut r) { Probe.pointers(window) == 0 }
     for kind in [0u32, 2] { Probe.button(window, 430.0, 80.0, kind); b.wait(mut r, 0.02) }
     b.becomes(mut r, "after it the page hears a click again", "true", id, "return log.includes('click')")
 
@@ -127,6 +128,27 @@ fn point(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     b.seen.clear()
     b.web.pick(id, true)
     b.yes("and nothing to point at", b.until(mut r, id, LONG) { w => w == .Picked { found: .None } } is .Some(_))
+    if b.shown { above(mut b, mut r, id, at) }
     b.web.close(id)
     b.page.side = .None
+}
+
+/// With a dialog of the app above the page, a click beside it, as the window gives it.
+fn above(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    b.web.go(id, .To { address: "$at/shift" })
+    b.titled(mut r, "a page", "shift", id)
+    b.web.pick(id, true)
+    b.wait(mut r, 0.2)
+    b.page.dialog = true
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.6)
+    b.seen.clear()
+    Probe.move_to(window, 430.0, 20.0)
+    for kind in [0u32, 2] { Probe.mouse(window, 430.0, 20.0, kind); b.wait(mut r, 0.05) }
+    b.wait(mut r, 0.8)
+    b.say("a click beside a dialog of the app: picked ${b.count(id) { w => w is .Picked { .. } }}, dialog open ${b.page.dialog}, picking ${b.web.picking(id)}")
+    b.page.dialog = false
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
 }

@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 25] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "asks"]
+const PARTS: [str; 26] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks"]
 
 /// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | ask | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
 pub fn main() -> u8 {
@@ -63,6 +63,7 @@ pub fn main() -> u8 {
                     "panels" => panels(mut b, mut r)
                     "point" => point(mut b, mut r)
                     "asks" => asks(mut b, mut r)
+                    "aim" => aim(mut b, mut r)
                     "astray" => astray(mut b, mut r)
                     "stores" => stores(mut b, mut r)
                     "panel-keys" => panel_keys(mut b, mut r)
