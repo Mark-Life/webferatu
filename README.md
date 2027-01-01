@@ -136,7 +136,7 @@ One answer comes for each picture, also when the page crashes or hangs, but not 
 
 A page is ready when it is loaded, its fonts are there, it asks the web for nothing and it looked the same for 0.5 seconds. So a chart that moves at its start is shown at its end. One that keeps a request open, as for news, is taken after 2 seconds without a change, one that never rests after 3 seconds.
 
-On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page 755 to 772 ms, one with Chart.js from the web 1785 to 1920 ms. The first of all took 884 ms. Their processes had 16 and 30 MB.
+On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page 749 to 766 ms, one with Chart.js from the web 1799 to 1925 ms. The first of all took 871 ms. Their processes had 16 and 30 MB.
 
 ### From the command line
 
@@ -176,7 +176,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - In a frame inside the page, `100vh` and `100vw` are those of the widget, not of the frame. `height: 100%` follows the frame.
 - After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
 - A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
-- Pictures: what comes later than 0.5 seconds after all stands still, such as a timer of 2 seconds, is not in them. They stand on the `background` of the theme: give it that of your app. A `fetch` or a background picture in CSS that a server answers with an error is not in `missing`.
+- Pictures: what comes later than 0.5 seconds after all stands still, such as a timer of 2 seconds, is not in them. They stand on the `background` of the theme: give it that of your app. On macOS 26 a part that CSS moves without end is shown as if it stood still. A `fetch` or a background picture in CSS that a server answers with an error is not in `missing`.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
 - Tab goes out of a widget, but not from `ui` into one: click it.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
