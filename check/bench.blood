@@ -88,6 +88,8 @@ pub extern service Probe {
     fn site_open() -> u32 = "check_site_open"
     /// Answers what waits for `/held`.
     fn site_go_on() = "check_site_go_on"
+    /// How many second pointers stand above the page.
+    fn ghosts(window: u64) -> u32 = "check_ghosts"
     fn lost_key(window: u64, n: u32) = "check_lost_key"
     fn hidden(window: u64) -> u32 = "check_hidden"
     fn answers_for_keychain(window: u64) -> u32 = "check_answers_for_keychain"
@@ -138,6 +140,8 @@ pub struct Bench {
     turns: u64 = 0
     came: str = ""
     shown: bool = false
+    /// Letters that the person typed.
+    sent: u64 = 0
 }
 
 fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {

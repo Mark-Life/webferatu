@@ -39,6 +39,8 @@ pub enum Note {
     Asks { n: u32, by: str, ask: Ask }
     Settled { n: u32 }
     File { n: u32, load: Load }
+    Did { ticket: u32, did: Did }
+    Taken
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
@@ -92,6 +94,8 @@ pub extern service Native {
     fn pick(window: u64, n: u32, on: u32) = "webferatu_pick"
     fn reply(window: u64, n: u32, question: u32, how: u32, text: [u8]) = "webferatu_reply"
     fn stop_file(window: u64, n: u32, question: u32) = "webferatu_stop_file"
+    fn act(window: u64, n: u32, ticket: u32, kind: u32, x: f32, y: f32, a: f32, b: f32, text: [u8]) = "webferatu_act"
+    fn no_acts(window: u64, n: u32) = "webferatu_no_acts"
     fn forget(store: [u8]) = "webferatu_forget"
     fn drop(window: u64, n: u32, color: [u8]) = "webferatu_drop"
     fn stay(window: u64, n: u32) = "webferatu_stay"
@@ -127,7 +131,7 @@ pub layer Engine.System: Engine needs { Native } {
         Native.browse(at.window, at.n, match panel.store { .Named { name } => name.clone(), .Memory => "" }, panel.browser ?? "", address) == 1
     }
     fn ask(at: Spot, what: Do) -> () {
-        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Reply { n, with } => { let (how, text) = coded(with); Native.reply(at.window, at.n, n, how, text) }, .StopFile { n } => Native.stop_file(at.window, at.n, n), .Go { how } => match how {
+        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Reply { n, with } => { let (how, text) = coded(with); Native.reply(at.window, at.n, n, how, text) }, .StopFile { n } => Native.stop_file(at.window, at.n, n), .Act { ticket, act } => { let o = order(act); Native.act(at.window, at.n, ticket, o.kind, o.x, o.y, o.a, o.b, o.text) }, .NoActs => Native.no_acts(at.window, at.n), .Go { how } => match how {
             .To { address } => Native.go(at.window, at.n, 0, address)
             .Back => Native.go(at.window, at.n, 1, "")
             .Forward => Native.go(at.window, at.n, 2, "")
@@ -190,6 +194,8 @@ fn note(h: Head, move text: str) -> Note {
         19 => .Began
         22 => { let (by, ask) = ask_of(h.b.to_u64(), h.c.to_u64(), h.d, text); .Asks { n: h.a.to_u32(), by: move by, ask: move ask } }
         23 => .Settled { n: h.a.to_u32() }
+        25 => .Did { ticket: h.a.to_u32(), did: did_of(h.b.to_u64(), h.c.to_u64(), text) }
+        26 => .Taken
         24 => .File { n: h.a.to_u32(), load: load_of(h.b.to_u64(), h.c, h.d, move text) }
         _ => .Told { what: line(move text) }
     }

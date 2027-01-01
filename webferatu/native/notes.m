@@ -25,7 +25,7 @@ void wf_wake_in(double seconds) {
 }
 
 // A picture is asked for, so it is no talk of the page.
-static uint64_t weight(WFNote *x) { return x.head.kind == PICTURE || x.head.kind == SAW || x.head.kind == PICKED ? 0 : x.head.len; }
+static uint64_t weight(WFNote *x) { return x.head.kind == PICTURE || x.head.kind == SAW || x.head.kind == PICKED || x.head.kind == DID ? 0 : x.head.len; }
 
 static void put(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSData *bytes) {
     if (s.gone) return;

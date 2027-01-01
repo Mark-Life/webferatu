@@ -229,6 +229,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     if (self.then) { void (^then)(void) = self.then; self.then = nil; then(); return; }
     [self unfocus];
     [self.pointer stop];
+    [self ends_acting];
     w.hidden = YES;
     [self page_began];
     wf_note(self, STOPPED, CRASHED, 0, 0, 0, nil);
@@ -258,6 +259,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     for (NSString *k in self.watched_names) [p removeObserver:self forKeyPath:k];
     self.spent = true; self.later = nil;
     [self ends_asking];
+    [self ends_acting];
     [self.pointer stop];
     [p stopLoading];
     [p pauseAllMediaPlaybackWithCompletionHandler:nil];
@@ -270,7 +272,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 @end
 
 @implementation WFBrowser
-- (void)touch { self.panel.spent = false; [self goes_on]; }
+- (void)touch { [self.panel used_by_person]; self.panel.spent = false; [self goes_on]; }
 - (void)goes_on { self.panel.touched = CACurrentMediaTime(); self.panel.answered = 0; [self.panel watch]; }
 // The page gets each key first. WebKit sends one that the page left to the app again, and it is known by being the same: then it goes on to the menu bar and to `keyDown:`.
 // Nothing here may send an event to the window or the app: that would never end.

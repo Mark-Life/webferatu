@@ -1,32 +1,13 @@
 // What an agent and a person see of a page: a tree in words, a picture, and what stands at a point.
 // The scripts run in a world of their own: the page can neither find nor change them. What they read is still what the page says of itself.
 #include "panel.h"
+#include "words.h"
 #import <QuartzCore/QuartzCore.h>
 
 // A page is at rest when it asked the web for nothing for `QUIET` seconds. One that loads gets `LOADS`, another `AT_MOST`. A request older than that is one that stays open.
 static const double QUIET = 0.5, AT_MOST = 3, LOADS = 10, EVERY = 0.1, ANSWERS = 4;
 // Letters of the whole tree, frames, and how deep these may stand in each other. `BLOCK`: names kept free while the page answers.
 enum { LETTERS = 30000, FRAMES = 30, DEEP = 5, BLOCK = 5000 };
-
-// `P` takes each function from its prototype: in a form, a field called `children` would hide that of the form.
-#define BASE_JS \
-    "const P=(o,k)=>{const d=o&&Object.getOwnPropertyDescriptor(o.prototype,k);return d?Function.prototype.call.bind(d.get||d.value):()=>undefined};" \
-    "const type=P(Node,'nodeType'),parent=P(Node,'parentNode'),nodes=P(Node,'childNodes'),root=P(Node,'getRootNode'),raw=P(Node,'textContent'),attr=P(Element,'getAttribute'),has=P(Element,'hasAttribute'),local=P(Element,'localName'),shadow=P(Element,'shadowRoot'),box=P(Element,'getBoundingClientRect'),near=P(Element,'closest'),inner=P(HTMLElement,'innerText');" \
-    "const all=(r,s)=>(type(r)===9?P(Document,'querySelectorAll'):type(r)===11?P(DocumentFragment,'querySelectorAll'):P(Element,'querySelectorAll'))(r,s);" \
-    "const clean=(s,n)=>{s=String(s??'').slice(0,n*4).replace(/[\\s\\p{Cc}\\p{Cs}]+/gu,' ').trim();return s.length>n?s.slice(0,n).replace(/\\p{Cs}$/u,'')+'...':s};" \
-    "const words=(e,n)=>clean(inner(e)??raw(e),n),q=s=>JSON.stringify(s);" \
-    "const names=globalThis[Symbol.for('webferatu')]??=new WeakMap;let next=from;const name=e=>{let n=names.get(e);if(!n)names.set(e,n='e'+ ++next);return n};" \
-    /* The role of an element that a person can use, or nothing. */ \
-    "const INPUTS={checkbox:'checkbox',radio:'radio',range:'slider',file:'file',submit:'button',button:'button',reset:'button',image:'button',color:'color',password:'password',hidden:''},ROLES=['button','link','tab','menuitem','menuitemcheckbox','menuitemradio','checkbox','radio','switch','option','combobox','textbox','searchbox','slider','spinbutton','treeitem'];" \
-    "const pointer=e=>e&&type(e)===1&&getComputedStyle(e).cursor==='pointer';" \
-    "const role=e=>{const t=local(e),r=attr(e,'role');if(t==='input')return INPUTS[P(HTMLInputElement,'type')(e)]??'textbox';if(ROLES.includes(r))return r;if(t==='a'&&has(e,'href'))return 'link';if(t==='button'||t==='summary')return 'button';if(t==='select')return 'combobox';if(t==='textarea')return 'textbox';" \
-     "const edit=attr(e,'contenteditable');if(edit!==null&&edit!=='false')return 'textbox';return t!=='label'&&(has(e,'onclick')||+attr(e,'tabindex')>=0&&has(e,'tabindex')||pointer(e)&&!pointer(parent(e)))?'clickable':''};" \
-    "const find=(e,id)=>all(root(e),'#'+CSS.escape(id))[0];" \
-    "const label=(e,r)=>{const by=clean((attr(e,'aria-labelledby')??'').split(' ').filter(Boolean).map(i=>find(e,i)).filter(Boolean).map(x=>words(x,120)).join(' '),120),t=local(e);let s=by||clean(attr(e,'aria-label'),120);if(s)return s;" \
-     "if(t==='input'||t==='select'||t==='textarea'){const id=attr(e,'id'),l=near(e,'label')??(id&&all(root(e),'label[for='+CSS.escape(id)+']')[0]);s=l?words(l,120):'';if(!s&&r==='button')s=clean(P(HTMLInputElement,'value')(e),120)}else if(r!=='textbox')s=words(e,120);" \
-     "const img=s?null:all(e,'img[alt],[aria-label],title')[0];return s||clean(attr(e,'placeholder')||attr(e,'title')||attr(e,'alt')||(img&&(attr(img,'alt')||attr(img,'aria-label')||raw(img)))||attr(e,'name'),120)};" \
-    /* The frame that stands in this element has the same number among the frames of its page. */ \
-    "const frame=e=>{const w=P(HTMLIFrameElement,'contentWindow')(e);for(let k=0;k<window.length;k++)if(window[k]===w)return k;return -1};"
 
 static NSString *const TREE_JS = @BASE_JS
     "const SKIP=['script','style','noscript','template','head','iframe','svg'],PARTS={nav:'navigation',main:'main',form:'form',dialog:'dialog',aside:'aside',header:'header',footer:'footer',table:'table'},USE='a[href],button,input,select,textarea,summary,[role],[tabindex],[onclick],[contenteditable]';"
@@ -74,12 +55,12 @@ static NSString *const SOURCE_JS =
      "for(let g=0;g<+at[2]&&g<lines.length;g++){let gen=0;for(const seg of lines[g].split(',')){const v=[];let n=0,b=0;for(const ch of seg){const d=A.indexOf(ch);n|=(d&31)<<b;b+=5;if(d<32){v.push(n&1?-(n>>1):n>>1);n=b=0}}if(!v.length)continue;gen+=v[0];if(v.length<4)continue;src+=v[1];line+=v[2];col+=v[3];if(g===+at[2]-1&&(gen<at[3]||!hit))hit=[src,line+1,col+1]}}"
      "if(!hit)return [who,'',0,0];const own=new URL(at[1]).pathname,file=new URL(map.sources[hit[0]],at[1]).pathname,name=decodeURIComponent(file);return [who,name.startsWith('/@fs/')?name.slice(4):file===own?name.slice(1):name,hit[1],hit[2]]}catch{return [who,'',0,0]}";
 
-static void ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id)) {
+void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id)) {
     [p callAsyncJavaScript:js arguments:with inFrame:f inContentWorld:world completionHandler:^(id r, NSError *e) { then(e ? nil : r); }];
 }
 
 // WebKit tells which frames a page has, in the order in which the page counts them. nil: an old WebKit, or the two do not agree.
-static void tree_of_frames(WKWebView *p, void (^then)(id)) {
+void wf_frames(WKWebView *p, void (^then)(id)) {
     SEL get = NSSelectorFromString(@"_frames:");
     if ([p respondsToSelector:get]) ((void (*)(id, SEL, void (^)(id)))[p methodForSelector:get])(p, get, then); else then(nil);
 }
@@ -87,7 +68,7 @@ static id child_of(id node, NSNumber *k, NSNumber *count) {
     NSArray *all = [node respondsToSelector:@selector(childFrames)] ? [node valueForKey:@"childFrames"] : nil;
     return all.count == count.unsignedIntegerValue && k.unsignedIntegerValue < all.count ? all[k.unsignedIntegerValue] : nil;
 }
-static WKFrameInfo *info_of(id node) { return [node respondsToSelector:@selector(info)] ? [node valueForKey:@"info"] : nil; }
+WKFrameInfo *wf_info(id node) { return [node respondsToSelector:@selector(info)] ? [node valueForKey:@"info"] : nil; }
 
 static uint32_t take_names(WFPanel *s) { uint32_t from = s.names; s.names += BLOCK; return from; }
 static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && s.names == from + BLOCK) s.names = last.unsignedIntValue; }
@@ -100,6 +81,8 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
 @property (nonatomic) NSMutableArray<NSString *> *lines;
 @property (nonatomic) long left, frames;
 @property (nonatomic) bool cut, done;
+// Only the words are wanted, without a picture.
+@property (nonatomic) void (^then)(NSString *);
 @end
 @implementation WFLook
 - (void)in:(double)t do:(void (^)(void))f { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(t * NSEC_PER_SEC)), dispatch_get_main_queue(), f); }
@@ -107,7 +90,8 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     if (self.done) return;
     self.done = true;
     NSString *text = [self.lines componentsJoinedByString:@"\n"] ?: @"";
-    if (self.panel && !self.panel.dead) wf_sight(self.panel, SAW, self.ticket, size.width, size.height, self.cut, text, png);
+    if (self.then) self.then(text);
+    else if (self.panel && !self.panel.dead) wf_sight(self.panel, SAW, self.ticket, size.width, size.height, self.cut, text, png);
 }
 - (bool)rests {
     WFPanel *s = self.panel; double now = CACurrentMediaTime(), waited = now - self.began;
@@ -121,9 +105,13 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     if (!self.rests) { [self in:EVERY do:^{ [self wait]; }]; return; }
     WKWebView *p = self.panel.page;
     if (p.hidden) { [self end:nil size:NSZeroSize]; return; }
+    [self look:p];
+}
+- (void)look:(WKWebView *)p {
     [self in:ANSWERS do:^{ [self end:nil size:NSZeroSize]; }];
-    tree_of_frames(p, ^(id root) { [self read:nil node:root deep:0 then:^(NSArray *lines) {
+    wf_frames(p, ^(id root) { [self read:nil node:root deep:0 then:^(NSArray *lines) {
         self.lines = [lines mutableCopy];
+        if (self.then) { [self end:nil size:NSZeroSize]; return; }
         wf_shoot(p, p.bounds, ^(NSData *png, NSSize size) { [self end:png size:size]; });
     }]; });
 }
@@ -131,7 +119,7 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     WFPanel *s = self.panel;
     if (!s.page || s.dead) return;
     uint32_t from = take_names(s);
-    ask(s.page, f, TREE_JS, @{ @"from": @(from), @"most": @(MAX(self.left, 0)) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(s.page, f, TREE_JS, @{ @"from": @(from), @"most": @(MAX(self.left, 0)) }, wf_world(), ^(NSDictionary *r) {
         if (!r) { then(@[]); return; }
         used_names(s, from, r[@"next"]);
         self.cut |= [r[@"cut"] boolValue];
@@ -149,9 +137,9 @@ static void used_names(WFPanel *s, uint32_t from, NSNumber *last) { if (last && 
     if (!child || deep >= DEEP || ++self.frames > FRAMES) { next(); return; }
     NSUInteger at = [last[0] unsignedIntegerValue]; NSString *line = lines[at];
     NSString *by = [line substringToIndex:[line rangeOfString:@"f"].location];
-    NSString *address = info_of(child).request.URL.absoluteString ?: @"";
+    NSString *address = wf_info(child).request.URL.absoluteString ?: @"";
     lines[at] = [NSString stringWithFormat:@"%@ %@", line, address.length > 300 ? [address substringToIndex:300] : address];
-    [self read:info_of(child) node:child deep:deep + 1 then:^(NSArray *inner) {
+    [self read:wf_info(child) node:child deep:deep + 1 then:^(NSArray *inner) {
         NSMutableArray *all = [NSMutableArray new];
         for (NSString *l in inner) [all addObject:[NSString stringWithFormat:@"%@  %@", by, l]];
         [lines insertObjects:all atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(at + 1, all.count)]];
@@ -172,7 +160,7 @@ void wf_shoot(WKWebView *p, NSRect r, void (^then)(NSData *, NSSize)) {
 
 static void at(WFPanel *s, WKFrameInfo *f, id node, NSPoint p, NSPoint move, bool full, int deep, void (^then)(NSDictionary *, WKFrameInfo *)) {
     uint32_t from = full ? take_names(s) : 0;
-    ask(s.page, f, AT_JS, @{ @"x": @(p.x), @"y": @(p.y), @"full": @(full), @"top": @(f == nil), @"from": @(from) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(s.page, f, AT_JS, @{ @"x": @(p.x), @"y": @(p.y), @"full": @(full), @"top": @(f == nil), @"from": @(from) }, wf_world(), ^(NSDictionary *r) {
         if (full) used_names(s, from, [r isKindOfClass:NSDictionary.class] ? r[@"next"] ?: @(from) : @(from));
         if (![r isKindOfClass:NSDictionary.class]) { then(nil, f); return; }
         if (!r[@"inner"]) {
@@ -185,15 +173,15 @@ static void at(WFPanel *s, WKFrameInfo *f, id node, NSPoint p, NSPoint move, boo
         void (^go_in)(id) = ^(id parent) {
             id child = child_of(parent, r[@"inner"], r[@"count"]);
             if (!child || deep >= DEEP) { then(nil, f); return; }
-            at(s, info_of(child), child, NSMakePoint(p.x - by.x, p.y - by.y), NSMakePoint(move.x + by.x, move.y + by.y), full, deep + 1, then);
+            at(s, wf_info(child), child, NSMakePoint(p.x - by.x, p.y - by.y), NSMakePoint(move.x + by.x, move.y + by.y), full, deep + 1, then);
         };
-        if (node) go_in(node); else tree_of_frames(s.page, go_in);
+        if (node) go_in(node); else wf_frames(s.page, go_in);
     });
 }
 void wf_at(WFPanel *s, NSPoint p, bool full, void (^then)(NSDictionary *, WKFrameInfo *)) { at(s, nil, nil, p, NSZeroPoint, full, 0, then); }
 
 void wf_source(WFPanel *s, NSArray *path, WKFrameInfo *f, void (^then)(NSArray *)) {
-    ask(s.page, f, SOURCE_JS, @{ @"path": path ?: @[] }, WKContentWorld.pageWorld, ^(NSArray *r) {
+    wf_ask(s.page, f, SOURCE_JS, @{ @"path": path ?: @[] }, WKContentWorld.pageWorld, ^(NSArray *r) {
         bool good = [r isKindOfClass:NSArray.class] && r.count == 4 && [r[0] isKindOfClass:NSString.class] && [r[1] isKindOfClass:NSString.class] && [r[2] isKindOfClass:NSNumber.class] && [r[3] isKindOfClass:NSNumber.class];
         then(good && ([r[0] length] || [r[1] length]) && [r[0] length] <= 200 && [r[1] length] <= 2000 ? r : nil);
     });
@@ -229,6 +217,12 @@ void wf_follow_requests(WFPanel *s) {
     s.loads = [NSMutableDictionary new];
     if ([s.page respondsToSelector:set] && [load instancesRespondToSelector:NSSelectorFromString(@"resourceLoadID")] && [load instancesRespondToSelector:NSSelectorFromString(@"originalURL")])
         ((void (*)(id, SEL, id))[s.page methodForSelector:set])(s.page, set, s);
+}
+
+void wf_words(WFPanel *s, void (^then)(NSString *)) {
+    WFLook *l = [WFLook new];
+    l.panel = s; l.left = LETTERS; l.then = then;
+    [l look:s.page];
 }
 
 void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) { @autoreleasepool {

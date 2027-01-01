@@ -128,6 +128,12 @@ pub enum What {
     Settled { question: Question }
     /// A download, after an answer with a path.
     File { question: Question, load: Load }
+    /// What came of `Widgets.act` with this ticket.
+    Did { ticket: u32, did: Did }
+    /// An agent wants to act, and `Panel.hands` is `Asks`: answer with `Widgets.allow`.
+    Wants { ticket: u32, act: Act }
+    /// The person clicked or typed in the page while an agent used it. The agent has stopped. `Widgets.hands` gives it the page again.
+    Taken
     /// The page has closed its panel, as a sign-in does when it is done. Its id is no longer used.
     Closed
     /// Show a button that calls `Widgets.reload`.

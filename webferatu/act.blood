@@ -1,0 +1,191 @@
+/// An agent uses the page of a panel. The person sees where, keeps the mouse and the keys, and can take over at any time.
+namespace webferatu
+
+@derive(Eq, Show)
+pub enum On {
+    /// As in `Sight.text`: `e12`. It is brought into view first.
+    Name { name: str }
+    /// In points from the top left of the panel.
+    At { x: f32, y: f32 }
+}
+
+@derive(Eq, Show)
+pub enum Act {
+    Click { on: On }
+    DoubleClick { on: On }
+    Hover { on: On }
+    /// Clicks into the field and writes. `add`: behind what is there, else instead of it. A day as `2027-01-31`, a color as `#ff0000`.
+    Type { on: On, text: str, add: bool }
+    /// For what has the focus in the page: `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Home`, `End`, `PageUp`, `PageDown`.
+    Key { key: str }
+    /// In a `<select>`: the words of an option, or its value. Its menu does not open.
+    Choose { on: On, option: str }
+    /// The page, or the list around an element. In points.
+    Scroll { on: Option<On>, right: f32, down: f32 }
+    Wait { until: Until, seconds: f32 }
+}
+
+@derive(Eq, Show)
+pub enum Until {
+    /// In `Sight.text`, also in frames.
+    Text { text: str }
+    /// For CSS, in the page itself. Seen, not only there.
+    Element { selector: str }
+    /// A part of the address of a page that is loaded.
+    Address { part: str }
+    /// It asks the web for nothing.
+    Quiet
+}
+
+/// What came of an act.
+@derive(Eq, Show)
+pub enum Did {
+    Done { change: Change }
+    Not { why: Obstacle }
+}
+
+/// The page right after an act, against the page before it. Empty when nothing changed in its words.
+@derive(Eq, Show)
+pub struct Change {
+    /// It is another page now, or has another address. See `Widgets.page`.
+    pub moved: bool
+    /// It asks something: an `Asks` is there or comes.
+    pub asks: bool
+    /// Lines of `Sight.text` that are new, and those that are gone. At most 40 each.
+    pub more: Vec<str>
+    pub less: Vec<str>
+}
+
+@derive(Eq, Show)
+pub enum Obstacle {
+    /// No such element, or not any more: `see` again.
+    Gone { say: str }
+    /// Something lies on it.
+    Covered { by: str }
+    Outside { say: str }
+    /// No page, or not drawn, or it loads, or waits for the answer to its question.
+    NotReady { say: str }
+    /// Not with this element.
+    Cannot { say: str }
+    TimeUp
+    /// The person uses the page. All acts after it get this too, until you call `hands`.
+    Taken
+    /// Your app said no.
+    Refused
+}
+
+/// May an agent act in this panel?
+@derive(Copy, Eq, Show)
+pub enum Hands {
+    Free
+    /// Each act comes as `Wants` and waits for `allow`.
+    Asks
+    Off
+}
+
+/// Gives a ticket. One `Did` with it follows, after those of the acts before. Only a closed panel tells nothing.
+pub fn Widgets.act(mut w: Widgets, id: Id, move act: Act) -> u32 {
+    w.tickets += 1
+    let ticket = w.tickets
+    let .Some(i) = w.tab(id) else { return ticket }
+    w.tabs[i].acts.push(ticket)
+    if w.tabs[i].taken { w.did(i, ticket, .Not { why: .Taken }); return ticket }
+    match w.tabs[i].panel.hands {
+        .Free => w.tabs[i].asks.push(.Act { ticket, act: move act })
+        .Asks => { w.told.push(Event { id, what: .Wants { ticket, act: act.clone() } }); w.tabs[i].wants.push((ticket, move act)) }
+        .Off => w.did(i, ticket, .Not { why: .Refused })
+    }
+    if w.tabs[i].stopped is .Some(_) { w.no_acts(i, .NotReady { say: "the page has stopped" }) }
+    ticket
+}
+
+/// The answer to `Wants`. The acts go in the order of these answers.
+pub fn Widgets.allow(mut w: Widgets, ticket: u32, yes: bool) {
+    for i in 0..w.tabs.len() {
+        for k in 0..w.tabs[i].wants.len() {
+            if w.tabs[i].wants[k].0 != ticket { continue }
+            let act = w.tabs[i].wants.remove(k) ?? { return }
+            if yes { w.tabs[i].asks.push(.Act { ticket, act: act.1.clone() }) } else { w.did(i, ticket, .Not { why: .Refused }) }
+            return
+        }
+    }
+}
+
+/// Changes `Panel.hands`, and gives the page back to the agent after `Taken`. `Off` also ends what is on its way.
+pub fn Widgets.hands(mut w: Widgets, id: Id, how: Hands) {
+    let .Some(i) = w.tab(id) else { return }
+    w.tabs[i].panel.hands = how
+    w.tabs[i].taken = false
+    if how == .Off && !w.tabs[i].acts.is_empty() { w.no_acts(i, .Refused); w.tabs[i].asks.push(.NoActs) }
+}
+
+fn Widgets.did(mut w: Widgets, i: u64, ticket: u32, move did: Did) {
+    let before = w.tabs[i].acts.len()
+    w.tabs[i].acts.retain({ t => t != ticket })
+    if w.tabs[i].acts.len() < before { w.told.push(Event { id: w.tabs[i].id, what: .Did { ticket, did: move did } }) }
+}
+
+fn Widgets.no_acts(mut w: Widgets, i: u64, why: Obstacle) {
+    w.tabs[i].asks.retain({ a => !(a is .Act { .. }) })
+    w.tabs[i].wants.clear()
+    while !w.tabs[i].acts.is_empty() { let ticket = w.tabs[i].acts[0]; w.did(i, ticket, .Not { why: why.clone() }) }
+}
+
+fn Widgets.taken_over(mut w: Widgets, i: u64) {
+    w.tabs[i].taken = true
+    w.told.push(Event { id: w.tabs[i].id, what: .Taken })
+    w.no_acts(i, .Taken)
+}
+
+/// For the engine.
+struct Order { kind: u32, x: f32 = -1.0, y: f32 = -1.0, a: f32 = 0.0, b: f32 = 0.0, text: str }
+
+fn order(act: Act) -> Order {
+    match act {
+        .Click { on } => aimed(0, on, "", 0.0, 0.0)
+        .DoubleClick { on } => aimed(1, on, "", 0.0, 0.0)
+        .Hover { on } => aimed(2, on, "", 0.0, 0.0)
+        .Type { on, text, add } => aimed(3, on, text, if add { 1.0 } else { 0.0 }, 0.0)
+        .Key { key } => Order { kind: 4, text: "\u{1f}$key" }
+        .Choose { on, option } => aimed(5, on, option, 0.0, 0.0)
+        .Scroll { on, right, down } => if on is .Some(o) { aimed(6, o, "", right, down) } else { Order { kind: 6, a: right, b: down, text: "\u{1f}" } }
+        .Wait { until, seconds } => {
+            let (what, text) = match until { .Text { text } => (0.0f32, text.clone()), .Element { selector } => (1.0f32, selector.clone()), .Address { part } => (2.0f32, part.clone()), .Quiet => (3.0f32, "") }
+            Order { kind: 7, x: what, a: seconds, text: "\u{1f}${plain(text)}" }
+        }
+    }
+}
+
+fn aimed(kind: u32, on: On, text: str, a: f32, b: f32) -> Order {
+    match on {
+        .Name { name } => Order { kind, a, b, text: "${plain(name)}\u{1f}${plain(text)}" }
+        .At { x, y } => Order { kind, x: std.num.max(x, 0.0), y: std.num.max(y, 0.0), a, b, text: "\u{1f}${plain(text)}" }
+    }
+}
+
+fn plain(s: str) -> str { s.replace("\u{1f}", " ") }
+
+/// `text`: what was wrong, the words before and after.
+fn did_of(how: u64, flags: u64, text: str) -> Did {
+    let p = text.split("\u{1e}")
+    for _ in p.len()..3 { p.push("") }
+    let say = p[0].clone()
+    match how {
+        0 => .Done { change: Change { moved: flags & 1 != 0, asks: flags & 2 != 0, more: only_in(p[2], p[1]), less: only_in(p[1], p[2]) } }
+        1 => .Not { why: .Gone { say: move say } }
+        2 => .Not { why: .Covered { by: move say } }
+        3 => .Not { why: .Outside { say: move say } }
+        4 => .Not { why: .NotReady { say: move say } }
+        5 => .Not { why: .Cannot { say: move say } }
+        _ => .Not { why: .TimeUp }
+    }
+}
+
+/// The lines of `one` that `other` does not have, without the space before them.
+fn only_in(one: str, other: str) -> Vec<str> {
+    let all: Set<str> = Set.new()
+    for l in other.split("\n") { let _ = all.insert(l.trim().clone()) }
+    let out: Vec<str> = []
+    for l in one.split("\n") { if out.len() < 40 && !l.trim().is_empty() && !all.contains(l.trim()) { out.push(l.trim().clone()) } }
+    out
+}

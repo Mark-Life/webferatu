@@ -2,7 +2,7 @@
 #pragma once
 #include "widget.h"
 
-@class WFPanel, WFPointer, WFAsked, WFFile;
+@class WFPanel, WFPointer, WFAsked, WFFile, WFHands;
 @interface WFBrowser : WKWebView
 @property (nonatomic, weak) WFPanel *panel;
 @property (nonatomic) NSEvent *given;
@@ -26,6 +26,9 @@
 @property (nonatomic) double asked_web;
 @property (nonatomic) uint32_t names;
 @property (nonatomic) WFPointer *pointer;
+@property (nonatomic) WFHands *hands;
+// When a person last used the page.
+@property (nonatomic) double person;
 // What the page waits for, by number. `waiting`: who else waits for the same. `refused`: what got a no.
 @property (nonatomic) NSMutableDictionary<NSNumber *, WFAsked *> *questions;
 @property (nonatomic) NSMutableDictionary<NSString *, NSMutableArray *> *waiting;
@@ -53,6 +56,8 @@
 - (void)page_began;
 - (void)load_failed;
 - (void)ends_asking;
+// A dialog is open: the page runs no script until it has its answer.
+- (bool)stands_still;
 - (void)challenge:(NSURLAuthenticationChallenge *)c then:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))answer;
 @end
 // A download. `n`: the question where to put it. `path`: where it goes, since there is something.
@@ -74,7 +79,19 @@ void wf_follow_requests(WFPanel *s);
 void wf_at(WFPanel *s, NSPoint at, bool full, void (^then)(NSDictionary *found, WKFrameInfo *frame));
 // The component and the line that made it, when the page says so: [component, file, line, column] or nil.
 void wf_source(WFPanel *s, NSArray *path, WKFrameInfo *frame, void (^then)(NSArray *));
+// The words of `see`. Empty when the page does not answer.
+void wf_words(WFPanel *s, void (^then)(NSString *));
+void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id));
+// The tree of frames, each with `childFrames` in the order in which the page counts them. nil: nobody knows it.
+void wf_frames(WKWebView *p, void (^then)(id));
+WKFrameInfo *wf_info(id node);
 void wf_shoot(WKWebView *p, NSRect r, void (^then)(NSData *png, NSSize size));
+
+// act.m
+@interface WFPanel (Acts)
+- (void)used_by_person;
+- (void)ends_acting;
+@end
 
 // point.m
 @interface WFPointer : NSView
