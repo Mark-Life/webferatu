@@ -159,7 +159,7 @@ blood build webferatu.picture.main -o webferatu-picture
 ```
 
 ```json
-{"png":"page.png","end":"ready","width":640.0,"height":179.0,"content":179.0,"wide":640.0,"cut":false,"console":["hello {\"a\":1}"],"errors":[],"missing":[],"open":[]}
+{"png":"page.png","end":"ready","width":640.0,"height":266.0,"content":266.0,"wide":640.0,"cut":false,"console":["hello {\"a\":1}"],"errors":[],"missing":[],"open":[]}
 ```
 
 Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` tells the options. It never writes over the page itself. It took 0.9 seconds for the simple page, 2.0 for the chart, and 21 MB beside the process of the page: 5 runs each.
