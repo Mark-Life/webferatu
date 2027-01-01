@@ -105,6 +105,23 @@ Tried without use, 4 runs each: an activity that asks for low latency (68 of 187
 
 Other apps that draw on the screen keep the window server awake and hide all this. So `check --lag` puts a plain window of its own over them.
 
+### A window that gets wider
+
+WebKit draws a page in a process of its own. In a drag our frame gives it the new width, and its picture comes back about 5 ms later at best. It gives one picture in each refresh. When a page misses one, each later picture can show the width before, until something breaks the row: we saw up to 13 in a row. While the window shrinks nobody sees that, as the box cuts the page. While it grows, a strip at the right is empty.
+
+So for the time of a drag the box gets the color of `html` or `body`, if that color hides what is behind it. A page without one shows the page of `ui` there, as it does everywhere. The box itself moves with the text.
+
+![A widget while the window gets wider, in a red edge of 8 points drawn by `ui`: without the color the edge looks 17 points wide, and with it 8](docs/wide.png)
+
+Tried, to have the page itself in time, 2 to 5 drags of each, 11 of the first, on an Apple M4:
+
+| Trial | Pictures with a gap while it grows |
+|---|---|
+| Nothing | 4 to 46 % |
+| Each frame at the same time of a refresh, by a wait in the frame | 10 to 21 %. The answer of the page waits for the same thread |
+| The same by a turn of the loop in `windowWillResize:toSize:` | 0 to 2 %, but the window changes its size only in about every second refresh |
+| The same by a turn of the loop between two frames | 22 to 28 %. The size changes in each refresh, but a page that is late stays late |
+
 ### What it costs
 
 The main thread waits only in a frame that moves a widget. An app that needs time itself, measured by the review of this change, before its last fixes, with 216 frames of a scroll, one run each, on an Apple M4 at 60 pictures a second. Before / after, in ms:

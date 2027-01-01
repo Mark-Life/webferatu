@@ -158,13 +158,14 @@ static void resize_begins(NSNotification *n) {
         s.element = element_at(s.superview, [s.blood accessibilityChildren], s.stands);
         // When `ui` draws nothing, the old picture stays at the top of the window, and the widget with it.
         s.autoresizingMask = NSViewMinYMargin;
+        [s show_ground];
         [all addObject:s];
     }
     resized = all;
 }
 
 static void resize_ends(void) {
-    for (WFSlot *s in resized) s.autoresizingMask = NSViewNotSizable;
+    for (WFSlot *s in resized) { s.autoresizingMask = NSViewNotSizable; [s hide_ground]; }
     resized = nil;
 }
 

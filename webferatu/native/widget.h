@@ -34,13 +34,16 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 // `answered`: when it first answered after the last touch, 0 until then.
 @property (nonatomic) bool started, dead, asking, hung, still;
 @property (nonatomic) double touched, answered, asked, watched;
-@property (nonatomic) uint64_t turn;
+@property (nonatomic) uint64_t turn, grounds;
 - (instancetype)initAt:(uint64_t)window n:(uint32_t)n blood:(NSView *)blood;
 // The page and its box, with a place before and after it where Tab gives the keys back to Blood.
 - (void)hold_page:(WKWebView *)page;
 - (void)stand:(NSRect)all shown:(NSRect)show;
 // The size that `100vw` and `100vh` mean in a widget.
 - (void)see:(NSSize)size;
+// While the edge of the window is dragged.
+- (void)show_ground;
+- (void)hide_ground;
 - (void)hide;
 - (void)end;
 - (void)unfocus;
