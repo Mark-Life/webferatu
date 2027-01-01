@@ -13,6 +13,7 @@ uint32_t check_folder(uint8_t *out, size_t len) { @autoreleasepool {
     char at[1024]; snprintf(at, sizeof at, "%swebferatu-asks.XXXXXX", NSTemporaryDirectory().fileSystemRepresentation);
     if (!folder) { if (!mkdtemp(at)) return 0; folder = @(at); }
     for (NSString *f in @[@"one", @"two"]) [f writeToFile:[folder stringByAppendingFormat:@"/%@.txt", f] atomically:NO encoding:NSUTF8StringEncoding error:nil];
+    symlink("led", [folder stringByAppendingString:@"/link"].fileSystemRepresentation);
     NSData *d = [folder dataUsingEncoding:NSUTF8StringEncoding];
     [d getBytes:out length:MIN(len, d.length)];
     return (uint32_t)MIN(len, d.length);
@@ -51,7 +52,7 @@ uint32_t check_safe_site(void) { @autoreleasepool {
 uint32_t check_folder_ends(void) { @autoreleasepool {
     [server terminate]; server = nil;
     uint32_t more = 0;
-    for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) if (![@[@"one.txt", @"two.txt", @"key", @"cert"] containsObject:f]) more++;
+    for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil]) if (![@[@"one.txt", @"two.txt", @"link", @"key", @"cert"] containsObject:f]) more++;
     [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
     folder = nil;
     return more;

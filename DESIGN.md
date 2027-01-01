@@ -275,12 +275,12 @@ page asks ──> WebKit waits ──> Asks, with a number ──> dialog of the
 ```
 
 - **One answer.** WebKit ends the program when one of its questions gets none or two. So each waits in one list under its number, and leaves the list before it is answered.
-- **The app sends the page away** while a dialog stands: that is a no, and until the page is gone each further dialog is one too. Else a page that asks without end could not be left.
+- **The app sends the page away** while a dialog stands: that is a no, and until the page is gone each further dialog is one too. A jump inside the page, or an address that turns out to be a file, ends that: the page stays. Else a page that asks without end could not be left.
 - **Waiting is not hanging.** A page in a dialog answers nobody, nor do the pages that share its process. So they are not told as `Hung` for that time.
 - **A person stays on a page** that is not saved: WebKit then says for ever that it loads the other one. So we keep the address and `loading` of the page that is there.
 - **Sign-ins and certificates.** A page with many parts asks for each of them. The app hears one question, and all parts get its answer. A certificate that is accepted is known by its bytes, its host and its store.
 - **Camera and place.** macOS ends a program that asks without a text for it. So after a yes we look for the text first.
-- **Downloads.** WebKit writes the file, straight to the path of the app, and marks it as one from the web. We look first that nothing stands there, and remove what is half done.
+- **Downloads.** WebKit writes the file under a hidden name of our own beside the path of the app, and marks it as one from the web. When it is whole, we make an empty file at the path, which fails when anything stands there, and move ours over it. So what we write over or remove is always ours. WebKit can make its file after a stop: so a stop waits until the file is there.
 
 ## Broken pages
 

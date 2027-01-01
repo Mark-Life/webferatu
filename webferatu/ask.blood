@@ -37,7 +37,7 @@ pub enum Reply {
     Text { text: str }
     Paths { paths: Vec<str> }
     Login { name: str, password: str }
-    /// `No`, also to all that this page asks from now on, until the person clicks a link or you call `go`.
+    /// `No`, also to all that this page asks from now on, until a click of the person follows a link or you call `go`.
     NoMore
 }
 
@@ -88,6 +88,8 @@ fn Widgets.asked(mut w: Widgets, i: u64, n: u32, move by: str, move ask: Ask) {
 fn Widgets.unasked(mut w: Widgets, i: u64, n: u32) {
     let id = w.tabs[i].id
     if w.settles(i, n) { w.tabs[i].saves.retain({ s => s != n }); w.told.push(Event { id, what: .Settled { question: Question { id, n } } }) }
+    // A path that was given too late.
+    else { w.loads(i, n, .Stopped) }
 }
 
 fn Widgets.loads(mut w: Widgets, i: u64, n: u32, move load: Load) {
