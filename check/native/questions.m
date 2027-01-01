@@ -62,3 +62,29 @@ uint32_t check_without_names(uint32_t on) {
     method_setImplementation(m, on ? (IMP)no_features : real);
     return 1;
 }
+
+// WebKit asks the store or the page for a key before it takes one from the keychain. Counts that. 0: one of the two has no answer. Then this gives one, so the keychain is never used here.
+static uint32_t keys_given;
+uint32_t check_keys_given(void) { return keys_given; }
+@interface CKKeys : NSObject @end
+@implementation CKKeys
+- (void)webCryptoMasterKey:(void (^)(NSData *))then { then([NSMutableData dataWithLength:16]); }
+@end
+static CKKeys *keeper;
+static void (*set_store)(id, SEL, WKWebsiteDataStore *);
+static void with_keeper(id c, SEL s, WKWebsiteDataStore *d) { [d setValue:keeper forKey:@"_delegate"]; set_store(c, s, d); }
+static bool counted(NSString *name, NSString *call, int args) {
+    Class c = NSClassFromString(name); SEL s = NSSelectorFromString(call); Method m = class_getInstanceMethod(c, s);
+    IMP real = m ? method_getImplementation(m) : NULL;
+    void (^seen)(NSData *, void (^)(NSData *)) = ^(NSData *d, void (^then)(NSData *)) { if (d.length == 16) keys_given++; then(d ?: [NSMutableData dataWithLength:16]); };
+    IMP ours = args == 1 ? imp_implementationWithBlock(^(id me, void (^then)(NSData *)) { ((void (*)(id, SEL, id))real)(me, s, ^(NSData *d) { seen(d, then); }); })
+        : imp_implementationWithBlock(^(id me, WKWebView *w, void (^then)(NSData *)) { if (real) ((void (*)(id, SEL, id, id))real)(me, s, w, ^(NSData *d) { seen(d, then); }); else then([NSMutableData dataWithLength:16]); });
+    if (m) method_setImplementation(m, ours); else if (args == 2) class_addMethod(c, s, ours, "v@:@@?");
+    return m;
+}
+uint32_t check_guard_keychain(void) { @autoreleasepool {
+    keeper = [CKKeys new];
+    set_store = (void (*)(id, SEL, WKWebsiteDataStore *))method_setImplementation(class_getInstanceMethod(WKWebViewConfiguration.class, @selector(setWebsiteDataStore:)), (IMP)with_keeper);
+    bool page = counted(@"WFSlot", @"_webCryptoMasterKeyForWebView:completionHandler:", 2), store = counted(@"WFKeys", @"webCryptoMasterKey:", 1);
+    return page && store;
+} }

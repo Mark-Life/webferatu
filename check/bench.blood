@@ -57,6 +57,8 @@ pub extern service Probe {
     fn camera(window: u64) -> u32 = "check_camera"
     fn second_answer(window: u64, whole: u32) -> u32 = "check_second_answer"
     fn catch_questions() -> u32 = "check_catch_questions"
+    fn guard_keychain() -> u32 = "check_guard_keychain"
+    fn keys_given() -> u32 = "check_keys_given"
     fn questions() -> u32 = "check_questions"
     fn without_names(on: u32) -> u32 = "check_without_names"
     fn wide_scroll_bars() = "check_wide_scroll_bars"

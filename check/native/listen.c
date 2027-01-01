@@ -28,7 +28,9 @@ static void *answer(void *arg) {
     if (n) { b[n] = 0; sscanf(b, "%*s %511s", path); }
     note(path);
     const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : strstr(path, "svg") ? "image/svg+xml" : "text/plain";
-    const char *body = strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*');try{webkit.messageHandlers.webferatu.postMessage('message:\"from the frame\"')}catch{}</script>"
+    const char *body = strstr(path, "frame-worker") ? "<script>(async()=>{try{navigator.serviceWorker.onmessage=e=>parent.postMessage(e.data,'*');await navigator.serviceWorker.register('/worker.js');(await navigator.serviceWorker.ready).active.postMessage(1)}catch(e){parent.postMessage('error '+e,'*')}})()</script>"
+        : strstr(path, "worker.js") ? "onmessage=async e=>{try{const k=await crypto.subtle.generateKey({name:'AES-GCM',length:128},false,['encrypt']),wait=r=>new Promise((y,n)=>{r.onsuccess=()=>y(r.result);r.onerror=()=>n(r.error)}),r=indexedDB.open('w',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');const d=await wait(r);await wait(d.transaction('s','readwrite').objectStore('s').put(k,1));e.source.postMessage('stored '+(await wait(d.transaction('s').objectStore('s').get(1))).type)}catch(x){e.source.postMessage('error '+x)}}"
+        : strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*');try{webkit.messageHandlers.webferatu.postMessage('message:\"from the frame\"')}catch{}</script>"
         : strstr(path, "step") ? "step()" : strstr(path, "svg") ? "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='100'><rect width='600' height='100' fill='#0f0'/></svg>" : "";
     const char *wait = strstr(path, "wait=");
     if (wait) usleep((useconds_t)(atof(wait + 5) * 1e6));

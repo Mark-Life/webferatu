@@ -77,6 +77,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) NSMutableDictionary<NSNumber *, id> *frames;
 @property (nonatomic) NSSet *there;
 @property (nonatomic) uint64_t traffic;
+// For the keys that its page stores. It ends with the widget, as its store does.
+@property (nonatomic) NSData *secret;
 @property (nonatomic) NSSize view;
 // Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
 @property (nonatomic) NSRect stands;
@@ -133,6 +135,8 @@ void wf_moved(uint64_t window);
 
 // page.m
 WKWebViewConfiguration *wf_configuration(WFSlot *slot);
+// What locks the crypto keys that pages of this store keep. Without it WebKit puts one into the keychain of the person.
+void wf_keep_keys(WKWebsiteDataStore *s, NSData *key);
 WKContentWorld *wf_world(void);
 bool wf_app_shortcut(NSEvent *e, uint32_t *letter);
 

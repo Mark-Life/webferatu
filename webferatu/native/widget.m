@@ -207,6 +207,14 @@ static NSString *without_fragment(NSURL *u) { return [u.absoluteString component
     [self link:a.request.URL]; return nil;
 }
 - (void)webView:(WKWebView *)w requestMediaCapturePermissionForOrigin:(WKSecurityOrigin *)o initiatedByFrame:(WKFrameInfo *)f type:(WKMediaCaptureType)t decisionHandler:(void (^)(WKPermissionDecision))answer { answer(WKPermissionDecisionDeny); }
+// With it WebKit locks a key that a page stores or copies. Without an answer WebKit makes one and puts it into the login keychain of the person.
+- (NSData *)secret {
+    if (!_secret) { NSMutableData *d = [NSMutableData dataWithLength:16]; arc4random_buf(d.mutableBytes, d.length); _secret = d; }
+    return _secret;
+}
+- (void)_webCryptoMasterKeyForWebView:(WKWebView *)w completionHandler:(void (^)(NSData *))answer {
+    answer(self.secret);
+}
 - (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n { self.loaded = true; [self watch]; }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { if (!self.dead) [self stop:CRASHED]; }
 @end
