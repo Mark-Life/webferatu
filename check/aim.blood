@@ -60,8 +60,8 @@ fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
         b.yes("  and the rest is not marked", s.text.contains("\"plain words\"\n") && !s.silent)
     } else { b.yes("it is seen", false) }
 
-    let _ = b.ask(mut r, id, "let e=document.body;for(let i=0;i<320;i++)e=e.appendChild(document.createElement('div'));e.textContent='DEEP';return 1")
-    b.yes("deeper than 300 elements: that is said", if b.sight(mut r, id) is .Some(s) { s.cut && !s.text.contains("DEEP") } else { false })
+    let _ = b.ask(mut r, id, "let e=document.body;for(let i=0;i<320;i++)e=e.appendChild(document.createElement('nav'));e.textContent='DEEP';return 1")
+    b.yes("deeper than 300 lines in each other: that is said", if b.sight(mut r, id) is .Some(s) { s.cut && !s.text.contains("DEEP") } else { false })
 
     b.web.pick(id, true)
     b.wait(mut r, 0.1)
