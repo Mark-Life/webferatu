@@ -41,7 +41,7 @@ fn pictures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sy
     let window = r.window_handle(ui.app.MAIN)
     let host = "127.0.0.1:${Probe.listen()}"
     rest(mut b, mut r, host)
-    late_data(mut b, mut r, host)
+    late_data(mut b, mut r, host, 3)
     live(mut b, mut r)
     bad(mut b, mut r, host)
     without_window(mut b, mut r, host)
@@ -134,9 +134,9 @@ fn rest(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs {
 /// Red until all has come. `get` asks for something that takes so many seconds, `go` makes it green.
 const WAITS: str = "<body style='margin:0'><div id=d style='height:100px;background:#f00'></div><script>const U='http://@HOST@/',go=()=>d.style.background='#0f0',get=s=>fetch(U+'wait='+s),late=f=>onload=()=>setTimeout(f,300);@SCRIPT@</script>"
 
-/// Pages that ask again, or later, or draw some time after the answer. All at once and three times: what is right by chance is not right.
-fn late_data(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    for round in 1..4u64 {
+/// Pages that ask again, or later, or draw some time after the answer. All at once and in some rounds: what is right by chance is not right.
+fn late_data(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str, rounds: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for round in 1..rounds + 1 {
         let asked: Vec<(str, webferatu.Id)> = []
         for (name, script) in [
             ("two requests, one after the other", "get(.5).then(()=>get(2)).then(go)")
@@ -164,6 +164,8 @@ fn live(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     let looks = LOOKS.replace("<input type=range>", "")
     for dark in [false, true] {
         let theme = if dark { webferatu.Theme.dark() } else { webferatu.Theme.light() }
+        // On Windows the picture has the color of the app behind the widget.
+        b.page.dark = dark
         let id = b.show(mut r, looks, webferatu.Options { theme: theme.clone() })
         let scale = std.num.parse_f64(b.ask(mut r, id, "return devicePixelRatio")) ?? 1.0
         b.wait(mut r, 0.3)
@@ -178,6 +180,7 @@ fn live(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
         b.yes("  control: one number is another", Probe.unlike(other.png, p.png, 8) > 0.0)
         b.end(mut r, id)
     }
+    b.page.dark = false
 
     b.page.above = 60
     let id = b.show(mut r, "<style>body{background:#f00}</style><button id=b onclick=\"document.body.style.background='#0f0';console.log('pressed')\">x</button><div style='height:900px'>", webferatu.Options {})

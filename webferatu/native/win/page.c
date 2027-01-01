@@ -51,9 +51,9 @@ static void answered(Slot *s, void *result, void *json, uint32_t data) {
 }
 
 // Not by ExecuteScript: for a page that is a click of a person, so it could open links.
-static void evaluate(Slot *s, const wchar_t *text, void *when) {
+void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when) {
     char *t = wf_narrow(text);
-    wchar_t *all = t ? wf_quoted(L"{\"userGesture\":false,\"expression\":", (const uint8_t *)t, strlen(t), L"}") : NULL;
+    wchar_t *all = t ? wf_quoted(L"{\"userGesture\":false,\"expression\":", (const uint8_t *)t, strlen(t), waits ? L",\"awaitPromise\":true,\"returnByValue\":true}" : L"}") : NULL;
     if (all) CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Runtime.evaluate", all, when);
     free(all);
     free(t);
@@ -72,7 +72,7 @@ void wf_watch(Window *w) {
         void *w = wf_when(s->life, answered, 0);
         if (!w) continue;
         s->asked = now;
-        evaluate(s, L"1", w);
+        wf_ask(s, L"1", false, w);
         RELEASE(w);
     }
 }
@@ -84,7 +84,7 @@ static void ran(Slot *s, void *result, void *json, uint32_t ticket) {
 
 static void run_now(Slot *s, const wchar_t *text, uint32_t ticket) {
     void *w = ticket ? wf_when(s->life, ran, ticket) : NULL;
-    evaluate(s, text, w);
+    wf_ask(s, text, false, w);
     RELEASE(w);
 }
 
@@ -123,7 +123,8 @@ static void hear(Slot *s, char *t) {
     else if (starts(t, "answer:")) {
         uint32_t ticket = 0, good = 0; int at = 0;
         if (sscanf(t + 7, "%u:%u:%n", &ticket, &good, &at) >= 2 && at) wf_note(s, ANSWER, ticket, good, 0, 0, t + 7 + at);
-    } else if (starts(t, "log:") || starts(t, "info:") || starts(t, "warn:") || starts(t, "error:") || starts(t, "debug:")) wf_note(s, LINE, 0, 0, 0, 0, t);
+    } else if (starts(t, "error:not loaded: ")) wf_missing(s, t + 18);
+    else if (starts(t, "log:") || starts(t, "info:") || starts(t, "warn:") || starts(t, "error:") || starts(t, "debug:")) wf_note(s, LINE, 0, 0, 0, 0, t);
 }
 
 static void told(Slot *s, void *sender, void *args, uint32_t data) {
@@ -298,11 +299,13 @@ static void tool(Slot *s, const wchar_t *session, const wchar_t *name, const wch
 }
 
 // A window to choose a file would be one of the system. Without `Page.enable` the second call changes nothing.
-// A frame of another site is a page of its own for these tools, and so are the frames in it.
+// A frame of another site is a page of its own for these tools, and so are the frames in it, and workers. For a picture each waits until all it asks for is heard.
 static void no_files_in(Slot *s, const wchar_t *session) {
     tool(s, session, L"Page.enable", L"{}");
     tool(s, session, L"Page.setInterceptFileChooserDialog", L"{\"enabled\":true,\"cancel\":true}");
-    tool(s, session, L"Target.setAutoAttach", L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
+    if (s->follows) tool(s, session, L"Network.enable", L"{}");
+    tool(s, session, L"Target.setAutoAttach", s->follows ? L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}" : L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
+    if (*session) tool(s, session, L"Runtime.runIfWaitingForDebugger", L"{}");
 }
 
 static void frame_came(Slot *s, void *sender, void *args, uint32_t data) {
@@ -357,6 +360,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     wf_commit(s->in);
     enum { ANY = 0, ANYWHERE = -1 };
     bool good = SUCCEEDED(CALL(s->view, VIEW_FILTER, (void *, const wchar_t *, int, int), ADDRESS L"*", ANY, ANYWHERE));
+    if (s->follows) wf_follow_loads(s);
     no_files(s);
     if (s->kind != ALL_OF_IT) good = good && script(s, WF_GUARD_JS, NULL);
     good = good && script(s, WF_NO_QUESTIONS_JS, NULL) && script(s, PAGE, scripted);

@@ -52,6 +52,16 @@ typedef struct Slot {
     uint32_t owed;
     // What Blood has not read.
     uint32_t unread, heavy;
+    // Pixels of its picture for one point, when nobody sees it. 0: it is in a window of the app.
+    float room;
+    // Pictures that are being taken of it. Until then it is not hidden.
+    uint32_t shots;
+    // What it asks the web for, if `follows`. `traffic` counts what began or ended.
+    bool follows;
+    struct Load *loads;
+    uint64_t traffic;
+    struct Text *missing;
+    uint32_t missing_count;
 } Slot;
 
 // window.c
@@ -61,6 +71,8 @@ Slot *wf_find(uint64_t window, uint32_t n);
 Slot *wf_living(uint64_t life);
 void wf_stand(Slot *s);
 void wf_commit(Window *w);
+// What the app has painted behind it.
+void wf_paint_ground(Slot *s);
 
 // input.c
 LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data);
@@ -83,12 +95,28 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data);
 void wf_close_controller(void *composition);
 void wf_end(Slot *s);
 void wf_used(Slot *s);
+// Runs a script in the page. `waits`: for its promise, and the answer has the value.
+void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when);
 // Asks each page in this window for an answer, and tells which gave none.
 void wf_watch(Window *w);
 // An event of WebView2: `object` has the method `place` that takes who wants to hear it.
 void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
 
+// loads.c
+void wf_follow_loads(Slot *s);
+void wf_forget_loads(Slot *s);
+// Tells the addresses without an answer.
+void wf_tell_open(Slot *s);
+void wf_missing(Slot *s, const char *what);
+
+// json.c: each gives NULL for what is not there. The caller frees a text and bytes.
+const wchar_t *wf_member(const wchar_t *object, const wchar_t *name);
+wchar_t *wf_string(const wchar_t *value);
+uint8_t *wf_bytes(const wchar_t *base64, size_t *len);
+
 // notes.c
+// Takes `png`.
+void wf_picture(Slot *s, double width, double height, int why, uint8_t *png, size_t len);
 void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text);
 void wf_line(Slot *s, const char *level, const char *text);
 void wf_forget(uint64_t window, uint32_t n);

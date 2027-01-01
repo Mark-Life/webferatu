@@ -10,6 +10,8 @@ pub extern service Probe {
     fn windows() -> u32 = "check_windows"
     /// For Windows: the timers of two windows at once.
     fn ticks(window: u64) = "check_ticks"
+    /// For Windows: the processor time of all browser processes until now, in ms.
+    fn busy() -> u32 = "check_busy"
     fn listen() -> u32 = "check_listen"
     /// Answers what waits for `/hold`.
     fn let_go() = "check_let_go"

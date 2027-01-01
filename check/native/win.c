@@ -183,10 +183,16 @@ static DWORD WINAPI answer(void *arg) {
     char path[512] = "(nothing-sent)";
     if (n) { b[n] = 0; sscanf(b, "%*s %511s", path); }
     note(path);
-    const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : "text/plain";
-    const char *body = strstr(path, "file-frame") ? "<input type=file style='position:fixed;inset:0;width:100%;height:100%'>" : strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*')</script>" : "";
+    const char *type = strstr(path, "frame") ? "text/html" : strstr(path, "js") ? "text/javascript" : strstr(path, "css") ? "text/css" : strstr(path, "svg") ? "image/svg+xml" : "text/plain";
+    const char *body = strstr(path, "file-frame") ? "<input type=file style='position:fixed;inset:0;width:100%;height:100%'>" : strstr(path, "frame") ? "<script>parent.postMessage('frame runs','*')</script>"
+        : strstr(path, "step") ? "step()" : strstr(path, "js-worker") ? "fetch('/wait=1').then(()=>postMessage(1))" : strstr(path, "svg") ? "<svg xmlns='http://www.w3.org/2000/svg' width='600' height='100'><rect width='600' height='100' fill='#0f0'/></svg>" : "";
+    const char *wait_for = strstr(path, "wait=");
+    if (wait_for) Sleep((DWORD)(atof(wait_for + 5) * 1000));
+    if (strstr(path, "slow")) Sleep(1000);
+    if (strstr(path, "later")) Sleep(3000);
+    if (strstr(path, "never")) Sleep(60000);
     if (n) {
-        int size = snprintf(out, sizeof out, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", type, strlen(body), body);
+        int size = snprintf(out, sizeof out, "HTTP/1.1 %s\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strstr(path, "gone") ? "404 Not Found" : "200 OK", type, strlen(body), body);
         send(c, out, size, 0);
     }
     shutdown(c, SD_SEND);

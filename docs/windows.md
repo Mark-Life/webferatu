@@ -14,7 +14,7 @@ The widgets run in WebView2, the browser part that Windows 11 has. Your code sta
 | Print, passkeys, a field or function to choose a file | nothing opens |
 | `network`, `localhost` | as on macOS, with guards of Chromium |
 | Crash, hang, `reload`, pages far from the screen end | as on macOS, but the place is gray until the page is back |
-| Pictures: `picture`, `picture_of`, the command | `.Stopped { why: .NotSupported }` |
+| Pictures: `picture`, `picture_of`, the command | as on macOS, see [below](#pictures) |
 | Panels | `.Stopped { why: .NotSupported }` |
 | The text that a person selected, as an event | never comes |
 
@@ -34,11 +34,22 @@ what you see
 - Widgets are only pictures there. So the window of Blood hears the mouse, and the engine gives it to the page, except where a layer of `ui` lies above.
 - There is one browser process for each of the three ways to reach the network, as the guards are in its command line. In `%LOCALAPPDATA%\webferatu` each has a folder that WebView2 wants. Each widget has a profile in memory of its own.
 
+## Pictures
+
+![A picture that the command made on Windows: a chart of Chart.js in a card of Tailwind, dark](windows-picture.png)
+
+- A page for a picture is in a window that is never opened and stands far off the screen. It has the same guards as a widget, and it needs no window of your app.
+- What the page asks the web for comes from the developer tools of Chromium, also for frames and workers. They tell when a page gives up a request itself. So such a page is ready early here, while on macOS it takes all of `within`.
+- `within` counts from the moment when the page begins to load. The first start of WebView2 comes before that and can take many seconds. If it takes more than 60, the answer is `Stopped`.
+- After the page has answered, the picture itself may take 15 seconds, as a large one is slow without a graphics card. An endless script still ends 2 seconds after `within`.
+- `picture_of` shows the widget on the color that your app has behind it.
+- The command on a virtual machine without a graphics card, 3 runs: 1.5 to 1.6 seconds for a simple page, 2.3 to 2.8 for the chart above. Called again at once, it sometimes takes 5 seconds more until WebView2 has started. The cause is not known.
+
 ## Limits
 
 - The widget and the picture of `ui` are sent one after the other, and nothing ties the two. So in a scroll a widget can stand beside its place for a moment. On a virtual machine without a graphics card: in about 1 of 4 pictures of the screen, by at most 46 pixels. Not tried on a real one. Two cures were tried there, 3 runs each. To wait for the screen first (`DwmFlush`): 5 of 203 pictures, but each frame takes 47 ms in place of 32. To send just before the screen refreshes: 36 of 193 against 66 of 248 without, too little to keep.
 - While you drag the edge of the window, the old picture stays until you let go.
-- Our script runs in the same world as those of the page. A page with bad intent can send false heights and messages. It can do no more with that than in its own place.
+- Our script runs in the same world as those of the page. A page with bad intent can send false heights and messages, and look ready for its picture too early. It can do no more with that than in its own place.
 - `location = ...` and `reload()` in a page are stopped before a request goes out. A page with bad intent can get around that. Then it still does not leave, but the server hears of it, as with `fetch`. With `network: false` nothing goes out.
 - A page that is high by `100vh` can get a wrong height. Use `Fixed` for it.
 - A page that sends without end: your app keeps only the last height, the answers that it waits for, and 4 MB of the rest. But WebView2 has a queue of its own before that: with a million messages the app went from 100 to 493 MB for a moment.
@@ -52,5 +63,5 @@ what you see
 ```
 webferatu-check FOLDER            all, in a window on the screen, with real mouse and keys. Its pictures go into FOLDER
 webferatu-check FOLDER demo       pictures of the demo. Needs the web
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks or missing
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks, pictures or missing
 ```
