@@ -7,7 +7,7 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED, BEGAN, SAW, PICKED };
+enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @class WFSlot;
@@ -144,6 +144,7 @@ NSString *wf_text(const uint8_t *s, size_t len);
 NSString *wf_problem(NSError *e);
 bool wf_can_end(WKWebView *page);
 bool wf_kill(WKWebView *page);
+bool wf_share_process(WKWebView *a, WKWebView *b);
 // Only when no other page lives in the same process.
 void wf_end_process(WKWebView *page);
 

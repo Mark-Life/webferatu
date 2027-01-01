@@ -1,0 +1,155 @@
+/// What the page of a panel asks, and what the app answers. Nothing of it reaches a widget.
+namespace webferatu
+
+/// One question. It gets one answer. A download keeps the one of its `Save`.
+@derive(Copy, Eq, Show)
+pub struct Question { pub id: Id, n: u32 }
+
+/// The words are those of the page or its server: show them as such, beside who asks.
+@derive(Eq, Show)
+pub enum Ask {
+    /// Any answer closes it.
+    Alert { text: str }
+    /// `Yes` or `No`.
+    Confirm { text: str }
+    /// `Text`, or `Yes` for the text that is `given`, or `No`.
+    Prompt { text: str, given: str }
+    /// Something in the page is not saved. `Yes`: leave it. `No`: stay.
+    Leave
+    /// A field for files. `Paths`, whole ones. The page gets these files and nothing else.
+    Files { many: bool, folders: bool }
+    /// A download. `Paths` with one place where no file is yet, or `No`. `name` is a wish of the server. `size` in bytes, 0: not known.
+    Save { name: str, address: str, size: u64 }
+    /// A server wants a name and a password: `Login`. `again`: the last ones were wrong. `open`: others on the way can read them.
+    SignIn { realm: str, again: bool, open: bool }
+    /// The server cannot prove who it is. `Yes` counts for this certificate until the app ends.
+    Certificate { why: str }
+    /// After `Yes` macOS asks the person too, once. Your app needs a text for that in its Info.plist, or it is a `No`.
+    Capture { camera: bool, microphone: bool }
+    Place
+}
+
+@derive(Eq, Show)
+pub enum Reply {
+    /// Also what does not fit the question.
+    No
+    Yes
+    Text { text: str }
+    Paths { paths: Vec<str> }
+    Login { name: str, password: str }
+    /// `No`, also to all that this page asks from now on, until a click of the person follows a link or you call `go`.
+    NoMore
+}
+
+/// How a download goes.
+@derive(Eq, Show)
+pub enum Load {
+    /// In bytes. `of` 0: nobody knows.
+    Loading { done: u64, of: u64 }
+    Done { path: str }
+    /// Nothing of it is left.
+    Failed { why: str }
+    /// By `stop_file`, or because its panel or window is gone.
+    Stopped
+}
+
+/// Answers a question of `Asks`. Only the first answer counts.
+/// A question without an answer is a `No` after 5 minutes, when its panel is closed, and when its page is gone. Then `Settled` tells you to take your dialog away.
+pub fn Widgets.reply(mut w: Widgets, q: Question, move with: Reply) {
+    let .Some(i) = w.tab(q.id) else { return }
+    if !w.settles(i, q.n) { return }
+    if w.tabs[i].saves.contains(q.n) {
+        w.tabs[i].saves.retain({ n => n != q.n })
+        if with is .Paths { paths } && !paths.is_empty() { w.tabs[i].files.push(q.n) }
+    }
+    w.tabs[i].asks.push(.Reply { n: q.n, with: move with })
+}
+
+/// Stops a download and removes what there is of it. `File` with `Stopped` follows.
+pub fn Widgets.stop_file(mut w: Widgets, q: Question) {
+    let .Some(i) = w.tab(q.id) else { return }
+    if w.tabs[i].files.contains(q.n) { w.tabs[i].asks.push(.StopFile { n: q.n }) }
+}
+
+/// True when it was open.
+fn Widgets.settles(mut w: Widgets, i: u64, n: u32) -> bool {
+    let before = w.tabs[i].open.len()
+    w.tabs[i].open.retain({ o => o != n })
+    w.tabs[i].open.len() < before
+}
+
+fn Widgets.asked(mut w: Widgets, i: u64, n: u32, move by: str, move ask: Ask) {
+    let id = w.tabs[i].id
+    w.tabs[i].open.push(n)
+    if ask is .Save { .. } { w.tabs[i].saves.push(n) }
+    w.told.push(Event { id, what: .Asks { question: Question { id, n }, by: move by, ask: move ask } })
+}
+
+fn Widgets.unasked(mut w: Widgets, i: u64, n: u32) {
+    let id = w.tabs[i].id
+    if w.settles(i, n) { w.tabs[i].saves.retain({ s => s != n }); w.told.push(Event { id, what: .Settled { question: Question { id, n } } }) }
+    // A path that was given too late.
+    else { w.loads(i, n, .Stopped) }
+}
+
+fn Widgets.loads(mut w: Widgets, i: u64, n: u32, move load: Load) {
+    let id = w.tabs[i].id
+    if !w.tabs[i].files.contains(n) { return }
+    if !(load is .Loading { .. }) { w.tabs[i].files.retain({ f => f != n }) }
+    w.told.push(Event { id, what: .File { question: Question { id, n }, load: move load } })
+}
+
+/// Its window is gone, and the page with it.
+fn Widgets.no_asks(mut w: Widgets, i: u64) {
+    w.tabs[i].asks.retain({ a => !(a is .Reply { .. }) && !(a is .StopFile { .. }) })
+    while !w.tabs[i].open.is_empty() { let n = w.tabs[i].open[0]; w.unasked(i, n) }
+    while !w.tabs[i].files.is_empty() { let n = w.tabs[i].files[0]; w.loads(i, n, .Stopped) }
+}
+
+/// For the engine: what it is, and its texts with a zero between them.
+fn coded(r: Reply) -> (u32, str) {
+    match r {
+        .No => (0, "")
+        .Yes => (1, "")
+        .Text { text } => (2, text.replace("\0", " "))
+        .Paths { paths } => if paths.is_empty() { (0, "") } else { (3, between(paths)) }
+        .Login { name, password } => (4, between([name.clone(), password.clone()]))
+        .NoMore => (5, "")
+    }
+}
+
+fn between(all: [str]) -> str {
+    let out = ""
+    for i in 0..all.len() { if i > 0 { out.push("\0") }; out.push(all[i].replace("\0", " ")) }
+    out
+}
+
+/// `text`: who asks, then the texts of the question.
+fn ask_of(kind: u64, flags: u64, size: f64, text: str) -> (str, Ask) {
+    let p = text.split("\u{1f}")
+    for _ in p.len()..3 { p.push("") }
+    let (one, two) = (p[1].clone(), p[2].clone())
+    let (first, second) = (flags & 1 != 0, flags & 2 != 0)
+    let ask: Ask = match kind {
+        0 => .Alert { text: move one }
+        1 => .Confirm { text: move one }
+        2 => .Prompt { text: move one, given: move two }
+        3 => .Leave
+        4 => .Files { many: first, folders: second }
+        5 => .Save { name: move one, address: move two, size: size.to_u64() }
+        6 => .SignIn { realm: move one, again: first, open: !second }
+        7 => .Certificate { why: move one }
+        8 => .Capture { camera: first, microphone: second }
+        _ => .Place
+    }
+    (p[0].clone(), move ask)
+}
+
+fn load_of(state: u64, done: f64, of: f64, move text: str) -> Load {
+    match state {
+        0 => .Loading { done: done.to_u64(), of: of.to_u64() }
+        1 => .Done { path: move text }
+        2 => .Failed { why: move text }
+        _ => .Stopped
+    }
+}

@@ -1,0 +1,332 @@
+/// What a page asks gets the answer of the app, once. Nothing opens a window of macOS, and a file goes only where the app said.
+namespace webferatu.check
+
+struct Asked { question: webferatu.Question, by: str, ask: webferatu.Ask }
+
+/// The first question of this panel that nobody took yet.
+fn Bench.question(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> Option<Asked> needs { ui.WindowHost, webferatu.Engine } {
+    let found = b.until(mut r, id, LONG) { w => w is .Asks { .. } }
+    let .Some(what) = found else { return .None }
+    let .Asks { question, by, ask } = what else { return .None }
+    b.seen.retain({ e => !(e.what is .Asks { question: q, .. } && q == question) })
+    .Some(Asked { question, by: by.clone(), ask: ask.clone() })
+}
+
+/// The next question is this one, and gets this answer.
+fn Bench.replies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: webferatu.Ask, id: webferatu.Id, move with: webferatu.Reply) -> Option<webferatu.Question> needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let .Some(a) = b.question(mut r, id) else { b.is(what, "$want", "no question"); return .None }
+    b.is(what, "$want", "${a.ask}")
+    b.web.reply(a.question, move with)
+    .Some(a.question)
+}
+
+fn Bench.answered(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, id: webferatu.Id, mine: u32) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let got = b.until(mut r, id, LONG) { w => if w is .Answer { ticket, .. } { ticket == mine } else { false } }
+    b.is(what, want, if got is .Some(w) && w is .Answer { result, .. } && result is .Ok(s) { s.clone() } else { "nothing" })
+}
+
+fn settled(w: webferatu.What) -> bool { w is .Settled { .. } }
+
+fn folder() -> str needs { Probe } {
+    let bytes: Vec<u8> = Vec.filled(1024, 0)
+    let n = Probe.folder(mut bytes)
+    std.text.from_utf8(bytes.slice(0, n.to_u64())) ?? ""
+}
+
+fn asks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let safe = Probe.catch_questions() == 1 && Probe.catch_file_windows() == 1
+    b.yes("questions and file windows of macOS can be caught", safe)
+    let own = folder()
+    if !safe || own.is_empty() { b.yes("a folder of its own", false); return }
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    dialogs(mut b, mut r, id, at)
+    goes(mut b, mut r, id, at)
+    gives(mut b, mut r, id, at, own)
+    saves(mut b, mut r, id, at, own)
+    own_files(mut b, mut r, id, at, own)
+    still(mut b, mut r, id, at)
+    let port = signs(mut b, mut r, id, at)
+    forgets(mut b, mut r, at, port)
+    ends(mut b, mut r, id, at)
+    b.is("no question and no window of macOS", "0 0", "${Probe.questions()} ${Probe.file_windows()}")
+    b.is("and no more files than the app said", "2", "${Probe.folder_ends()}")
+}
+
+fn dialogs(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let one = b.web.run(id, "alert('done');return 1")
+    let .Some(a) = b.question(mut r, id) else { b.yes("alert", false); return }
+    b.is("alert, with who asks", "$at ${webferatu.Ask.Alert { text: "done" }}", "${a.by} ${a.ask}")
+    b.wait(mut r, 0.2)
+    b.is("  the page waits for the answer", "0", "${b.count(id) { w => w is .Answer { .. } }}")
+    b.web.reply(a.question, .Yes)
+    b.answered(mut r, "  and goes on after it", "1", id, one)
+    let sure = b.web.run(id, "return [confirm('sure?'),confirm('sure?')]")
+    let sure_ask: webferatu.Ask = .Confirm { text: "sure?" }
+    let _ = b.replies(mut r, "confirm", sure_ask, id, .Yes)
+    let _ = b.replies(mut r, "  once more", sure_ask, id, .No)
+    b.answered(mut r, "  each has its own answer", "[true,false]", id, sure)
+    let named = b.web.run(id, "return [prompt('name?','Ann'),prompt('name?','Ann'),prompt('name?','Ann')]")
+    let name_ask: webferatu.Ask = .Prompt { text: "name?", given: "Ann" }
+    let _ = b.replies(mut r, "prompt: a text", name_ask, id, .Text { text: "Bo \"ü\"" })
+    let _ = b.replies(mut r, "  the one that is given", name_ask, id, .Yes)
+    let _ = b.replies(mut r, "  none", name_ask, id, .No)
+    b.answered(mut r, "  all three", "[\"Bo \\\"ü\\\"\",\"Ann\",null]", id, named)
+
+    Probe.patience(0.4)
+    b.seen.clear()
+    let late = b.web.run(id, "return confirm('late?')")
+    let .Some(l) = b.question(mut r, id) else { b.yes("a question without an answer", false); return }
+    b.answered(mut r, "the app never answers: no", "false", id, late)
+    b.yes("  and it hears that", b.until(mut r, id, LONG) { w => w == .Settled { question: l.question } } is .Some(_))
+    Probe.patience(300.0)
+
+    b.web.go(id, .To { address: "$at/nags" })
+    for _ in 0..3 { if b.question(mut r, id) is .Some(q) { b.web.reply(q.question, .Yes) } else { b.yes("a page that asks without end", false) } }
+    let .Some(last) = b.question(mut r, id) else { return }
+    b.web.reply(last.question, .NoMore)
+    b.becomes(mut r, "a page that asks without end goes on by itself", "true", id, "return n==500")
+    b.is("  and the app hears nothing of that", "0", "${b.count(id) { w => w is .Asks { .. } }}")
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "  the next page", "page b", id)
+    let again = b.web.run(id, "return confirm('you?')")
+    let _ = b.replies(mut r, "  may ask again", .Confirm { text: "you?" }, id, .Yes)
+    b.answered(mut r, "  and has its answer", "true", id, again)
+}
+
+fn goes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.seen.clear()
+    let _ = b.web.run(id, "confirm('old');confirm('older')")
+    b.yes("a page asks", b.question(mut r, id) is .Some(_))
+    b.web.go(id, .To { address: "$at/a" })
+    b.titled(mut r, "  and is sent away: the next one comes", "page a", id)
+    b.is("  that question is over, and it asked no other", "1 0", "${b.count(id) { w => settled(w) }} ${b.count(id) { w => w is .Asks { .. } }}")
+
+    b.web.go(id, .To { address: "$at/unsaved" })
+    b.titled(mut r, "a page with something that is not saved", "unsaved", id)
+    b.press(mut r)
+    b.becomes(mut r, "  a person works in it", "true", id, "return !!self.used")
+    b.web.go(id, .To { address: "$at/b" })
+    let _ = b.replies(mut r, "  it asks before it goes", .Leave, id, .No)
+    b.wait(mut r, 0.5)
+    b.is("  no: it stays, with its address", "unsaved $at/unsaved false", "${b.web.page(id).title} ${b.web.page(id).address} ${b.web.page(id).loading}")
+    b.web.go(id, .To { address: "$at/b" })
+    let _ = b.replies(mut r, "  again", .Leave, id, .Yes)
+    b.titled(mut r, "  yes: it goes", "page b", id)
+}
+
+fn gives(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str, own: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let what = "return Promise.all([...f.files].map(async x=>x.name+':'+await x.text())).then(x=>x.join())"
+    b.web.go(id, .To { address: "$at/file" })
+    b.titled(mut r, "a page with a field for files", "file", id)
+    b.press(mut r)
+    let _ = b.replies(mut r, "a click on it asks the app", .Files { many: false, folders: false }, id, .No)
+    b.titled(mut r, "  no", "no file", id)
+    b.press(mut r)
+    let _ = b.replies(mut r, "  two, where one may be", .Files { many: false, folders: false }, id, .Paths { paths: ["$own/one.txt", "$own/two.txt"] })
+    b.titled(mut r, "  the page has a file", "a file", id)
+    b.is("  the first", "\"one.txt:one\"", b.ask(mut r, id, what))
+    let _ = b.ask(mut r, id, "f.multiple=true;f.value='';document.title='more';return 1")
+    b.press(mut r)
+    let _ = b.replies(mut r, "a field for more than one", .Files { many: true, folders: false }, id, .Paths { paths: ["$own/two.txt", "$own/none.txt", own.clone(), "$own/one.txt"] })
+    b.titled(mut r, "  the page has files", "a file", id)
+    b.is("  those that are there, and no folder", "\"two.txt:two,one.txt:one\"", b.ask(mut r, id, what))
+}
+
+fn Bench.load(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, q: webferatu.Question, right: |webferatu.Load| -> bool) -> str needs { ui.WindowHost, webferatu.Engine } {
+    let got = b.until(mut r, q.id, LONG) { w => if w is .File { question, load } { question == q && right(load) } else { false } }
+    if got is .Some(w) && w is .File { load, .. } { "$load" } else { "nothing" }
+}
+
+fn saves(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str, own: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page", "page b", id)
+    b.web.go(id, .To { address: "$at/zip" })
+    let zip: webferatu.Ask = .Save { name: "zip.zip", address: "$at/zip", size: 2 }
+    let _ = b.replies(mut r, "a file that is no page: where to?", zip, id, .No)
+    b.wait(mut r, 0.3)
+    b.is("  no: the page stays, and there is no event", "page b 0", "${b.web.page(id).title} ${b.count(id) { w => w is .File { .. } }}")
+    b.web.go(id, .To { address: "$at/zip" })
+    if b.replies(mut r, "  again", zip, id, .Paths { paths: ["$own/got.zip"] }) is .Some(q) {
+        b.is("  it is there", "${webferatu.Load.Done { path: "$own/got.zip" }}", b.load(mut r, q) { l => l is .Done { .. } })
+        b.is("  whole, and macOS knows that it is from the web", "1000002", "${Probe.file("$own/got.zip").to_i64()}")
+    }
+    b.web.go(id, .To { address: "$at/zip" })
+    if b.replies(mut r, "  a third time", zip, id, .Paths { paths: ["$own/one.txt"] }) is .Some(q) {
+        b.is("  a file that is there", "${webferatu.Load.Failed { why: "there is already a file with this name" }}", b.load(mut r, q) { _ => true })
+        b.is("  is as before", "3", "${Probe.file("$own/one.txt").to_i64()}")
+    }
+    b.web.go(id, .To { address: "$at/named" })
+    let _ = b.replies(mut r, "a page that is to be saved, with a bad name", .Save { name: "_.profile", address: "$at/named", size: 20 }, id, .No)
+
+    b.web.go(id, .To { address: "$at/slow" })
+    if b.replies(mut r, "a slow one", .Save { name: "slow", address: "$at/slow", size: 300000 }, id, .Paths { paths: ["$own/slow"] }) is .Some(q) {
+        b.yes("  tells how far it is", b.load(mut r, q) { l => if l is .Loading { done, of } { done > 0 && done < of && of == 300000 } else { false } } != "nothing")
+        b.is("  nothing stands there before it is whole", "-1", "${Probe.file("$own/slow").to_i64()}")
+        b.web.stop_file(q)
+        b.is("  it is stopped", "${webferatu.Load.Stopped}", b.load(mut r, q) { l => !(l is .Loading { .. }) })
+        b.is("  nothing of it is left", "-1", "${Probe.file("$own/slow").to_i64()}")
+    }
+    b.web.go(id, .To { address: "$at/broken" })
+    if b.replies(mut r, "one that breaks off", .Save { name: "broken", address: "$at/broken", size: 300000 }, id, .Paths { paths: ["$own/broken"] }) is .Some(q) {
+        b.yes("  has failed", b.load(mut r, q) { l => l is .Failed { .. } } != "nothing")
+        b.is("  nothing of it is left", "-1", "${Probe.file("$own/broken").to_i64()}")
+    }
+}
+
+/// A file that this download did not make stays.
+fn own_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str, own: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let taken = "${webferatu.Load.Failed { why: "there is already a file with this name" }}"
+    b.web.go(id, .To { address: "$at/slow" })
+    let .Some(one) = b.question(mut r, id) else { b.yes("two downloads", false); return }
+    b.web.go(id, .To { address: "$at/zip" })
+    let .Some(two) = b.question(mut r, id) else { b.yes("two downloads", false); return }
+    for q in [one.question, two.question] { b.web.reply(q, .Paths { paths: ["$own/same"] }) }
+    b.is("two downloads to one place: the first that is whole", "${webferatu.Load.Done { path: "$own/same" }}", b.load(mut r, two.question) { l => !(l is .Loading { .. }) })
+    b.is("  the other", taken, b.load(mut r, one.question) { l => !(l is .Loading { .. }) })
+    b.is("  and the file is there", "1000002", "${Probe.file("$own/same").to_i64()}")
+    b.web.go(id, .To { address: "$at/zip" })
+    if b.question(mut r, id) is .Some(a) {
+        b.web.reply(a.question, .Paths { paths: ["$own/link"] })
+        b.is("a link that leads to nothing is something", taken, b.load(mut r, a.question) { _ => true })
+        b.yes("  and stays", Probe.file("$own/link") >= 0.0)
+    } else { b.yes("a link", false) }
+    b.web.go(id, .To { address: "$at/slow" })
+    if b.question(mut r, id) is .Some(a) {
+        b.web.reply(a.question, .Paths { paths: ["$own/never"] })
+        b.web.stop_file(a.question)
+        b.is("stopped at once", "${webferatu.Load.Stopped}", b.load(mut r, a.question) { l => !(l is .Loading { .. }) })
+        b.wait(mut r, 0.5)
+    } else { b.yes("stopped at once", false) }
+
+    b.web.go(id, .To { address: "$at/turned" })
+    let _ = b.replies(mut r, "a sign that turns the letters of a name around", .Save { name: "photogpj.zip", address: "$at/turned", size: 2 }, id, .No)
+    let _ = b.ask(mut r, id, "const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['a,b']));a.download='ü'.repeat(300)+'.csv';document.body.append(a);a.click();return 1")
+    if b.question(mut r, id) is .Some(a) && a.ask is .Save { name, .. } {
+        b.is("a file that the page made: who asks", at, a.by)
+        b.yes("  a name that a folder takes: ${name.len()} bytes", name.len() > 200 && name.len() <= 255 && name.ends_with(".csv"))
+        b.web.reply(a.question, .No)
+    } else { b.yes("a file that the page made", false) }
+    let _ = b.ask(mut r, id, "const f=document.createElement('iframe');f.sandbox='allow-scripts allow-modals';f.srcdoc='<script>alert(1)</script>';document.body.append(f);return 1")
+    if b.question(mut r, id) is .Some(a) { b.is("a frame without a site: who asks", "a frame in $at", a.by); b.web.reply(a.question, .No) } else { b.yes("a frame without a site", false) }
+}
+
+/// The app sends a page away that stays after all: it may ask again.
+fn still(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.web.go(id, .To { address: "$at/a" })
+    b.titled(mut r, "a page", "page a", id)
+    let _ = b.ask(mut r, id, "self.mark=1;onclick=()=>{onclick=null;history.pushState(0,'','/b2')};return 1")
+    b.press(mut r)
+    b.becomes(mut r, "  one with more than one address", "\"/b2\"", id, "return location.pathname")
+    for (what, step) in [("back, inside of the page", webferatu.Go.Back), ("to a file", .To { address: "$at/zip" })] {
+        let _ = b.web.run(id, "confirm('first')")
+        b.yes("a page asks", b.question(mut r, id) is .Some(_))
+        b.web.go(id, step.clone())
+        if step is .To { .. } && b.question(mut r, id) is .Some(a) { b.web.reply(a.question, .No) }
+        b.wait(mut r, 0.5)
+        let mine = b.web.run(id, "return [confirm('second'),self.mark]")
+        let _ = b.replies(mut r, "  $what: it stays, and may ask", .Confirm { text: "second" }, id, .Yes)
+        b.answered(mut r, "  and has the answer", "[true,1]", id, mine)
+    }
+    let _ = b.ask(mut r, id, "onmousedown=()=>{location='#x';setTimeout(()=>{document.title='said '+confirm('again?')},100)};return 1")
+    let _ = b.web.run(id, "confirm('one')")
+    if b.question(mut r, id) is .Some(a) { b.web.reply(a.question, .NoMore) }
+    b.wait(mut r, 0.2)
+    b.press(mut r)
+    b.titled(mut r, "no more questions: also not after a click that is on no link", "said false", id)
+    let _ = b.ask(mut r, id, "onmousedown=null;document.body.innerHTML='<a href=\\'#y\\' style=\\'position:fixed;inset:0\\'>y</a>';return 1")
+    b.press(mut r)
+    b.becomes(mut r, "  a click on a link", "\"#y\"", id, "return location.hash")
+    let _ = b.web.run(id, "confirm('new')")
+    let _ = b.replies(mut r, "  it may ask again", .Confirm { text: "new" }, id, .No)
+}
+
+/// A store that is forgotten has no password and no certificate any more.
+fn forgets(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str, port: u32) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let name = "webferatu check asks"
+    let first: webferatu.Ask = .SignIn { realm: "check", again: false, open: true }
+    let id = b.web.browse("$at/secret", webferatu.Panel { store: .Named { name: name.clone() } })
+    let _ = b.replies(mut r, "a store with a name: a server wants a password", first, id, .Login { name: "ann", password: "wörd" })
+    b.titled(mut r, "  right", "open", id)
+    b.web.forget(name)
+    b.wait(mut r, 0.5)
+    b.web.go(id, .To { address: "$at/secret" })
+    let _ = b.replies(mut r, "  forgotten: it asks again", first, id, .No)
+    b.web.close(id)
+    for what in ["a certificate", "  closed and forgotten: it asks for it again"] {
+        let p = b.web.browse("https://127.0.0.1:$port/", webferatu.Panel { store: .Named { name: name.clone() } })
+        if b.question(mut r, p) is .Some(a) { b.yes(what, a.ask is .Certificate { .. }); b.web.reply(a.question, .Yes) } else { b.yes(what, false) }
+        b.titled(mut r, "  yes", "safe", p)
+        b.web.close(p)
+        b.web.forget(name)
+        b.wait(mut r, 4.0)
+    }
+}
+
+fn signs(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) -> u32 needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let (first, wrong): (webferatu.Ask, webferatu.Ask) = (.SignIn { realm: "check", again: false, open: true }, .SignIn { realm: "check", again: true, open: true })
+    b.web.go(id, .To { address: "$at/secret" })
+    let _ = b.replies(mut r, "a server wants a password", first, id, .No)
+    b.titled(mut r, "  no: its own page", "secret", id)
+    b.web.go(id, .Reload)
+    let _ = b.replies(mut r, "  again", first, id, .Login { name: "ann", password: "no" })
+    let _ = b.replies(mut r, "  a wrong one", wrong, id, .Login { name: "ann", password: "wörd" })
+    b.titled(mut r, "  the right one", "open", id)
+    b.web.go(id, .Reload)
+    b.wait(mut r, 0.5)
+    b.is("  it is asked once", "open 0", "${b.web.page(id).title} ${b.count(id) { w => w is .Asks { .. } }}")
+
+    let port = Probe.safe_site()
+    b.yes("a server with a certificate that nobody knows", port > 0)
+    if port > 0 {
+        let safe = "https://127.0.0.1:$port/"
+        b.web.go(id, .To { address: safe.clone() })
+        if b.question(mut r, id) is .Some(a) { b.is("  asks", "127.0.0.1:$port true", "${a.by} ${a.ask is .Certificate { .. }}"); b.web.reply(a.question, .No) } else { b.yes("  asks", false) }
+        b.fails(mut r, "  no", .BadCertificate, id)
+        b.web.go(id, .Reload)
+        if b.question(mut r, id) is .Some(a) { b.web.reply(a.question, .Yes) } else { b.yes("  asks again", false) }
+        b.titled(mut r, "  yes", "safe", id)
+        let other = b.web.browse(safe, webferatu.Panel { store: .Memory })
+        b.yes("  another store asks for itself", b.question(mut r, other) is .Some(_))
+        b.web.close(other)
+    }
+
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page", "page b", id)
+    let window = r.window_handle(ui.app.MAIN)
+    for (say, want) in [(webferatu.Reply.Yes, "2"), (.No, "3"), (.NoMore, "3")] {
+        b.is("camera and microphone wait for the app", "0", "${Probe.camera(window)}")
+        let _ = b.replies(mut r, "  it is asked", .Capture { camera: true, microphone: true }, id, say.clone())
+        let _ = b.until_true(mut r) { Probe.camera_said() != 0 }
+        b.is("  and answers $say", want, "${Probe.camera_said()}")
+    }
+    b.is("  no more questions: no, at once", "3", "${Probe.camera(window)}")
+    port
+}
+
+fn ends(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page", "page b", id)
+    b.seen.clear()
+    let _ = b.web.run(id, "confirm('wait')")
+    b.yes("a page asks", b.question(mut r, id) is .Some(_))
+    b.wait(mut r, 8.0)
+    b.is("  a page that waits for the app does not hang", "${Option<webferatu.Why>.None} 0", "${b.web.stopped(id)} ${b.count(id) { w => settled(w) }}")
+    b.yes("  its process ends", Probe.kill(window) == 1 && b.until(mut r, id, LONG) { w => w == .Stopped { why: .Crashed } } is .Some(_))
+    b.is("  and the question with it", "1", "${b.count(id) { w => settled(w) }}")
+    b.web.go(id, .Reload)
+    b.titled(mut r, "the page again", "page b", id)
+    b.seen.clear()
+    let _ = b.web.run(id, "confirm('wait')")
+    b.yes("  asks", b.question(mut r, id) is .Some(_))
+    let process = Probe.process(window)
+    b.web.close(id)
+    b.page.side = .None
+    b.wait(mut r, 0.1)
+    b.is("  and is closed: the question is over", "1", "${b.count(id) { w => settled(w) }}")
+    b.yes("  and its process ends", process > 0 && b.until_true(mut r) { Probe.alive(process) == 0 })
+}

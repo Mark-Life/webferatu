@@ -7,6 +7,7 @@ pub fn main() -> u8 {
         let c = webferatu.chat.Chat.new(mut web)
         let args = std.os.args()
         c.browser = webferatu.chat.Browser.new(mut web, if args.is_empty() { "localhost:3000" } else { args[0] }, webferatu.Panel {})
+        c.browser.folder = "${std.sys.Env.var("HOME") ?? ""}/Downloads"
         let r = ui.app.Runner.open<ui.app.Main, webferatu.chat.Msg>()
         defer r.close()
         while c.turn(mut web, mut r, true) {}

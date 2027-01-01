@@ -122,6 +122,12 @@ pub enum What {
     Saw { ticket: u32, sight: Sight }
     /// What the person pointed at, after `Widgets.pick`. `None`: nothing.
     Picked { found: Option<Spotted> }
+    /// The page of a panel asks something: answer with `Widgets.reply`. `by`: who asks, as `https://a.b`, or the host and the port of a server.
+    Asks { question: Question, by: str, ask: Ask }
+    /// This question needs no answer any more.
+    Settled { question: Question }
+    /// A download, after an answer with a path.
+    File { question: Question, load: Load }
     /// The page has closed its panel, as a sign-in does when it is done. Its id is no longer used.
     Closed
     /// Show a button that calls `Widgets.reload`.

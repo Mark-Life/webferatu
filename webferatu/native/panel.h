@@ -2,7 +2,7 @@
 #pragma once
 #include "widget.h"
 
-@class WFPanel, WFPointer;
+@class WFPanel, WFPointer, WFAsked, WFFile;
 @interface WFBrowser : WKWebView
 @property (nonatomic, weak) WFPanel *panel;
 @property (nonatomic) NSEvent *given;
@@ -26,9 +26,49 @@
 @property (nonatomic) double asked_web;
 @property (nonatomic) uint32_t names;
 @property (nonatomic) WFPointer *pointer;
+// What the page waits for, by number. `waiting`: who else waits for the same. `refused`: what got a no.
+@property (nonatomic) NSMutableDictionary<NSNumber *, WFAsked *> *questions;
+@property (nonatomic) NSMutableDictionary<NSString *, NSMutableArray *> *waiting;
+@property (nonatomic) NSMutableSet<NSString *> *refused;
+@property (nonatomic) uint32_t answering;
+// `muted`: the app wants no more questions of this page. `quiet`: it goes away, so no more dialogs.
+@property (nonatomic) bool muted, quiet;
+// The page was asked to go and the person stays. WebKit then says for ever that it loads.
+@property (nonatomic) bool stays;
+@property (nonatomic, readonly) bool loads_now;
+@property (nonatomic) NSMutableArray<WFFile *> *files;
 // What follows when a hanging process has ended.
 @property (nonatomic) void (^then)(void);
 @end
+
+// Something that the app is told of a page may be new.
+@interface WFPanel (Tells)
+- (void)changed;
+@end
+
+// ask.m
+@interface WFPanel (Asks)
+- (void)goes_away:(bool)stops;
+- (void)listens_again;
+- (void)page_began;
+- (void)load_failed;
+- (void)ends_asking;
+- (void)challenge:(NSURLAuthenticationChallenge *)c then:(void (^)(NSURLSessionAuthChallengeDisposition, NSURLCredential *))answer;
+@end
+// A download. `n`: the question where to put it. `path`: where it goes, since there is something.
+@interface WFFile : NSObject <WKDownloadDelegate>
+@property (nonatomic, weak) WFPanel *panel;
+@property (nonatomic) id download;
+@property (nonatomic) uint32_t n;
+// `path`: where it will be. `part`: where it is until then. `by`: who began it.
+@property (nonatomic) NSString *path, *part, *by;
+@property (nonatomic) bool over;
+@property (nonatomic) int64_t told;
+- (void)stop;
+@end
+
+// ask.m
+void wf_forgets(NSString *store);
 
 // eyes.m
 // Names of elements for an answer of the page. They are never used twice, so none of an old page fits a new one.
