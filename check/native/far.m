@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 extern void *blood_mac_nswindow(uint64_t host);
+extern NSView *wf_find(uint64_t window, uint32_t n);
 
 static uint32_t count(NSView *v, bool (^right)(NSView *)) {
     uint32_t n = right(v);
@@ -37,3 +38,14 @@ float check_where_is(uint64_t h, uint32_t i, uint32_t what) { @autoreleasepool {
     NSRect r = [box convertRect:box.bounds toView:nil];
     return (float)(what ? NSHeight(box.window.contentView.frame) - NSMaxY(r) : NSMinX(r));
 } }
+
+static WKWebView *page_of(uint64_t h, uint32_t n) { return [(id)wf_find(h, n) valueForKey:@"page"]; }
+void check_press(uint64_t h, uint32_t n, uint32_t kind) { @autoreleasepool {
+    WKWebView *p = page_of(h, n); NSPoint at = [p convertPoint:NSMakePoint(300, 20) toView:nil]; NSInteger w = p.window.windowNumber;
+    if (kind == 0) [p keyDown:[NSEvent keyEventWithType:NSEventTypeKeyDown location:at modifierFlags:0 timestamp:0 windowNumber:w context:nil characters:@"a" charactersIgnoringModifiers:@"a" isARepeat:NO keyCode:0]];
+    else if (kind == 2) [p otherMouseDown:[NSEvent mouseEventWithType:NSEventTypeOtherMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:w context:nil eventNumber:0 clickCount:1 pressure:1]];
+    else [p rightMouseDown:[NSEvent mouseEventWithType:NSEventTypeRightMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:w context:nil eventNumber:0 clickCount:1 pressure:1]];
+} }
+void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) { @autoreleasepool { [page_of(h, n) evaluateJavaScript:[[NSString alloc] initWithBytes:script length:len encoding:NSUTF8StringEncoding] completionHandler:nil]; } }
+uint32_t check_clear(uint64_t h, uint32_t n) { return page_of(h, n).alphaValue > 0; }
+uint32_t check_ready(uint64_t h, uint32_t n) { return [[(id)wf_find(h, n) valueForKey:@"ready"] boolValue]; }

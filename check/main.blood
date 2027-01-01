@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 16] = ["frames", "far", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keys"]
+const PARTS: [str; 17] = ["frames", "far", "states", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keys"]
 
 /// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, or `webferatu-check --lag PART`.
 pub fn main() -> u8 {
@@ -39,6 +39,7 @@ pub fn main() -> u8 {
                 match part {
                     "questions" => questions(mut b, mut r)
                     "far" => far(mut b, mut r)
+                    "states" => states(mut b, mut r)
                     "apart" => apart(mut b, mut r)
                     "quote" => quote(mut b, mut r)
                     "frames" => frames(mut b, mut r)

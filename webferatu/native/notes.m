@@ -45,6 +45,8 @@ static void forget_last(WFSlot *s, uint32_t kind) {
     [notes removeObjectAtIndex:i];
 }
 
+bool wf_too_long(NSString *s) { return [s lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > LONGEST; }
+
 // Said once for each load. It passes the limits itself.
 static void drop(WFSlot *s) {
     if (s.dropped) return;
@@ -53,7 +55,8 @@ static void drop(WFSlot *s) {
 }
 
 void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, double d, NSString *text) {
-    if (kind == SAVED || kind == SELECTED) forget_last(s, kind);
+    if (kind == SAVED || kind == SELECTED || kind == UNSAVED) forget_last(s, kind);
+    if (kind == SAVED) forget_last(s, UNSAVED);
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     if (talk && s.unread >= MOST) { drop(s); return; }
     NSData *bytes = [text ?: @"" dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES];

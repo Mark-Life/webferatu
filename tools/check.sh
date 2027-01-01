@@ -3,7 +3,7 @@
 set -u
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/webferatu-check.XXXXXX")
 trap 'rm -r "$work"' EXIT
-parts='pictures far apart frames quote failures localhost refusals vh memory late network keys heights messages questions'
+parts='pictures states far apart frames quote failures localhost refusals vh memory late network keys heights messages questions'
 at_once=$(($(getconf _NPROCESSORS_ONLN) / 2)); [ "$at_once" -ge 1 ] || at_once=1
 export work program="$1"
 printf '%s\n' $parts | xargs -P "$at_once" -I '{}' sh -c '"$program" {} >"$work/{}" 2>&1; echo $? >"$work/{}.end"'

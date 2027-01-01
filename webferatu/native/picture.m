@@ -6,7 +6,7 @@
 
 // A page is at rest when it looked the same for `STILL` seconds and `LOOKS` looks, and asked the web for nothing in that time. On a busy machine looks are rare, and two can be the same by chance.
 // All others get the time the app gives them. `ANSWERS` is for the picture itself: a page with an endless script never gives one.
-static const double SETTLES = 1.2, EVERY = 0.1, STILL = 0.5, ANSWERS = 2, LOADS = 10;
+static const double SETTLES = 1.2, AT_MOST = 3, EVERY = 0.1, STILL = 0.5, ANSWERS = 2, LOADS = 10;
 enum { READY = 0, IS_MOVING, TIME_UP, NOW, WAITING, NO_ANSWER, LOOK = 400, LOOKS = 4 };
 enum { MOST_MISSING = 200, LONGEST_MISSING = 2000 };
 
@@ -68,10 +68,10 @@ static void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
 @property (nonatomic) uint64_t traffic;
 @property (nonatomic) int restless;
 @property (nonatomic) bool done, last, loaded;
-// Instead of a picture for the app. `covered`: gets the picture, or NULL. `drawn`: wants none, and hears when the page was loaded for `SETTLES` seconds and asked for nothing.
+// Instead of a picture for the app. `covered`: gets the picture, or NULL. `drawn`: wants none, and hears when the page was there for `SETTLES` seconds and asked for nothing, at most for `AT_MOST`.
 @property (nonatomic) void (^covered)(CGImageRef, NSArray *, NSSize);
 @property (nonatomic) void (^drawn)(void);
-@property (nonatomic) double began;
+@property (nonatomic) double began, there;
 @end
 
 @implementation WFShot
@@ -99,12 +99,13 @@ static void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
     return [p respondsToSelector:NSSelectorFromString(@"_networkRequestsInProgress")] && [[p valueForKey:@"_networkRequestsInProgress"] boolValue];
 }
 
-// Two frames between two looks: a page that had no time to move is not one at rest. Older systems do not show an animation of CSS in such a look, so the page is asked too.
+// Two frames between two looks: a page that had no time to move is not one at rest. In a window of the app a page far from the screen draws none. Older systems do not show an animation of CSS in such a look, so the page is asked too.
 - (void)watch {
     wf_forget_frames(self.slot);
     if (!self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
+    if (self.drawn && !self.there) { self.there = CACurrentMediaTime(); [self in:AT_MOST do:^{ [self take:TIME_UP]; }]; }
     [self.slot.page callAsyncJavaScript:OWN_JS "if(draws)await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
-     "return own('readyState')!=='complete'||own('fonts').status!=='loaded'?0:own('getAnimations').call(document).some(a=>a.playState==='running'&&a.timeline===own('timeline'))?1:2" arguments:@{ @"draws": @(!self.drawn) } inFrame:nil inContentWorld:wf_world() completionHandler:^(NSNumber *now, NSError *e) {
+     "return own('readyState')!=='complete'||own('fonts').status!=='loaded'?0:own('getAnimations').call(document).some(a=>a.playState==='running'&&a.timeline===own('timeline'))?1:2" arguments:@{ @"draws": @(self.slot.room != nil) } inFrame:nil inContentWorld:wf_world() completionHandler:^(NSNumber *now, NSError *e) {
         if (self.last || self.done || !self.slot || self.slot.dead) return;
         self.loaded = now.intValue;
         if (!self.loaded) { [self in:EVERY do:^{ [self watch]; }]; return; }
@@ -233,7 +234,6 @@ void wf_last_picture(WFSlot *s, NSString *color, void (^then)(WFCover *)) {
 void wf_uncover_later(WFSlot *s) {
     WFShot *shot = [WFShot new]; __weak WFSlot *me = s;
     shot.slot = s; shot.drawn = ^{ [me uncover]; };
-    [shot in:LOADS do:^{ [shot take:TIME_UP]; }];
     [shot watch];
 }
 

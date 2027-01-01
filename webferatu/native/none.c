@@ -10,6 +10,7 @@ void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t 
 void webferatu_wait(double seconds) {}
 void webferatu_close(uint64_t window, uint32_t n) {}
 void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) {}
+void webferatu_stay(uint64_t window, uint32_t n) {}
 void webferatu_unselect(uint64_t window, uint32_t n) {}
 void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len, uint32_t dark) {}
 void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len) {}

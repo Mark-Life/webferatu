@@ -26,7 +26,10 @@ static NSString *const PAGE_JS =
      "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}"
      "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);"
      "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
-     "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},save(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a value longer than 1 MB was not saved'):post('saved:'+s)},saved:null,onmessage:null})})})()";
+     "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},save(value){let s;try{s=text(value)??'null'}catch(e){post('unsaved:'+show(e));return}s.length>1048576?post('unsaved:the value is longer than 1 MB'):post('saved:'+s)},saved:null,onmessage:null})})})()";
+
+// A mouse and keys are seen in `WFPage`. This hears a press or a change by VoiceOver, a menu or a pinch. Only what a person did is trusted.
+static NSString *const USED_JS = @"for(const what of ['click','input','gesturestart'])addEventListener(what,e=>{if(e.isTrusted)webkit.messageHandlers.used.postMessage(1)},true)";
 
 WKContentWorld *wf_world(void) { return [WKContentWorld worldWithName:@"webferatu"]; }
 
@@ -47,10 +50,12 @@ WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
     WKUserContentController *all = c.userContentController;
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:wf_world() name:@"size"];
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:wf_world() name:@"select"];
+    [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:wf_world() name:@"used"];
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:WKContentWorld.pageWorld name:@"webferatu"];
     [all addUserScript:[[WKUserScript alloc] initWithSource:SIZE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     [all addUserScript:[[WKUserScript alloc] initWithSource:PAGE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:WKContentWorld.pageWorld]];
     [all addUserScript:[[WKUserScript alloc] initWithSource:WF_SELECT_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
+    [all addUserScript:[[WKUserScript alloc] initWithSource:USED_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     if (slot.room) [all addUserScript:[[WKUserScript alloc] initWithSource:WF_NO_CURSOR injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:wf_world()]];
     return c;
 }
@@ -79,6 +84,7 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 - (BOOL)performKeyEquivalent:(NSEvent *)e {
     uint32_t letter;
     if (self.window.firstResponder != self || wf_app_shortcut(e, &letter)) return NO;
+    [self touch];
     return [super performKeyEquivalent:e];
 }
 - (void)keyDown:(NSEvent *)e {
@@ -93,8 +99,13 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
     }
     [super keyDown:e];
 }
-- (void)mouseDown:(NSEvent *)e { [self touch]; [super mouseDown:e]; }
-- (void)mouseUp:(NSEvent *)e { [self touch]; [super mouseUp:e]; }
+- (void)mouseDown:(NSEvent *)e { self.slot.pressed = true; [self touch]; [super mouseDown:e]; }
+- (void)mouseUp:(NSEvent *)e { self.slot.pressed = false; [self touch]; [super mouseUp:e]; }
+- (void)rightMouseDown:(NSEvent *)e { [self touch]; [super rightMouseDown:e]; }
+- (void)otherMouseDown:(NSEvent *)e { [self touch]; [super otherMouseDown:e]; }
+- (void)magnifyWithEvent:(NSEvent *)e { [self touch]; [super magnifyWithEvent:e]; }
+- (void)rotateWithEvent:(NSEvent *)e { [self touch]; [super rotateWithEvent:e]; }
+- (void)selectAll:(id)sender { [self touch]; [super selectAll:sender]; }
 - (void)willOpenMenu:(NSMenu *)menu withEvent:(NSEvent *)e {
     [super willOpenMenu:menu withEvent:e];
     [self touch];

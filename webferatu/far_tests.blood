@@ -57,7 +57,7 @@ test "the app hears of the end, and the page comes back with its height" {
         Book.give(1, .Size { content: 200.0, wide: 700.0 })
         assert w.step([FAR]) == "drop1 "
         let _ = w.events()
-        assert w.step([HERE]) == ""
+        assert w.step([HERE]) == "stay1 "
         Book.give(1, .Dropped { drawn: true })
         assert w.step([FAR]) == "" && w.events() == [Event { id: a, what: .Dropped }] && w.height(a) == 200.0
         assert w.step([FAR]) == ""
@@ -99,7 +99,7 @@ test "what is asked while there is no page" {
         assert w.step([FAR]) == "drop1 "
         w.tell(a, "1")
         w.restyle(a, Theme.dark())
-        assert w.step([FAR]) == ""
+        assert w.step([FAR]) == "stay1 "
         Book.give(1, .Dropped { drawn: true })
         let _ = w.step([FAR])
         w.picture_of(a)

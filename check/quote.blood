@@ -47,6 +47,8 @@ fn quote(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     b.page.show = [a, c]
     r.invalidate(ui.app.MAIN)
     let _ = b.ask(mut r, c, "return 1")
+    // A selection counts just after the person did something there.
+    Probe.press(window, a.number(), 2)
     let _ = b.ask(mut r, a, SELECT)
     b.yes("selected again", b.until(mut r, a, LONG) { w => chosen(w) == (Option<str>.Some("Some words")) } is .Some(_))
     b.yes("a second widget has the keys", Probe.focus_on(window, 1) == 1 && Probe.focused(window) == 0)
@@ -58,6 +60,11 @@ fn quote(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     b.yes("  the first has none any more, and the app hears it", b.until(mut r, a, LONG) { w => chosen(w) == (Option<str>.Some("")) } is .Some(_))
     b.becomes(mut r, "  nor has its page", "\"\"", a, "return getSelection()+''")
     b.is("  the second keeps its own", "\"Some words\"", b.ask(mut r, c, "return getSelection()+''"))
+    b.wait(mut r, 1.1)
+    b.seen.clear()
+    let _ = b.ask(mut r, a, SELECT)
+    b.wait(mut r, 0.3)
+    b.is("  a script in the first does not take it", "0 \"Some words\"", "${b.count(a, { w => w is .Selected { .. } })} ${b.ask(mut r, c, "return getSelection()+''")}")
     b.web.close(a)
 
     Probe.key(window, 27, 53, 0)
@@ -67,6 +74,7 @@ fn quote(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     for _ in 0..3u64 { Probe.key(window, 63234, 123, 2); b.wait(mut r, 0.1) }
     b.yes("text is selected in a field of Blood", field_selects(mut r))
     b.yes("  the widget has none any more, and the app hears it", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("")) } is .Some(_))
+    Probe.press(window, c.number(), 2)
     let _ = b.ask(mut r, c, SELECT)
     b.yes("text is selected in the widget again", b.until(mut r, c, LONG) { w => chosen(w) == (Option<str>.Some("Some words")) } is .Some(_))
     b.wait(mut r, 0.2)

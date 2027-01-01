@@ -1,0 +1,97 @@
+/// What was done in a page is never lost, whatever state it is in: with real pages, one widget for each thing that can be done. All pairs of them are in webferatu/states_tests.blood.
+namespace webferatu.check
+
+/// Counts what is done in it. New colors make it wait for the web: so does its last picture. It is no use of the page.
+const COUNTS: str = "<input id=i style='position:absolute'><script>let n=webferatu.saved?.n??0;const born=Math.random(),use=()=>n++;onkeydown=e=>{use();e.preventDefault()};onmousedown=webferatu.onmessage=use;oncontextmenu=()=>false;@LOADS@let busy='@BUSY@';new MutationObserver(()=>{if(!busy)return;const x=new XMLHttpRequest;x.open('GET',busy,false);busy='';x.send()}).observe(document.getElementById('webferatu-theme'),{childList:true,characterData:true,subtree:true});webferatu.send('ready')</script>"
+
+const DOES: [str; 10] = ["nothing", "a key", "the right button", "a change without mouse or keys", "a message", "a script", "a save that fails", "a good save", "a picture", "a reload"]
+const WHEN: [str; 4] = ["loaded", "its end has begun", "ended", "back, under its picture"]
+
+fn Bench.done(mut b: Bench, window: u64, id: webferatu.Id, what: u64) needs { Probe } {
+    match what {
+        1 => Probe.press(window, id.number(), 0)
+        2 => Probe.press(window, id.number(), 1)
+        3 => Probe.does(window, id.number(), "i.focus();document.execCommand('insertText',false,'x')&&use();i.blur()")
+        4 => b.web.tell(id, "1")
+        5 => { let _ = b.web.run(id, "use()") }
+        6 => Probe.does(window, id.number(), "use();webferatu.save(1n)")
+        7 => Probe.does(window, id.number(), "use();webferatu.save({n})")
+        8 => b.web.picture_of(id)
+        9 => b.web.reload(id)
+        _ => ()
+    }
+}
+
+fn Bench.all(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, ids: [webferatu.Id], right: |webferatu.What| -> bool) -> bool needs { ui.WindowHost, webferatu.Engine } {
+    b.till(mut r) { b => let all = true; for id in ids { if b.count(id, right) == 0 { all = false } }; all }
+}
+
+fn states(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.ghost(window)
+    let port = Probe.listen()
+    b.web.keep_loaded(0)
+    for when in 0..WHEN.len() {
+        b.page.above = 0
+        b.seen.clear()
+        let page = COUNTS.replace("@BUSY@", if when == 1 { "http://127.0.0.1:$port/x?wait=1.5" } else { "" }).replace("@LOADS@", if when == 3 { "setInterval(()=>fetch('http://127.0.0.1:$port/x'),300);" } else { "" })
+        let ids: Vec<webferatu.Id> = [b.web.open(page, webferatu.Options { height: .Fixed { points: 40.0 } }) for _ in 0..DOES.len()]
+        b.page.show = ids.clone()
+        r.invalidate(ui.app.MAIN)
+        b.yes("${WHEN[when]}: all pages are there", b.all(mut r, ids) { w => w is .Message { .. } } && b.until_true(mut r) { let all = true; for id in ids { if Probe.ready(window, id.number()) == 0 { all = false } }; all })
+        b.seen.clear()
+        if when == 1 { for id in ids { b.web.restyle(id, webferatu.Theme.dark()) }; b.turn(mut r); b.turn(mut r) }
+        if when > 0 { b.move_by(mut r, DOWN) }
+        if when > 1 { b.yes("  and have ended", b.all(mut r, ids) { w => w == .Dropped }) }
+        if when > 2 { b.move_by(mut r, 0); b.yes("  and are back", b.all(mut r, ids) { w => w is .Message { .. } } && b.until_true(mut r) { Probe.covers(window) == 10 }) }
+        b.is("  pages, and pictures on them", ["10 0", "10 0", "0 0", "10 10"][when], "${Probe.pages(window)} ${Probe.covers(window)}")
+        b.seen.clear()
+        // Without a page there is nothing to press.
+        for i in 0..ids.len() { if when != 2 || i == 0 || i == 4 || i == 5 || i > 7 { b.done(window, ids[i], i) } }
+        b.wait(mut r, if when == 1 { 2.5 } else { 0.4 })
+        b.move_by(mut r, DOWN)
+        b.yes("  the one that nobody used ends", when == 2 || b.until(mut r, ids[0], LONG) { w => w == .Dropped } is .Some(_))
+        b.wait(mut r, 0.6)
+        b.move_by(mut r, 0)
+        for i in 1..ids.len() {
+            if when == 2 && !(i == 4 || i == 5 || i > 7) { continue }
+            let may_end = i > 6
+            if !may_end { b.is("  ${DOES[i]}: the page stays", "0", "${b.count(ids[i], { w => w == .Dropped })}") }
+            b.is("    and has ${DOES[i]}", if i > 7 { "0" } else { "1" }, b.ask(mut r, ids[i], "return n"))
+            if i == 8 { b.is("    one came", "1", "${b.count(ids[i], { w => w is .Picture { .. } })}") }
+        }
+        for id in ids { b.web.close(id) }
+        b.page.show = []
+        r.invalidate(ui.app.MAIN)
+        b.turn(mut r)
+    }
+    under(mut b, mut r, window, port)
+    b.web.keep_loaded(10)
+}
+
+/// The last picture hides the page under it, until there is something to see.
+fn under(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, port: u32) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let loads = "<script>if(webferatu.saved)document.write('<script src=\"http://127.0.0.1:$port/slow.js\"></'+'script>');else webferatu.save(1)</script><p>x<script>webferatu.send(1)</script>"
+    for (name, html, most) in [("a page that asks the web without end", "<p>x<script>setInterval(()=>fetch('http://127.0.0.1:$port/x'),300);webferatu.send(1)</script>", 4.5f64), ("a click on the picture", loads, 0.0f64)] {
+        b.page.above = 0
+        let id = b.show(mut r, html, webferatu.Options {})
+        let _ = b.first_message(mut r, id)
+        b.wait(mut r, 0.2)
+        b.yes("$name: it ends", b.ends(mut r, id))
+        b.seen.clear()
+        b.move_by(mut r, 0)
+        b.yes("  and comes back", b.until_true(mut r) { Probe.pages(window) == 1 })
+        b.is("  only the picture can be seen", "1 0", "${Probe.covers(window)} ${Probe.clear(window, id.number())}")
+        if most == 0.0 {
+            Probe.press(window, id.number(), 1)
+            b.wait(mut r, 0.3)
+            b.is("  it stays until the page is there", "1 0", "${Probe.covers(window)} ${Probe.clear(window, id.number())}")
+        }
+        let _ = b.first_message(mut r, id)
+        let from = ui.WindowHost.now_ns()
+        let _ = b.until_true(mut r) { Probe.covers(window) == 0 }
+        let took = (ui.WindowHost.now_ns() - from).to_f64() / 1e9
+        b.yes("  then the page alone, after $took s", took < std.num.max(most, 0.5) && Probe.clear(window, id.number()) == 1)
+        b.end(mut r, id)
+    }
+}

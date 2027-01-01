@@ -13,7 +13,8 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
     if zoom <= 0.0 { zoom = 1.0 }
     let .Some(slot) = r.find_slot(id) else { return }
     let near = false
-    let stale = false
+    // A key a moment ago decides if a page may end.
+    let stale = w.listen()
     let away: Vec<f32> = []
     let again: f32 = 0.0
     let tops: Vec<f32> = []
@@ -27,14 +28,14 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
         }
         let selects = if lw.session.scene.eph.selection is .Some(s) { s.anchor != s.head } else { false }
         if w.one_selection(selects) { lw.session.scene.eph.selection = .None; stale = true }
-        let high = lw.session.scene.slab.v.vh
+        let window = lw.session.scene.slab.v.vh
+        let high = std.num.min(window, HIGH)
         for i in 0..w.list.len() {
             match lw.session.scene.surface(SURFACES + w.list[i].id.n) {
-                .Some(p) => { tops.push(p.rect.y); away.push(heights_away(p.rect, high)); places.push(.Some(placed(p, w.list[i].fit.view(), zoom, scale))) }
+                .Some(p) => { if heights_away(p.rect, window) < 1.0 { near = true }; tops.push(p.rect.y); away.push(heights_away(p.rect, high)); places.push(.Some(placed(p, w.list[i].fit.view(), zoom, scale))) }
                 .None => { tops.push(std.f32.INFINITY); away.push(std.f32.INFINITY); places.push(.None) }
             }
         }
-        for a in away { if a < 1.0 { near = true } }
         // `ui` shows a frame with a moved surface in our transaction, and any other by a faster road, where it can overtake. Now it takes all for moved.
         if near { lw.sh.core.last_surfaces.clear() }
         r.restore_slot(slot, move lw)

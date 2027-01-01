@@ -11,14 +11,20 @@ const FAST: f32 = 3.0
 /// Seconds between two looks at how fast it moves.
 const LOOK: f64 = 0.1
 
-/// `Waits`: the engine has nothing of it, or only its last picture (`Gone`), and an `Open` stands in `asks`.
-/// `Leaves`: the engine takes the last picture. Requests wait until the next page.
+/// `Waits`: the engine has nothing of it. `Gone`: only its last picture, or not even that.
+/// `Goes`: its page shall end. `Leaves`: the engine was asked to end it, and tells once how that went: `Dropped` or `Stays`. `Returns`: it was asked to keep it after all.
+/// Until the page is gone any use calls that off, by a person in the engine and by the app here. So no page ends that somebody has just changed.
 @derive(Copy, Eq)
-enum Stage { Waits, Live, Leaves, Gone { drawn: bool } }
+enum Stage { Waits, Live, Goes, Leaves, Returns, Gone { drawn: bool } }
+
+fn Stage.without_page(s: Stage) -> bool { s is .Waits | .Gone { .. } }
 
 /// How many pages may run at once, 10 if you do not call this. When there are more, those that were near the screen longest ago end, and begin again before they are seen.
 /// A widget that holds something of the person or the app stays: see README.md. So do all near the screen. They count too.
 pub fn Widgets.keep_loaded(mut w: Widgets, most: u64) { w.most = most }
+
+/// A window higher than this gains nothing by pages farther away: who scrolls in it is not faster.
+const HIGH: f32 = 700.0
 
 /// Where a widget in this place is, in heights of the window from its edge.
 fn heights_away(r: ui.Rect, high: f32) -> f32 { std.num.max(std.num.max(0.0 - r.y - r.h, r.y - high), 0.0) / std.num.max(high, 1.0) }
@@ -47,7 +53,7 @@ fn Widgets.choose(mut w: Widgets, away: [f32]) -> f32 {
         let (near, stage) = (away[i] <= NEAR, w.list[i].stage)
         if near { w.list[i].near_at = w.turns }
         w.list[i].far = w.list[i].shot is .None && w.list[i].runs.is_empty() && (w.list[i].pictures == 0 || stage == .Gone { drawn: true })
-        if !near || !w.list[i].far || stage == .Live || stage == .Leaves { continue }
+        if !near || !w.list[i].far || !stage.without_page() { continue }
         waiting += 1
         let most = if stage == (Stage.Gone { drawn: true }) { SLOW } else { FAST }
         if w.speed > most { continue }
@@ -63,7 +69,7 @@ fn Widgets.end_some(mut w: Widgets, away: [f32]) {
     let live: u64 = 0
     for i in 0..w.list.len() {
         if w.list[i].shot is .Some(_) { continue }
-        if w.list[i].stage == .Live || (w.list[i].stage != .Leaves && !w.list[i].far) { live += 1 }
+        if w.list[i].stage == .Live || w.list[i].stage == .Returns || (w.list[i].stage.without_page() && !w.list[i].far) { live += 1 }
     }
     while live > w.most {
         let oldest: Option<u64> = .None
@@ -73,8 +79,7 @@ fn Widgets.end_some(mut w: Widgets, away: [f32]) {
             oldest = .Some(i)
         }
         let .Some(i) = oldest else { return }
-        w.list[i].stage = .Leaves
-        w.asks.push(.Drop { n: w.list[i].id.n })
+        w.list[i].stage = .Goes
         live -= 1
     }
 }
@@ -84,21 +89,33 @@ fn Widgets.may_go(w: Widgets, i: u64) -> bool {
     w.list[i].stage == .Live && w.list[i].shot is .None && w.list[i].stopped is .None && w.list[i].runs.is_empty() && w.list[i].pictures == 0 && (!w.list[i].used || w.list[i].saves)
 }
 
+/// The app wants something of it, or it is near the screen again.
+fn Widgets.wanted(w: Widgets, i: u64) -> bool {
+    for a in w.asks { if a.of() == w.list[i].id.n { return true } }
+    w.list[i].near_at == w.turns && w.turns > 0
+}
+
+/// Its next step, before what was asked of its page.
+fn Widgets.turn(mut w: Widgets, i: u64) needs { Engine } {
+    let at = w.spot(w.list[i].id.n)
+    match w.list[i].stage {
+        .Waits | .Gone { .. } => if !w.list[i].far { w.begin(i) }
+        .Goes => if w.wanted(i) { w.list[i].stage = .Live } else { w.list[i].stage = .Leaves; Engine.drop(at, w.list[i].options.theme.background()) }
+        .Leaves => if w.wanted(i) { w.list[i].stage = .Returns; Engine.stay(at) }
+        .Live | .Returns => ()
+    }
+}
+
 /// Its page has ended. What was asked since then is for the next one.
 fn Widgets.gone(mut w: Widgets, i: u64, drawn: bool) {
-    let n = w.list[i].id.n
-    let asks: Vec<Ask> = [.Open { n }]
-    w.list[i].used = false
+    if w.list[i].stage != .Leaves && w.list[i].stage != .Returns { return }
+    w.list[i].used = w.holds(w.list[i].id.n)
     w.list[i].saves = false
-    for ask in move std.mem.take(mut w.asks) {
-        if ask is .Tell { n: other, .. } && other == n { w.list[i].used = true }
-        asks.push(move ask)
-    }
-    w.asks = move asks
     w.list[i].stage = .Gone { drawn }
     w.list[i].drawn = drawn
     w.list[i].far = true
     w.unselected(i)
+    if w.list[i].stopped is .Some(_) { w.list[i].stopped = .None; w.told.push(Event { id: w.list[i].id, what: .Awake }) }
     w.told.push(Event { id: w.list[i].id, what: .Dropped })
 }
 
@@ -109,19 +126,15 @@ fn blank_color(dark: bool) -> ui.Color { if dark { ui.Color { r: 1.0, g: 1.0, b:
 fn Widgets.blank(w: Widgets, i: u64) -> bool { !w.list[i].drawn && w.list[i].stopped is .None }
 
 fn Widgets.opens(w: Widgets) -> bool {
-    for ask in w.asks { if ask is .Open { .. } && !w.held(ask, false) { return true } }
+    for x in w.list { if x.stage.without_page() && !x.far { return true } }
     false
 }
 
-/// Waits for a page, or for a window.
-fn Widgets.held(w: Widgets, ask: Ask, only_unseen: bool) -> bool {
-    let n = match ask { .Close { hidden: away, .. } => return only_unseen && !away, .Open { n } | .Drop { n } | .Style { n } | .Tell { n, .. } | .Run { n, .. } | .Picture { n } | .Unselect { n } => n }
-    let .Some(i) = w.at(Id { n }) else { return only_unseen }
-    if only_unseen && w.list[i].shot is .None { return true }
+/// It waits for a page.
+fn Widgets.held(w: Widgets, i: u64, ask: Ask) -> bool {
     match w.list[i].stage {
         .Live => false
-        .Leaves => !(ask is .Drop { .. })
-        .Waits => w.list[i].far
-        .Gone { drawn } => w.list[i].far && !(ask is .Style { .. }) && !(drawn && ask is .Picture { .. })
+        .Gone { drawn } => !(ask is .Style { .. }) && !(drawn && ask is .Picture { .. })
+        _ => true
     }
 }

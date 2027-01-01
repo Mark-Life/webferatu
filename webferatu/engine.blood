@@ -21,8 +21,12 @@ pub enum Note {
     Told { what: What }
     /// A person used it: a click, a key, or a scroll sideways. Once for each page.
     Touched
-    /// What `drop` asked for. `drawn`: it has its last picture.
+    /// The answer to `drop`: the page is gone. `drawn`: it has its last picture.
     Dropped { drawn: bool }
+    /// The other answer: somebody used the page, or `stay` came in time.
+    Stays
+    /// The page could not save what it has now.
+    Unsaved
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
@@ -32,8 +36,10 @@ pub service Engine {
     /// False: this system has none. Without a `room` it goes into the window. After `drop` the last picture stands there until the new page is drawn.
     fn open(at: Spot, page: str, guard: Guard, room: Option<Room>) -> bool
     fn close(at: Spot) -> ()
-    /// Ends the page, but keeps its last picture in its place. `color` as in `picture`. `Dropped` comes when it is done.
+    /// Ends the page, but keeps its last picture in its place. `color` as in `picture`. One answer comes: `Dropped`, or `Stays` when a person used the page before it was gone. Until then nothing else is asked of the page, only `stay` or `close`.
     fn drop(at: Spot, color: str) -> ()
+    /// Calls `drop` off, if the page is not gone yet.
+    fn stay(at: Spot) -> ()
     fn unselect(at: Spot) -> ()
     fn style(at: Spot, css: str, dark: bool) -> ()
     fn tell(at: Spot, json: str) -> ()
@@ -65,6 +71,7 @@ pub extern service Native {
     fn wait(seconds: f64) = "webferatu_wait"
     fn close(window: u64, n: u32) = "webferatu_close"
     fn drop(window: u64, n: u32, color: [u8]) = "webferatu_drop"
+    fn stay(window: u64, n: u32) = "webferatu_stay"
     fn unselect(window: u64, n: u32) = "webferatu_unselect"
     fn style(window: u64, n: u32, css: [u8], dark: u32) = "webferatu_style"
     fn tell(window: u64, n: u32, json: [u8]) = "webferatu_tell"
@@ -92,6 +99,7 @@ pub layer Engine.System: Engine needs { Native } {
     fn wait(seconds: f64) -> () { Native.wait(seconds) }
     fn close(at: Spot) -> () { Native.close(at.window, at.n) }
     fn drop(at: Spot, color: str) -> () { Native.drop(at.window, at.n, color) }
+    fn stay(at: Spot) -> () { Native.stay(at.window, at.n) }
     fn unselect(at: Spot) -> () { Native.unselect(at.window, at.n) }
     fn style(at: Spot, css: str, dark: bool) -> () { Native.style(at.window, at.n, css, bit(dark)) }
     fn tell(at: Spot, json: str) -> () { Native.tell(at.window, at.n, json) }
@@ -129,6 +137,8 @@ fn note(h: Head, move text: str) -> Note {
         7 => .Told { what: .Awake }
         10 => .Touched
         11 => .Dropped { drawn: h.a == 1.0 }
+        14 => .Stays
+        15 => .Unsaved
         12 => .Told { what: .Saved { json: move text } }
         13 => .Told { what: .Selected { text: move text, x: h.a.to_f32(), y: h.b.to_f32(), w: h.c.to_f32(), h: h.d.to_f32() } }
         _ => .Told { what: line(move text) }

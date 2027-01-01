@@ -7,11 +7,14 @@ const SURFACES: u32 = 0x57_0000
 /// `runs`: tickets without an answer. `used`: its page holds something that the person or the app gave it. `near_at`: the last turn in which it was near the screen. `drawn`: its page or its last picture stands in its place.
 struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None, drawn: bool = false, stage: Stage = .Waits, far: bool = false, used: bool = false, saves: bool = false, near_at: u64 = 0, top: Option<f32> = .None, runs: Vec<u32> = [], shot: Option<Shot> = .None, pictures: u32 = 0, wide: f32 = 0.0, lines: Vec<Line> = [] }
 
-enum Ask { Open { n: u32 }, Drop { n: u32 }, Unselect { n: u32 }, Close { n: u32, hidden: bool }, Style { n: u32 }, Tell { n: u32, json: str }, Run { n: u32, script: str, ticket: u32 }, Picture { n: u32 } }
+/// For a page: it waits until there is one. That a page begins or ends is no request but follows from `stage`: see `turn`.
+enum Ask { Unselect { n: u32 }, Style { n: u32 }, Tell { n: u32, json: str }, Run { n: u32, script: str, ticket: u32 }, Picture { n: u32 } }
 
 pub struct Widgets {
     priv list: Vec<Widget> = []
     priv asks: Vec<Ask> = []
+    /// Pages to end. They go before any page begins, so a new one is never among them.
+    priv closes: Vec<Spot> = []
     priv told: Vec<Event> = []
     priv made: u32 = 0
     priv tickets: u32 = 0
@@ -48,7 +51,6 @@ pub fn Widgets.open(mut w: Widgets, html: str, move options: Options) -> Id {
     let id = Id { n: w.made }
     let fit = Fit.new(options.height, options.first)
     w.list.push(Widget { id, html: html.clone(), options: move options, fit })
-    w.asks.push(.Open { n: id.n })
     id
 }
 
@@ -59,30 +61,37 @@ pub fn Widgets.reload(mut w: Widgets, id: Id) {
     w.again(i)
 }
 
-fn Widgets.end(mut w: Widgets, i: u64) { if w.list[i].stage != .Waits { w.asks.push(.Close { n: w.list[i].id.n, hidden: w.list[i].shot is .Some(_) }) } }
+fn Widgets.end(mut w: Widgets, i: u64) { if w.list[i].stage != .Waits { w.closes.push(w.spot(w.list[i].id.n)) } }
 
-/// Its page is gone: the next one waits for a window.
+/// Its page is gone: the next one waits for a window. What the old one was not asked yet is for the new one.
 fn Widgets.again(mut w: Widgets, i: u64) {
+    let n = w.list[i].id.n
     w.no_answers(i, "the widget was loaded again")
     w.list[i].stopped = .None
     w.list[i].fit.content = 0.0
     w.list[i].drawn = false
     w.list[i].lines.clear()
-    w.list[i].used = false
+    w.list[i].used = w.holds(n)
     w.list[i].saves = false
     w.unselected(i)
-    if w.list[i].stage == .Live || w.list[i].stage == .Leaves {
-        w.asks.retain({ a => if a is .Drop { n } { n != w.list[i].id.n } else { true } })
-        w.asks.push(.Open { n: w.list[i].id.n })
-        let n = w.list[i].id.n
-        w.asks.retain({ a => if a is .Picture { n: other } { other != n } else { true } })
-        for _ in 0..w.list[i].pictures { w.asks.push(.Picture { n }) }
-    }
+    w.asks.retain({ a => if a is .Picture { n: other } { other != n } else { true } })
+    for _ in 0..w.list[i].pictures { w.asks.push(.Picture { n }) }
     w.list[i].stage = .Waits
 }
 
+/// A message or a script waits for its page.
+fn Widgets.holds(w: Widgets, n: u32) -> bool {
+    for a in w.asks { if a is .Tell { n: other, .. } | .Run { n: other, .. } && other == n { return true } }
+    false
+}
+
+/// For the scripts that its page had. One that still waits gets its answer from the next page.
 fn Widgets.no_answers(mut w: Widgets, i: u64, why: str) {
-    for ticket in std.mem.take(mut w.list[i].runs) { w.told.push(Event { id: w.list[i].id, what: .Answer { ticket, result: .Err(why.clone()) } }) }
+    for ticket in std.mem.take(mut w.list[i].runs) {
+        let waits = false
+        for a in w.asks { if a is .Run { ticket: other, .. } && other == ticket { waits = true } }
+        if waits { w.list[i].runs.push(ticket) } else { w.told.push(Event { id: w.list[i].id, what: .Answer { ticket, result: .Err(why.clone()) } }) }
+    }
 }
 
 pub fn Widgets.close(mut w: Widgets, id: Id) {
@@ -152,52 +161,52 @@ fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
     w.list[i].stopped = .Some(why)
     if why != .Hung { w.list[i].stage = .Live; w.unselected(i) }
     w.told.push(Event { id: w.list[i].id, what: .Stopped { why } })
-    if why != .Hung { w.no_answers(i, "the widget has stopped"); w.no_pictures(i, why) }
+    let n = w.list[i].id.n
+    if why != .Hung { w.asks.retain({ a => if a is .Run { n: other, .. } { other != n } else { true } }); w.no_answers(i, "the widget has stopped"); w.no_pictures(i, why) }
 }
 
 /// `only_unseen`: there is no window, so what needs one waits.
 fn Widgets.send(mut w: Widgets, only_unseen: bool) needs { Engine } {
     if w.home == 0 { w.home = hidden(w.window) }
+    for at in std.mem.take(mut w.closes) { Engine.close(at) }
+    for i in 0..w.list.len() { if !only_unseen || w.list[i].shot is .Some(_) { w.turn(i) } }
     for ask in move std.mem.take(mut w.asks) {
-        if w.held(ask, only_unseen) { w.asks.push(move ask); continue }
+        let .Some(i) = w.at(Id { n: ask.of() }) else { continue }
+        if (only_unseen && w.list[i].shot is .None) || w.held(i, ask) { w.asks.push(move ask); continue }
+        let at = w.spot(w.list[i].id.n)
         match move ask {
-            .Close { n, hidden: away } => Engine.close(Spot { window: if away { w.home } else { w.window }, n })
-            .Open { n } => {
-                let .Some(i) = w.at(Id { n }) else { continue }
-                w.list[i].stage = .Live
-                w.list[i].lines.clear()
-                let o = w.list[i].options
-                let page = document(w.list[i].html, o.theme, o.network, o.saved)
-                let room = match w.list[i].shot { .Some(s) => Option<Room>.Some(Room { width: s.width, scale: s.scale }), .None => Option<Room>.None }
-                if !Engine.open(w.spot(n), page, Guard { network: o.network, localhost: o.localhost, dark: o.theme.dark }, room) { w.stop(i, .NotSupported) } else { w.stand(i) }
-            }
-            .Drop { n } => { if w.at(Id { n }) is .Some(i) { Engine.drop(w.spot(n), w.list[i].options.theme.background()) } }
-            .Unselect { n } => Engine.unselect(w.spot(n))
-            .Style { n } => {
-                let .Some(i) = w.at(Id { n }) else { continue }
+            .Unselect { .. } => Engine.unselect(at)
+            .Style { .. } => {
                 if w.list[i].stage is .Gone { .. } { w.list[i].stage = .Gone { drawn: false }; w.list[i].drawn = false; w.stale = true }
-                Engine.style(w.spot(n), w.list[i].options.theme.css(), w.list[i].options.theme.dark)
+                Engine.style(at, w.list[i].options.theme.css(), w.list[i].options.theme.dark)
             }
-            .Tell { n, json } => Engine.tell(w.spot(n), json)
-            .Run { n, script, ticket } => Engine.run(w.spot(n), script, ticket)
-            .Picture { n } => {
-                let .Some(i) = w.at(Id { n }) else { continue }
-                Engine.picture(w.spot(n), match w.list[i].shot { .Some(s) => s.within, .None => 0.0 }, w.list[i].options.theme.background())
-            }
+            .Tell { json, .. } => Engine.tell(at, json)
+            .Run { script, ticket, .. } => Engine.run(at, script, ticket)
+            .Picture { .. } => Engine.picture(at, match w.list[i].shot { .Some(s) => s.within, .None => 0.0 }, w.list[i].options.theme.background())
         }
     }
+}
+
+fn Ask.of(a: Ask) -> u32 { match a { .Unselect { n } | .Style { n } | .Tell { n, .. } | .Run { n, .. } | .Picture { n } => n } }
+
+fn Widgets.begin(mut w: Widgets, i: u64) needs { Engine } {
+    w.list[i].stage = .Live
+    w.list[i].lines.clear()
+    let o = w.list[i].options
+    let page = document(w.list[i].html, o.theme, o.network, o.saved)
+    let room = match w.list[i].shot { .Some(s) => Option<Room>.Some(Room { width: s.width, scale: s.scale }), .None => Option<Room>.None }
+    if !Engine.open(w.spot(w.list[i].id.n), page, Guard { network: o.network, localhost: o.localhost, dark: o.theme.dark }, room) { w.stop(i, .NotSupported) } else { w.stand(i) }
 }
 
 /// A widget lives in a window. When that is gone, all wait for the next one and are loaded again in it.
 fn Widgets.move_to(mut w: Widgets, window: u64) needs { Engine } {
     if window == w.window { return }
-    let asks = std.mem.take(mut w.asks)
-    for ask in move asks { if ask is .Close { n, hidden: away } { Engine.close(Spot { window: if away { w.home } else { w.window }, n }) } else { w.asks.push(move ask) } }
     for i in 0..w.list.len() {
         if w.list[i].stage == .Waits || w.list[i].shot is .Some(_) { continue }
-        Engine.close(w.spot(w.list[i].id.n))
+        w.end(i)
         w.again(i)
     }
+    for at in std.mem.take(mut w.closes) { Engine.close(at) }
     w.window = window
 }
 
@@ -229,6 +238,8 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
             .Picture { png, width, height, end } => w.taken(i, move png, width, height, end)
             .Touched => w.list[i].used = true
             .Dropped { drawn } => { w.gone(i, drawn); if !drawn { changed = true } }
+            .Stays => if w.list[i].stage == .Leaves || w.list[i].stage == .Returns { w.list[i].stage = .Live }
+            .Unsaved => { w.list[i].used = true; w.list[i].saves = false }
             .Told { what } => {
                 match move what {
                     .Stopped { why } => w.stop(i, why)

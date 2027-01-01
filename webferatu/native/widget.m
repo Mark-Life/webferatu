@@ -82,8 +82,8 @@ static NSMutableArray<WFSlot *> *slots;
 }
 
 - (void)stop:(int)why {
-    [self uncover];
     self.dead = true;
+    [self uncover];
     [self unfocus];
     self.page.hidden = YES;
     wf_note(self, STOPPED, why, 0, 0, 0, nil);
@@ -133,6 +133,7 @@ static NSMutableArray<WFSlot *> *slots;
             self.ready = true;
             NSArray *all = self.waiting.copy; [self.waiting removeAllObjects];
             for (void (^f)(void) in all) f();
+            if (self.eager) [self uncover];
             [self watch];
         } else {
             NSArray<NSNumber *> *a = m.body;
@@ -144,10 +145,16 @@ static NSMutableArray<WFSlot *> *slots;
         return;
     }
     if ([m.name isEqual:@"select"]) { [self selected:m.body]; return; }
+    if ([m.name isEqual:@"used"]) { [self used_by_person]; return; }
     if (![m.body isKindOfClass:NSString.class]) return;
     NSString *s = m.body;
     if ([s hasPrefix:@"message:"]) { wf_note(self, MESSAGE, 0, 0, 0, 0, [s substringFromIndex:8]); return; }
-    if ([s hasPrefix:@"saved:"]) { wf_note(self, SAVED, 0, 0, 0, 0, [s substringFromIndex:6]); return; }
+    if ([s hasPrefix:@"saved:"]) {
+        NSString *json = [s substringFromIndex:6];
+        if (wf_too_long(json)) [self not_saved:@"the value is longer than 1 MB"]; else wf_note(self, SAVED, 0, 0, 0, 0, json);
+        return;
+    }
+    if ([s hasPrefix:@"unsaved:"]) { [self not_saved:[s substringFromIndex:8]]; return; }
     if ([s hasPrefix:@"error:not loaded: "]) { wf_missing(self, [s substringFromIndex:18]); return; }
     for (NSString *level in @[@"log", @"info", @"warn", @"error", @"debug"])
         if ([s hasPrefix:[level stringByAppendingString:@":"]]) { wf_note(self, LINE, 0, 0, 0, 0, s); return; }
@@ -239,7 +246,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     before.nextKeyView = s.page; s.page.nextKeyView = after;
     [s addSubview:s.box];
     if (blood) [w.contentView addSubview:s positioned:NSWindowAbove relativeTo:blood]; else [w.contentView addSubview:s];
-    if (gone.cover) { s.cover = gone.cover; [s.box addSubview:s.cover]; }
+    if (gone.cover) { s.cover = gone.cover; [s.box addSubview:s.cover]; s.page.alphaValue = 0; }
     [gone removeFromSuperview];
     [slots removeObjectIdenticalTo:gone];
     [slots addObject:s];

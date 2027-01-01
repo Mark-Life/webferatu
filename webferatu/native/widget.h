@@ -7,7 +7,7 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED };
+enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @class WFSlot;
@@ -40,6 +40,13 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 // What the page said of its size while it was covered.
 @property (nonatomic) NSArray<NSNumber *> *size;
 @property (nonatomic) bool used;
+// It shall end when its last picture is taken. `departure`: how often that began or was called off.
+@property (nonatomic) bool leaving;
+@property (nonatomic) uint64_t departure;
+// The cover goes as soon as there is something under it.
+@property (nonatomic) bool eager;
+// A mouse button is down in it. `selecting`: a person has selected text in it, and it is still there.
+@property (nonatomic) bool pressed, selecting;
 @property (nonatomic) WFPage *page;
 @property (nonatomic) bool online, local, started, loaded, ready, dead, sized, sideways;
 @property (nonatomic) double wide, touched, asked, watched;
@@ -65,6 +72,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @interface WFSlot (Far)
 - (void)uncover;
+- (void)stay;
+- (void)not_saved:(NSString *)why;
 - (void)tell_size:(NSArray<NSNumber *> *)a;
 - (void)used_by_person;
 @end
@@ -110,6 +119,7 @@ NSArray<NSString *> *wf_guard(WKWebViewConfiguration *c, bool online, bool local
 
 // notes.m
 void wf_note(WFSlot *s, uint32_t kind, double a, double b, double c, double d, NSString *text);
+bool wf_too_long(NSString *s);
 void wf_picture(WFSlot *s, double width, double height, int why, NSData *png);
 void wf_line(WFSlot *s, NSString *level, NSString *text);
 void wf_wake_in(double seconds);

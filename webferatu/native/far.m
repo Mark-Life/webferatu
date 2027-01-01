@@ -35,9 +35,12 @@ WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size) {
 }
 
 @implementation WFSlot (Far)
+// Not before the page is there: an empty place would be worse than an old picture.
 - (void)uncover {
     if (!self.cover) return;
+    if (self.page && !self.ready && !self.dead) { self.eager = true; return; }
     [self.cover removeFromSuperview]; self.cover = nil;
+    self.page.alphaValue = 1;
     wf_moved(self.window_id);
     if (self.size) [self tell_size:self.size];
     self.size = nil;
@@ -47,12 +50,25 @@ WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size) {
     if (self.cover) self.size = a; else wf_note(self, SIZE, a[0].doubleValue, a[1].doubleValue, 0, 0, nil);
 }
 - (void)used_by_person {
+    [self stay];
     [self uncover];
     if (self.used) return;
     self.used = true;
     wf_note(self, TOUCHED, 0, 0, 0, 0, nil);
 }
+// Each `webferatu_drop` has one answer: this, or that of `leave`.
+- (void)stay {
+    if (!self.leaving) return;
+    self.leaving = false; self.departure++;
+    wf_note(self, STAYS, 0, 0, 0, 0, nil);
+}
+- (void)not_saved:(NSString *)why {
+    [self stay];
+    wf_note(self, UNSAVED, 0, 0, 0, 0, nil);
+    wf_line(self, @"error", [@"webferatu: not saved, so this page does not end far from the screen: " stringByAppendingString:why]);
+}
 - (void)leave:(WFCover *)c {
+    self.leaving = false;
     self.cover = c;
     if (c) [self.box addSubview:c];
     self.dead = true;
@@ -66,6 +82,10 @@ WFCover *wf_cover(NSData *png, NSArray *ground, NSSize size) {
 void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) { @autoreleasepool {
     WFSlot *s = wf_find(window, n);
     if (!s || s.dead) return;
+    s.leaving = true;
+    uint64_t departure = ++s.departure;
     if (s.cover || !s.ready) { [s leave:s.cover]; return; }
-    wf_last_picture(s, [[NSString alloc] initWithBytes:color length:len encoding:NSUTF8StringEncoding] ?: @"", ^(WFCover *c) { [s leave:c]; });
+    wf_last_picture(s, [[NSString alloc] initWithBytes:color length:len encoding:NSUTF8StringEncoding] ?: @"", ^(WFCover *c) { if (s.leaving && s.departure == departure) [s leave:c]; });
 } }
+
+void webferatu_stay(uint64_t window, uint32_t n) { @autoreleasepool { [wf_find(window, n) stay]; } }

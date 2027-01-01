@@ -19,6 +19,13 @@ pub extern service Probe {
     fn processes(window: u64) -> u32 = "check_processes"
     fn pools(window: u64) -> u32 = "check_pools"
     fn color(window: u64, x: f32, y: f32) -> u32 = "check_color"
+    /// By the number of the widget. kind 0: a key, 1: the right button, 2: the middle one.
+    fn press(window: u64, n: u32, kind: u32) = "check_press"
+    /// A script in the page that the library does not know of.
+    fn does(window: u64, n: u32, script: [u8]) = "check_does"
+    /// 1 when the page can be seen through what is on it.
+    fn clear(window: u64, n: u32) -> u32 = "check_clear"
+    fn ready(window: u64, n: u32) -> u32 = "check_ready"
     fn focus_on(window: u64, which: u32) -> u32 = "check_focus_on"
     fn where_is(window: u64, which: u32, what: u32) -> f32 = "check_where_is"
     fn covers(window: u64) -> u32 = "check_covers"
