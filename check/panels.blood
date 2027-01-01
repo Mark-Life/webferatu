@@ -66,6 +66,13 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.web.go(id, .To { address: "$at/held" })
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "a load that another one ends is no trouble", "page b", id)
+    let empty = b.web.browse("$at/held", webferatu.Panel { store: .Memory })
+    let _ = b.till(mut r) { b => b.web.page(empty).address.ends_with("/held") && b.web.page(empty).loading }
+    b.wait(mut r, 0.3)
+    b.web.go(empty, .To { address: "$at/b" })
+    let _ = b.till(mut r) { b => b.web.page(empty).title == "page b" || b.web.page(empty).trouble is .Some(_) }
+    b.is("  nor for one that had no page yet", "${Option<webferatu.Trouble>.None}", "${b.web.page(empty).trouble}")
+    b.web.close(empty)
     Probe.site_go_on()
     b.web.go(id, .To { address: "$at/count" })
     b.titled(mut r, "on", "count 3", id)
