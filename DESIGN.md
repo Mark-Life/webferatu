@@ -129,7 +129,7 @@ Waits ──> Live ──> Goes ──> Leaves ──> Gone ──> Live
 | 10 pages | In a window 700 points high, 8 stand near it already. Fewer would change nothing, more only cost memory |
 | All pages from one `WKProcessPool` | Apple calls it deprecated and without effect, but each pool reads the list of all fonts before its first process: see below |
 | One page for each turn, none faster than 3 windows a second | A page needs 2 to 12 ms of the main thread, a frame has 16.7. In a faster scroll it would come too late |
-| One with its last picture waits until 0.3 windows a second | Nobody misses it. With one limit for all, a hard throw showed a widget beside its place in 1 to 4 of 290 pictures, and 99 of 100 frames took under 7.7 ms, not 3.7 |
+| One with its last picture waits until 0.3 windows a second | Nobody misses it. With one limit for all, a hard throw showed a widget beside its place in 1 to 4 of 290 pictures, and 99 of 100 frames took under 7.7 ms, not 3.2 |
 | None in the first 0.1 seconds of a scroll | After a rest the speed is not known yet, and a page that began in the first frame put the widgets one step ahead of the text: seen in single frames of a virtual list. Most of the errors there have another cause, see below |
 | The gray place is drawn by `ui`, not by a view | It moves with the text, and it is there before there is a view. The page tells its first height: then it goes |
 | What moved is shown before a page begins | Else the widgets and the text are shown one frame apart |
@@ -151,7 +151,7 @@ A virtual list shows a widget beside its place mostly in the first 0.1 seconds o
 
 | | Runs each | All pages run, as before | Now |
 |---|---|---|---|
-| The Mac at rest | 11 | 64 of 4861 (1.3 %) | 71 of 4861 (1.5 %) |
+| The Mac at rest | 15 | 81 of 6633 (1.2 %) | 94 of 6628 (1.4 %) |
 | Four programs that only count, beside it | 11 | 4 of 4905 (0.1 %) | 11 of 4895 (0.2 %) |
 | The Mac at rest, by another person on another day | 29 | 141 of 12851 (1.1 %) | 176 of 12822 (1.4 %) |
 
