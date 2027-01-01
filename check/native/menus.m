@@ -44,4 +44,11 @@ void check_late(float seconds) {
         real(me, @selector(webView:decidePolicyForNavigationAction:decisionHandler:), w, a, wait ? ^(WKNavigationActionPolicy p) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ answer(p); }); } : answer);
     }));
 }
+// WebKit forgets all objects of its pages that nobody holds any more. 0: this one cannot be told to.
+uint32_t check_collect(uint64_t h) {
+    SEL collect = NSSelectorFromString(@"_garbageCollectJavaScriptObjectsForTesting"); id pool = check_page(h).configuration.processPool;
+    if (![pool respondsToSelector:collect]) return 0;
+    ((void (*)(id, SEL))[pool methodForSelector:collect])(pool, collect);
+    return 1;
+}
 uint32_t check_page_keys(uint64_t h) { return [check_page(h).window.firstResponder isKindOfClass:WKWebView.class]; }

@@ -107,6 +107,8 @@ pub extern service Probe {
     fn deaf(on: u32) = "check_deaf"
     /// A panel may go to a new page only so many seconds after it was allowed, as on a slow machine.
     fn late(seconds: f32) = "check_late"
+    /// Objects of the pages that nobody holds are forgotten now. 0: this WebKit cannot be told to.
+    fn collect(window: u64) -> u32 = "check_collect"
     /// A web page has the keys of the window.
     fn page_keys(window: u64) -> u32 = "check_page_keys"
     /// How many views of the picker there are, seen or not.

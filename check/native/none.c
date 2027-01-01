@@ -24,6 +24,7 @@ uint32_t check_menus(uint64_t h) { return 0; }
 uint32_t check_page_keys(uint64_t h) { return 0; }
 void check_deaf(uint32_t on) {}
 void check_late(float seconds) {}
+uint32_t check_collect(uint64_t h) { return 0; }
 uint32_t check_pointers(uint64_t h) { return 0; }
 void check_magnify(uint64_t h, float by) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }

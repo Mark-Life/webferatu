@@ -23,8 +23,9 @@ static NSString *const HAS_JS = @BASE_JS MINE "return {}";
 static NSString *const PLAN_JS = @BASE_JS SAYS_JS MINE HIT OPENS AS
     // A list can use its rows again: then a name stands for the same element, but for something else to who read it. `read`: the last look that the agent had when it asked.
     // A number may have changed by itself, if the agent did nothing since (`loose`) and no other element said just this.
-    "if(read>=0){const now=says(e),at=x=>said.get(x)?.filter(s=>s[0]<=read).at(-1)?.[1],was=at(e),d=was?differ(was,now):0;if(d===2||d===1&&(!loose||[...back.values()].some(r=>{const x=r.deref(),s=x&&x!==e&&at(x);return s&&!differ(s,now)}))){said.get(e).push([look,now]);"
-     "return {why:1,told:true,say:'it '+(was[0]===now[0]&&was[1]===now[1]?'leads to '+q(now[2]):'says '+with_row(q(label(e,role(e))),now[1]))+' now'}}}"
+    "if(read>=0){const now=says(e),mine=said.get(id),was=words_at(id,read),from=Math.min(read,mine?.seen??read),unknown=from<=(said.lost??-1),d=was?differ(was,now):mine&&unknown?2:0;"
+     "const moved=()=>[...said].some(([other,s])=>{const w=other!==id&&s.seen>=from&&words_at(other,read);return w&&!differ(w,now)});if(d===2||d===1&&(!loose||unknown||moved())){keep_words(id,now,look);"
+     "return {why:1,told:true,say:'it '+(was&&was[0]===now[0]&&was[1]===now[1]?'leads to '+q(now[2]):'says '+with_row(q(label(e,role(e))),now[1]))+' now'}}}"
     "const what_it_is=judge(it(e));if(what_it_is.why||kind==='scroll')return what_it_is;"
     "if(P(Element,'matches')(e,':disabled')||attr(e,'aria-disabled')==='true')return {why:5,say:'it is disabled'};"
     "const l=near(e,'label'),what=opener(near(e,'select')??e)||(l&&!near(e,'a[href],button,input,select,textarea')?opener(P(HTMLLabelElement,'control')(l)):'');"
