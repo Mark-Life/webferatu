@@ -1,0 +1,93 @@
+/// On Linux, in a window of an X server: `webferatu-check [FOLDER [PART...]]`. What is the same as on Windows is in windows.blood.
+namespace webferatu.check
+
+const ON_LINUX: [str; 11] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing"]
+
+const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
+
+fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.front(window)
+    if !b.warm(mut r) { return }
+    for part in ON_LINUX {
+        if parts.len() > 0 && !asked(parts, part) { continue }
+        match part {
+            "first" => first_widget(mut b, mut r, window, folder)
+            "messages" => messages(mut b, mut r)
+            "heights" => heights(mut b, mut r)
+            "hand" => { by_hand(mut b, mut r, window, folder); more_by_hand(mut b, mut r, window, folder) }
+            "system" => no_windows(mut b, mut r, window, folder)
+            "moves" => moves(mut b, mut r, window, folder)
+            "files" => { no_way_out(mut b, mut r); no_files(mut b, mut r) }
+            "network" => { by_network(mut b, mut r); frames_speak_for_themselves(mut b, mut r) }
+            "localhost" => { localhost(mut b, mut r); dots(mut b, mut r) }
+            "breaks" => breaks(mut b, mut r, window)
+            _ => not_yet(mut b, mut r)
+        }
+    }
+}
+
+fn more_by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.show(mut r, FIELDS, webferatu.Options {})
+    let _ = b.ask(mut r, id, "self.doubles=0;ondblclick=()=>doubles++;t.onpaste=e=>self.pasted=e.clipboardData.getData('text/plain');return 1")
+    b.wait(mut r, 0.5)
+    let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
+    click(mut b, mut r, x + 100.0, y + 55.0)
+    b.wait(mut r, 0.5)
+    let _ = Probe.picture(window, "$folder/list.png")
+    b.is("the list of a select opens no window", "0", "${Probe.windows()}")
+    Probe.key(window, 'F', 0, 0)
+    b.wait(mut r, 0.2)
+    Probe.key(window, 13, 0, 0)
+    b.becomes(mut r, "  a letter and Enter choose in it", "\"four\"", id, "return s.value")
+    click(mut b, mut r, x + 100.0, y + 145.0)
+    for letter in "ABC".chars() { Probe.key(window, letter, 0, 0) }
+    for letter in "ACV".chars() { Probe.key(window, letter, 0, 1); b.wait(mut r, 0.2) }
+    Probe.key(window, 'V', 0, 1)
+    b.becomes(mut r, "select all, copy and paste", "\"abcabc abc\"", id, "return t.value+' '+self.pasted")
+    b.wait(mut r, 0.5)
+    for _ in 0..2 { Probe.mouse(window, x + 100.0, y + 145.0, 0); b.wait(mut r, 0.03); Probe.mouse(window, x + 100.0, y + 145.0, 2); b.wait(mut r, 0.06) }
+    b.yes("two clicks are a double one", b.ask(mut r, id, "return doubles>0") == "true")
+    Probe.key(window, 9, 0, 0)
+    b.wait(mut r, 0.3)
+    b.yes("Tab after the last field gives the keys back", Probe.focused(window) == 0)
+    b.end(mut r, id)
+}
+
+/// What WebKit would open as a window of its own.
+fn no_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = Probe.windows()
+    let id = b.show(mut r, FIELDS, webferatu.Options {})
+    b.is("questions of the page are answered at once", "[null,false,null]", b.ask(mut r, id, "return [alert(1)??null,confirm(1),prompt(1)]"))
+    let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
+    for (what, at) in [("a field for a file", 15.0f32), ("a field for a color", 95.0)] {
+        b.seen.clear()
+        click(mut b, mut r, x + 100.0, y + at)
+        b.wait(mut r, 0.7)
+        b.is("$what opens no window", "0", "${Probe.windows()}")
+        b.is("  and says so", "1", "${b.count(id, { w => if w is .Console { level, .. } { level == "warn" } else { false } })}")
+    }
+    b.is("no print, also from a frame", "0", b.ask(mut r, id, "const f=document.createElement('iframe');document.body.append(f);self.prints=0;for(const w of [self,f.contentWindow]){w.onbeforeprint=()=>prints++;w.print()}await new Promise(d=>setTimeout(d,500));return 0"))
+    b.is("  without a window", "0", "${Probe.windows()}")
+    let _ = Probe.picture(window, "$folder/fields.png")
+    b.end(mut r, id)
+}
+
+fn no_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    for on in [true, false] {
+        let id = b.show(mut r, "<p>mine", webferatu.Options { network: on, localhost: on })
+        b.is("network $on: a file of Linux cannot be fetched", "\"TypeError\"", b.ask(mut r, id, "return await fetch('file:///etc/passwd').then(()=>'WORKS',e=>e.name)"))
+        b.is("  nor shown in a frame", "\"nothing\"", b.ask(mut r, id, "const f=document.createElement('iframe');f.src='file:///etc/passwd';document.body.append(f);await new Promise(d=>setTimeout(d,500));return f.contentDocument?.body?.innerText||'nothing'"))
+        b.end(mut r, id)
+    }
+}
+
+/// A frame has the same door to the app as the page, so each word needs the secret of the page.
+fn frames_speak_for_themselves(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.listen()
+    let id = b.show(mut r, "<iframe src='http://127.0.0.1:$port/frame'></iframe><script>onmessage=e=>webferatu.send(e.data)</script>", webferatu.Options {})
+    b.yes("a frame of another site runs", b.until(mut r, id, LONG) { w => w == .Message { json: "\"frame runs\"" } } is .Some(_))
+    b.wait(mut r, 0.5)
+    b.is("  and cannot speak for the page", "1", "${b.count(id, { w => w is .Message { .. } })}")
+    b.end(mut r, id)
+}

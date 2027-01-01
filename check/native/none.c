@@ -1,4 +1,4 @@
-// Where widgets are not supported there is nothing to press and nothing to see. Windows has some of these in win.c.
+// Where widgets are not supported there is nothing to press and nothing to see. Windows has some of these in win.c, and Linux in linux.c.
 #include <stddef.h>
 #include <stdint.h>
 
@@ -89,7 +89,7 @@ void check_say(const uint8_t *s, size_t len) {}
 uint32_t check_on_disk(const uint8_t *name, size_t len) { return 0; }
 void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
-#ifndef _WIN32
+#if !defined _WIN32 && !defined __linux__
 uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
 uint32_t check_windows(void) { return 0; }
 void check_ticks(uint64_t h) {}

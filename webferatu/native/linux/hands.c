@@ -1,0 +1,130 @@
+// The mouse and the keys: what `ui` heard above the widget, as GTK would have told it.
+#define _GNU_SOURCE
+#include "helper.h"
+#include <stdlib.h>
+#include <string.h>
+
+static Object *seat(void) { return gdk_display_get_default_seat(gdk_display_get_default()); }
+
+static uint32_t held;
+
+// `ui` has its own bits for the keys that are down.
+static uint32_t keys_down(uint32_t mods) {
+    enum { UI_CONTROL = 1, UI_SHIFT = 2, UI_ALT = 4, UI_SUPER = 8 };
+    return (mods & UI_CONTROL ? CONTROL : 0) | (mods & UI_SHIFT ? SHIFT : 0) | (mods & UI_ALT ? ALT : 0) | (mods & UI_SUPER ? SUPER : 0);
+}
+
+static void *event(Page *p, int type, bool of_keys) {
+    Motion *e = gdk_event_new(type);
+    e->window = g_object_ref(gtk_widget_get_window(p->view));
+    e->sent = 1;
+    gdk_event_set_device(e, of_keys ? gdk_seat_get_keyboard(seat()) : gdk_seat_get_pointer(seat()));
+    return e;
+}
+
+static void give(Page *p, void *e) { gtk_widget_event(p->view, e); gdk_event_free(e); }
+
+static void crossing(Page *p, int type, double x, double y) {
+    Crossing *e = event(p, type, false);
+    e->time = (uint32_t)wf_now(); e->x = x; e->y = y; e->x_root = x; e->y_root = y; e->state = held;
+    give(p, e);
+}
+
+void wf_mouse(Page *p, int kind, double x, double y, uint32_t button, uint32_t mods) {
+    if (!gtk_widget_get_window(p->view)) return;
+    double own = gtk_widget_get_scale_factor(p->view);
+    uint32_t state = keys_down(mods);
+    x /= own; y /= own;
+    p->x = x; p->y = y;
+    if (kind == LEAVE) { crossing(p, EV_LEAVE, -1, -1); p->inside = false; return; }
+    if (!p->inside) { p->inside = true; crossing(p, EV_ENTER, x, y); }
+    if (kind == MOVE) {
+        Motion *e = event(p, EV_MOTION, false);
+        e->time = (uint32_t)wf_now(); e->x = x; e->y = y; e->x_root = x; e->y_root = y; e->state = state | held;
+        give(p, e);
+        return;
+    }
+    uint32_t bit = (uint32_t)BUTTON_1 << (button - 1);
+    p->touched = wf_now();
+    // WebKit counts the clicks itself.
+    Button *e = event(p, kind == PRESS ? EV_PRESS : EV_RELEASE, false);
+    e->time = (uint32_t)wf_now(); e->x = x; e->y = y; e->x_root = x; e->y_root = y; e->button = button; e->state = state | held;
+    give(p, e);
+    held = kind == PRESS ? held | bit : held & ~bit;
+}
+
+// Where the last move was.
+void wf_wheel(Page *p, double right, uint32_t mods) {
+    if (!gtk_widget_get_window(p->view)) return;
+    Scroll *e = event(p, EV_SCROLL, false);
+    e->time = (uint32_t)wf_now(); e->x = p->x; e->y = p->y; e->x_root = e->x; e->y_root = e->y; e->direction = SMOOTH;
+    e->dx = right; e->state = keys_down(mods) & ~(uint32_t)SHIFT;
+    p->touched = wf_now();
+    give(p, e);
+}
+
+static uint32_t name_of(uint32_t code) {
+    static const uint32_t ARROWS_ON[] = { 0xff52, 0xff54, 0xff51, 0xff53 };
+    if (code >= 0xf700 && code <= 0xf703) return ARROWS_ON[code - 0xf700];
+    if (code >= 0xf704 && code <= 0xf70f) return 0xffbe + code - 0xf704;
+    switch (code) {
+        case 8: case 127: return 0xff08; case 9: return 0xff09; case 10: case 13: return 0xff0d; case 27: return 0xff1b;
+        case 0xf727: return 0xff63; case 0xf728: return 0xffff; case 0xf729: return 0xff50; case 0xf72b: return 0xff57; case 0xf72c: return 0xff55; case 0xf72d: return 0xff56;
+        default: return gdk_unicode_to_keyval(code);
+    }
+}
+
+static void key(Page *p, int type, uint32_t name, uint32_t state) {
+    Key *e = event(p, type, true);
+    e->time = (uint32_t)wf_now(); e->keyval = name; e->state = state;
+    KeymapKey *all = NULL; int count = 0;
+    if (gdk_keymap_get_entries_for_keyval(gdk_keymap_get_for_display(gdk_display_get_default()), name, &all, &count) && count) {
+        e->keycode = (uint16_t)all[0].keycode; e->group = (uint8_t)all[0].group;
+    }
+    g_free(all);
+    give(p, e);
+}
+
+// `ui` does not tell when a key comes up, so each one does so at once.
+void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods) {
+    if (!gtk_widget_get_window(p->view)) return;
+    uint32_t name = letter ? gdk_unicode_to_keyval(letter) : name_of(code), state = keys_down(mods);
+    p->touched = wf_now();
+    // Shift and Tab have a name of their own together.
+    if (name == 0xff09 && state & SHIFT) name = 0xfe20;
+    key(p, EV_KEY_DOWN, name, state);
+    if (wf_lives(p)) key(p, EV_KEY_UP, name, state);
+}
+
+static void focus(Object *widget, bool in) {
+    Focus *e = gdk_event_new(EV_FOCUS);
+    e->window = g_object_ref(gtk_widget_get_window(widget)); e->sent = 1; e->in = in;
+    gtk_widget_event(widget, e);
+    gdk_event_free(e);
+}
+
+void wf_keys(Page *p, bool on) {
+    if (!gtk_widget_get_window(p->window) || p->keys == on) return;
+    p->keys = on;
+    if (on) gtk_widget_grab_focus(p->view);
+    focus(p->window, on);
+}
+
+// Tab past the last field gives the focus to one of these, which stand before and after the page.
+static int past_the_end(Object *edge, void *event, Page *p) {
+    (void)edge; (void)event;
+    if (!p->keys) return 0;
+    wf_keys(p, false);
+    wf_say(p, LEAVES, 0, 0, 0, 0, NULL);
+    return 0;
+}
+
+void wf_hold_view(Page *p) {
+    Object *box = gtk_box_new(1, 0), *before = gtk_drawing_area_new(), *after = gtk_drawing_area_new();
+    Object *all[] = { before, p->view, after };
+    for (int i = 0; i < 3; i++) gtk_box_pack_start(box, all[i], i == 1, i == 1, 0);
+    for (int i = 0; i < 3; i += 2) { gtk_widget_set_can_focus(all[i], 1); ON(all[i], "focus-in-event", past_the_end, p); }
+    gtk_container_add(p->window, box);
+}
+
+void wf_paste(Page *p, const char *text) { p->touched = wf_now(); webkit_web_view_execute_editing_command_with_argument(p->view, "InsertText", text); }
