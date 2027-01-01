@@ -26,7 +26,7 @@ fn rows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
 fn other_row(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
     let sort = "<button onclick=\"x.textContent='Bob'\">Sort</button>"
     let hit = "onclick='hit=x.textContent'"
-    for (what, html) in [("a table", "<table><tr><td id=x>Ann<td><button $hit>Delete</button></table>"), ("a list", "<ul><li><b id=x>Ann</b> <button $hit>Delete</button></ul>"), ("a card", "<div><div><b id=x>Ann</b></div><div><button>Edit</button> <button $hit>Delete</button></div></div>")] {
+    for (what, html) in [("a table", "<table><tr><td id=x>Ann<td><button $hit>Delete</button></table>"), ("a list", "<ul><li><b id=x>Ann</b> <button $hit>Delete</button></ul>"), ("a card", "<div><div><b id=x>Ann</b></div><div><button>Edit</button> <button $hit>Delete</button></div></div>"), ("a card with a link", "<div><a href='#x' id=x>Ann</a> <button $hit>Delete</button></div>")] {
         let t = b.put(mut r, id, "$sort$html")
         let one = b.web.act(id, .Click { on: on(t, "\"Sort\"") })
         let two = b.web.act(id, .Click { on: on(t, "\"Delete\"") })
@@ -75,6 +75,10 @@ fn numbers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     b.yes("  then a yes is a yes", b.came(mut r, id, three).starts_with("done"))
     b.is("  clicked", "2", b.ask(mut r, id, "return n"))
     b.web.hands(id, .Free)
+    let grows = b.put(mut r, id, "<div id=l><button onclick='n++'>Item</button></div>")
+    let _ = b.ask(mut r, id, "l.insertAdjacentHTML('afterbegin','<button>News</button> ');return 1")
+    b.acts(mut r, "a list of buttons that grows", "done", id, .Click { on: on(grows, "\"Item\"") })
+    b.is("  clicked", "1", b.ask(mut r, id, "return n"))
     let list = b.put(mut r, id, "<ul><li><b id=x>Order 17</b> <button onclick='hit=x.textContent'>Cancel</button><li><b id=y>Order 18</b> <button>Cancel</button></ul>")
     let _ = b.ask(mut r, id, "x.textContent='Order 18';y.parentNode.remove();return 1")
     b.acts(mut r, "the order of the next row moved up: no clock", gone("it says \"Cancel\" in \"Order 18\" now"), id, .Click { on: on(list, "\"Cancel\"") })
