@@ -20,3 +20,15 @@
     /* The frame that stands in this element has the same number among the frames of its page. */ \
     "const frame=e=>{const w=P(HTMLIFrameElement,'contentWindow')(e);for(let k=0;k<window.length;k++)if(window[k]===w)return k;return -1};" \
     "const turned=e=>{for(let n=e;n&&type(n)===1;n=parent(n)){const m=getComputedStyle(n).transform;if(m!=='none'&&!/^matrix\\([^,]+, 0, 0, /.test(m))return true}return false};"
+// What an element says: its words, those around it in its row or card, and where it leads. Many buttons only say "Delete". Words that a field shows until somebody writes are not its name.
+#define SAYS_JS \
+    "const fits=P(Element,'matches'),up=n=>parent(n)??(type(n)===11?P(ShadowRoot,'host')(n):null),ROW='tr,li,article,[role=row],[role=listitem],[role=article],[role=option],[role=treeitem]',FIELDS=['textbox','searchbox','spinbutton','password'],texts=new Map;" \
+    "const text_of=n=>{let s=texts.get(n);if(s===undefined)texts.set(n,s=clean(words(n,300)+' '+[...all(n,'img[alt]')].slice(0,5).map(i=>attr(i,'alt')).join(' '),300));return s};" \
+    "const own_of=e=>{const r=role(e),l=label(e,r);return FIELDS.includes(r)&&l===clean(attr(e,'placeholder'),120)?'':l};" \
+    /* Text that is no button and no link: so it is the card, not only the place of its buttons. */ \
+    "const plain=(n,e)=>[...nodes(n)].some(c=>type(c)===3?raw(c).trim():type(c)===1&&c!==e&&!fits(c,'button,a,select,script,style,[role=button]')&&plain(c,e));" \
+    "const around=e=>{if(fits(e,ROW))return '';const own=words(e,300),less=n=>clean(own?text_of(n).replace(own,()=>' '):text_of(n),300);for(let n=up(e);n;n=up(n))if(type(n)===1&&fits(n,ROW))return less(n);" \
+     "if(FIELDS.includes(role(e))&&own_of(e))return '';let some='';for(let n=up(e);n;n=up(n)){if(type(n)===11)continue;if(type(n)!==1||fits(n,'html,body,main,nav,header,footer,table,ul,ol')||raw(n).length>1000)break;const s=less(n);if(s.length>200)break;if(s&&plain(n,e))return s;some||=s}return some};" \
+    "const says=e=>[own_of(e),around(e),local(e)==='a'?attr(e,'href')??'':''];" \
+    /* 0: the same. 1: only numbers are others. */ \
+    "const bare=s=>s.replace(/\\d[\\d.,:]*/g,'0'),differ=(a,b)=>a.every((x,i)=>x===b[i])?0:a[2]===b[2]&&bare(a[0])===bare(b[0])&&bare(a[1])===bare(b[1])?1:2,with_row=(s,row)=>s+(row?' in '+q(clean(row,120)):'');"

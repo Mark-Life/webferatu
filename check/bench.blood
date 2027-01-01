@@ -96,6 +96,8 @@ pub extern service Probe {
     fn catch_menus() -> u32 = "check_catch_menus"
     /// Menus, color windows, and windows of WebKit that hang on this one.
     fn menus(window: u64) -> u32 = "check_menus"
+    /// While on, no script for a page gets an answer.
+    fn deaf(on: u32) = "check_deaf"
     /// A web page has the keys of the window.
     fn page_keys(window: u64) -> u32 = "check_page_keys"
     /// How many views of the picker there are, seen or not.

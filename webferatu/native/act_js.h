@@ -6,6 +6,7 @@
 // What stands at a point, also in shadow roots, and if that belongs to `e`. Else some words for it.
 #define HIT "const deep=(x,y)=>{let h=P(Document,'elementFromPoint')(document,x,y);while(h&&shadow(h)){const i=P(ShadowRoot,'elementFromPoint')(shadow(h),x,y)??P(DocumentFragment,'elementFromPoint')(shadow(h),x,y);if(!i||i===h||root(i)!==shadow(h))break;h=i}return h};" \
     "const over=(h,e)=>{for(let n=h;n;n=parent(n)??(type(n)===11?P(ShadowRoot,'host')(n):null))if(n===e)return true;const l=h&&type(h)===1&&near(h,'label');return !!l&&P(HTMLLabelElement,'control')(l)===e};" \
+    "const inner_use=(h,e)=>{let use=null;for(let n=h;n&&n!==e;n=parent(n)??(type(n)===11?P(ShadowRoot,'host')(n):null)){const r=type(n)===1&&role(n);if(r&&(r!=='clickable'||role(e)==='clickable'))use=n;if(!parent(n)&&type(n)!==11)return null}return use};" \
     "const say=h=>h?local(h)+' '+q(words(h,60)||label(h,'')):'nothing';" \
     "const v=visualViewport,z=v.scale,dx=top?v.offsetLeft:0,dy=top?v.offsetTop:0,W=innerWidth,H=innerHeight;"
 
@@ -13,21 +14,24 @@
 #define OPENS "const SORTS=['color','date','time','month','week','datetime-local'],opener=e=>{const t=e&&type(e)===1?local(e):'';if(t==='select')return !has(e,'multiple')&&!(+attr(e,'size')>1)?'menu':'';if(t!=='input')return '';const s=P(HTMLInputElement,'type')(e);return SORTS.includes(s)?'own':has(e,'list')&&s!=='range'?'list':''};" \
     "const WHY={menu:'its menu would stop the app: use Choose',own:'it opens a window of macOS: use Type',list:'it opens a list of macOS: use Type'},KEYS={menu:[' ','ArrowUp','ArrowDown'],own:[' ','Enter'],list:['ArrowUp','ArrowDown','Backspace','Delete',' ']},opens=(e,key)=>(KEYS[opener(e)]??[]).includes(key);"
 // For the person: the element, or what it belongs to.
-#define AS "const as_of=e=>{let u=e;while(u&&type(u)===1&&!role(u))u=parent(u)??(type(root(u))===11?P(ShadowRoot,'host')(root(u)):null);if(!u||type(u)!==1)u=e;return (role(u)||local(u))+' '+q(label(u,role(u)))},secret_of=e=>local(e)==='input'&&P(HTMLInputElement,'type')(e)==='password';"
+#define AS "const whole=e=>{let u=e;while(u&&type(u)===1&&!role(u))u=up(u);return u&&type(u)===1?u:e},it=e=>{const u=whole(e),w=says(u),l=label(u,role(u));return {as:with_row((role(u)||local(u))+' '+q(l),w[1]),must:w,secret:local(e)==='input'&&P(HTMLInputElement,'type')(e)==='password'}};" \
+    "const judge=r=>{const d=must?differ(must,r.must):0;return d===2?{why:1,say:'it is '+r.as+' now'}:{...r,digits:d===1}};"
 
 // Who has the element: `why` 0 is somebody else, 1 is gone.
 static NSString *const HAS_JS = @BASE_JS MINE "return {}";
 // Where to click. It is moved into view first.
-static NSString *const PLAN_JS = @BASE_JS MINE HIT OPENS AS
+static NSString *const PLAN_JS = @BASE_JS SAYS_JS MINE HIT OPENS AS
     // A list can use its rows again: then a name stands for the same element, but for something else to who read it. `read`: the last look that the agent had when it asked.
-    "if(read>=0){const now=label(e,role(e)),all=said.get(e),was=all?.filter(x=>x[0]<=read).at(-1)?.[1];if(was!==undefined&&was!==now){all.push([look,now]);return {why:1,told:true,say:'it says '+q(now)+' now'}}}"
-    "const as=as_of(e);if(must!==null&&must!==as)return {why:1,say:'it is '+as+' now'};if(kind==='scroll')return {as};"
+    // A number may have changed by itself, if the agent did nothing since (`loose`) and no other element said just this.
+    "if(read>=0){const now=says(e),at=x=>said.get(x)?.filter(s=>s[0]<=read).at(-1)?.[1],was=at(e),d=was?differ(was,now):0;if(d===2||d===1&&(!loose||[...back.values()].some(r=>{const x=r.deref(),s=x&&x!==e&&at(x);return s&&!differ(s,now)}))){said.get(e).push([look,now]);"
+     "return {why:1,told:true,say:'it '+(was[0]===now[0]&&was[1]===now[1]?'leads to '+q(now[2]):'says '+with_row(q(label(e,role(e))),now[1]))+' now'}}}"
+    "const what_it_is=judge(it(e));if(what_it_is.why||kind==='scroll')return what_it_is;"
     "if(P(Element,'matches')(e,':disabled')||attr(e,'aria-disabled')==='true')return {why:5,say:'it is disabled'};"
     "const l=near(e,'label'),what=opener(near(e,'select')??e)||(l&&!near(e,'a[href],button,input,select,textarea')?opener(P(HTMLLabelElement,'control')(l)):'');"
-    "if(what&&kind==='click'||what==='menu'&&kind==='type')return {why:5,say:WHY[what]};const more={as,own:!!what,secret:secret_of(e)};if(fixed)return more;"
+    "if(what&&kind==='click'||what==='menu'&&kind==='type')return {why:5,say:WHY[what]};const more={...what_it_is,own:!!what};if(fixed)return more;"
     "const boxes=()=>[...P(Element,'getClientRects')(e)].filter(b=>b.width>0&&b.height>0);let b=boxes()[0];if(!b)return {why:3,say:'it has no size'};"
     "const away=b=>b.x+b.width/2<0||b.y+b.height/2<0||b.x+b.width/2>W||b.y+b.height/2>H;if(away(b)||b.bottom>H&&b.height<H){P(Element,'scrollIntoView')(e,{block:'center',inline:'center',behavior:'instant'});b=boxes()[0]??b}"
-    "let by='';for(const [i,j] of [[.5,.5],[.25,.5],[.75,.5],[.5,.25],[.5,.75]]){const x=b.x+b.width*i,y=b.y+b.height*j;if(x<0||y<0||x>=W||y>=H)continue;const h=deep(x,y);if(over(h,e))return {x:(x-dx)*z,y:(y-dy)*z,box:[(b.x-x)*z,(b.y-y)*z,b.width*z,b.height*z],...more};by||=say(h)}"
+    "let by='';for(const [i,j] of [[.5,.5],[.25,.5],[.75,.5],[.5,.25],[.5,.75],[.05,.1],[.95,.1],[.05,.9],[.95,.9]]){const x=b.x+b.width*i,y=b.y+b.height*j;if(x<0||y<0||x>=W||y>=H)continue;const h=deep(x,y),use=kind==='click'&&inner_use(h,e);if(use){by||=say(use);continue}if(over(h,e))return {x:(x-dx)*z,y:(y-dy)*z,box:[(b.x-x)*z,(b.y-y)*z,b.width*z,b.height*z],...more};by||=say(h)}"
     "return by?{why:2,say:by}:{why:3,say:'it cannot be brought into view'}";
 // The same point, seen from the page around the frame.
 static NSString *const AROUND_JS = @BASE_JS HIT
@@ -42,7 +46,7 @@ static NSString *const TYPE_JS = @BASE_JS MINE OPENS
     "const field=t==='textarea'||t==='input'&&!['checkbox','radio','file','submit','button','reset','image','hidden'].includes(sort);if(!field&&!P(HTMLElement,'isContentEditable')(e))return {why:5,say:'it is no field for text'};"
     "P(HTMLElement,'focus')(e,{preventScroll:true});const o=t==='textarea'?HTMLTextAreaElement:HTMLInputElement;"
     "if(field){if(!add)P(o,'select')(e);else try{const n=P(o,'value')(e).length;P(o,'setSelectionRange')(e,n,n)}catch{}}else{const s=getSelection(),r=document.createRange();r.selectNodeContents(e);if(add)r.collapse(false);s.removeAllRanges();s.addRange(r)}"
-    "const old=field?P(o,'value')(e):raw(e);if(text===''&&(add||old===''))return {};/* Else macOS makes other quotes, dashes and words of it. */ const was=attr(e,'spellcheck'),set=P(Element,'setAttribute');set(e,'spellcheck','false');const took=document.execCommand(text===''?'delete':'insertText',false,text);if(was===null)P(Element,'removeAttribute')(e,'spellcheck');else set(e,'spellcheck',was);if(!took||field&&old!==(add?old+text:text)&&P(o,'value')(e)===old||field&&P(o,'validity')(e).badInput)return {why:5,say:'the page did not take the text'};return {}";
+    "const old=field?P(o,'value')(e):raw(e);if(text===''&&(add||old===''))return {};/* Else macOS makes other quotes, dashes and words of it. */ const was=attr(e,'spellcheck'),set=P(Element,'setAttribute');set(e,'spellcheck','false');let heard=false;const hear=()=>heard=true;window.addEventListener('input',hear,true);const took=document.execCommand(text===''?'delete':'insertText',false,text);if(was===null)P(Element,'removeAttribute')(e,'spellcheck');else set(e,'spellcheck',was);window.removeEventListener('input',hear,true);if(!took||field&&(!heard||sort==='number')&&old!==(add?old+text:text)&&P(o,'value')(e)===old||field&&P(o,'validity')(e).badInput)return {why:5,say:'the page did not take the text'};return {}";
 static NSString *const HOVER_JS = @BASE_JS "const e=back.get(id)?.deref();for(let i=0;i<20;i++){if(!e||P(Element,'matches')(e,':hover'))return {};await new Promise(r=>setTimeout(r,25))}return {why:5,say:'the page does not feel the mouse there'}";
 static NSString *const CHOOSE_JS = @BASE_JS MINE
     "if(t!=='select')return {why:5,say:'it is no select: use Click'};if(P(Element,'matches')(e,':disabled'))return {why:5,say:'it is disabled'};"
@@ -55,16 +59,16 @@ static NSString *const SCROLL_JS = @BASE_JS
     "const t=e||page,x=t.scrollLeft,y=t.scrollTop;P(Element,'scrollBy')(t,{left:right,top:down,behavior:'instant'});return t.scrollLeft===x&&t.scrollTop===y&&(right||down)?{why:5,say:'it is at its end'}:{}";
 static NSString *const THERE_JS = @BASE_JS "try{return {there:[...all(document,text)].some(e=>P(Element,'checkVisibility')(e,{opacityProperty:true,visibilityProperty:true})!==false)}}catch{return {why:5,say:'this is no selector'}}";
 // What has the focus. `again`: it must be the same as the last time.
-static NSString *const FOCUS_JS = @BASE_JS OPENS AS
+static NSString *const FOCUS_JS = @BASE_JS SAYS_JS OPENS AS
     "let e=P(Document,'activeElement')(document);while(e&&shadow(e)){const i=P(ShadowRoot,'activeElement')(shadow(e));if(!i)break;e=i}if(e&&local(e)==='iframe')return {inner:frame(e),count:window.length};"
-    "const F=Symbol.for('webferatu.focus'),it=e??document;if(again&&globalThis[F]?.deref()!==it)return {why:1,say:'something else has the focus now'};globalThis[F]=new WeakRef(it);"
-    "if(!e||e===document.body||e===document.documentElement)return {as:''};if(opens(e,key))return {why:5,say:WHY[opener(e)]};return {as:as_of(e),secret:secret_of(e)}";
+    "const F=Symbol.for('webferatu.focus'),has_it=e??document;if(again&&globalThis[F]?.deref()!==has_it)return {why:1,say:'something else has the focus now'};globalThis[F]=new WeakRef(has_it);"
+    "if(!e||e===document.body||e===document.documentElement)return {as:'',must:['','','']};if(opens(e,key))return {why:5,say:WHY[opener(e)]};return judge(it(e))";
 // Does one of the two hold the other?
 static NSString *const HOLDS_JS = @BASE_JS HIT "const a=back.get(id)?.deref(),b=back.get(other)?.deref();return !!a&&!!b&&(over(a,b)||over(b,a))";
 // While an agent acts, a click or a key must not open a menu or a window of macOS, also not by a script of the page. `hit`: what got the press instead of the element.
 static NSString *const GUARD_JS = @BASE_JS HIT OPENS
     "const G=Symbol.for('webferatu.guard');globalThis[G]?.end();if(!on){globalThis[G]=undefined;return {}}const target=id?back.get(id)?.deref():null,g=globalThis[G]={shut:false,hit:''},shut=()=>g.shut=true;let first=true;"
-    "const hear=ev=>{const e=P(Event,'composedPath')(ev)[0];if(!e||type(e)!==1)return;if(target&&first&&ev.type==='mousedown'){first=false;if(!over(e,target)&&!over(target,e))g.hit=say(e)}const t=near(e,'select')??e,o=opener(t);"
+    "const hear=ev=>{const e=P(Event,'composedPath')(ev)[0];if(!e||type(e)!==1)return;if(target&&first&&ev.type==='mousedown'){first=false;const use=inner_use(e,target);if(use||!over(e,target)&&!over(target,e))g.hit=say(use||e)}const t=near(e,'select')??e,o=opener(t);"
      "if(o&&(ev.type==='mousedown'||ev.type==='click'&&o==='own'||ev.type.startsWith('key')&&opens(t,ev.key))){ev.preventDefault();shut()}};"
     "const kinds=['mousedown','click','keydown','keypress'];for(const k of kinds)window.addEventListener(k,hear,true);document.addEventListener('webferatu:shut',shut);g.end=()=>{for(const k of kinds)window.removeEventListener(k,hear,true);document.removeEventListener('webferatu:shut',shut)};return {}";
 static NSString *const CAME_JS = @"const g=globalThis[Symbol.for('webferatu.guard')];return g?{shut:g.shut,hit:g.hit}:{}";

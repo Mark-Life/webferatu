@@ -344,21 +344,21 @@ let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name fr
 | `Scroll { on, right, down }` | The page, or the list around an element |
 | `Wait { until, seconds }` | `.Text`, `.Element { selector }`, `.Address { part }` or `.Quiet` |
 
-Acts go one after the other. For the page they are those of a person. `change` tells what is new right after: `moved` (another page or address), `asks` (it asks something), and the lines of `text` that came (`more`) and went (`less`).
+Acts go one after the other. For the page they are those of a person. Each has its answer at most 20 seconds after its turn came, but for the time of a `Wait` and of your question to the person. `change` tells what is new right after: `moved` (another page or address), `asks` (it asks something), and the lines of `text` that came (`more`) and went (`less`).
 
-**An act is for what you read before you asked for it,** also when it waits behind others: if the element says something else by then, the answer is `Gone`. A place, a key or a scroll of the page needs a `see` of this page first, or a `Done` that showed it. What stands at a place counts from the moment you ask, not from your last picture: a name is safer.
+**An act is for what you read before you asked for it,** also when it waits behind others: if the element says something else by then, or the words around it in its row, list item or card do, or a link leads elsewhere, the answer is `Gone`. So "Delete" in the row of Ann never deletes Bob. Only numbers may change by themselves, as in a clock or "Pay (59)": the act goes through if the agent did nothing else since its look, and no other element said just this then. A list in which only numbers tell the rows apart can still mislead it when the page loads other rows: use `.Asks` there. A place, a key or a scroll of the page needs a `see` of this page first, or a `Done` that showed it. What stands at a place counts from the moment you ask, not from your last picture: a name is safer.
 
 | `why` | |
 |---|---|
-| `Gone { say }` | No such element any more, or another page. Or it says something else since you read it, as in a list that uses its rows again: `say` has the new words, and the next act goes through |
-| `Covered { by }`, `Outside { say }` | Something lies on it, or came up under the mouse. It cannot be brought into view |
-| `NotReady { say }` | No page, not drawn, still loading, or it waits for the answer to its question |
-| `Cannot { say }` | Not with this element: it is off, it is no field, the option is not there, the page did not take the text, or there is no more to scroll. Also a click or a key that would open a menu or a window of macOS: that is stopped, but the page may have had the click |
+| `Gone { say }` | No such element any more, or another page. Or it, or its row, says something else since you read it: `say` has the new words, as `"Delete" in "Bob"`, and now you have seen them |
+| `Covered { by }`, `Outside { say }` | Something lies on it, came up under the mouse, or is a button that fills it. It cannot be brought into view |
+| `NotReady { say }` | No page, not drawn, still loading, it waits for the answer to its question, or it did not answer |
+| `Cannot { say }` | Not with this element: it is off, it is no field, the option is not there, the page did not take the text, or there is no more to scroll. Also a click or a key that would open a menu or a window of macOS: that is stopped or closed at once, but the page may have had the click |
 | `TimeUp`, `Taken`, `Refused` | A `Wait` was too long. The person has the page. Your app said no |
 
 **The person stays in charge.** A second pointer and a frame show each act. The mouse and the keys stay with the person, who can go on typing in your app. From the first act on, a click or a key of the person in the page stops the agent: `Taken` comes, and all acts get `Taken` until you call `web.hands(id, .Free)`. An act that the page already had says `Done`, with an empty `change`: look again. Call `web.hands(id, .Off)` when the agent is done. It is also a no to all that waits.
 
-With `.Asks` each act but `Wait` comes as `Wants` when its turn comes, with the pointer already there, and waits for `web.allow(ticket, yes)`. Show the person `act` (for a password without the text), `on` (the element, as `button "Pay"`, or for a key what has the focus), `site` and `frame` (`https://a.b`, of the page and of the frame in it). The yes counts for this element with these words, at this address. Else the act gets `Gone`.
+With `.Asks` each act but `Wait` comes as `Wants` when its turn comes, and waits for `web.allow(ticket, yes)`. Show the person `act` (for a password without the text), `on` (the element and its row, as `button "Delete" in "Ann"`, or for a key what has the focus), `site` and `frame` (`https://a.b`, of the page and of the frame in it). The yes counts for this element with these words, at this address. Else the act gets `Gone`. If only a number has changed, `Wants` comes once more, then a yes is a yes.
 
 What a click of the agent causes, such as a question, a download or a new window, comes to your app as after a click of the person. [chat/drive.blood](chat/drive.blood) has three fixed steps without a model, to copy: the button "Agent" in the demo.
 

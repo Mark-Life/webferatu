@@ -131,7 +131,7 @@ pub enum What {
     /// What came of `Widgets.act` with this ticket.
     Did { ticket: u32, did: Did }
     /// An agent wants to act, and `Panel.hands` is `Asks`: answer with `Widgets.allow`. The next one comes when this one is done.
-    /// `on`: what it is for, as `button "Pay"`. For a key: what has the focus. In `password "Word"` the act has no text.
+    /// `on`: what it is for, and its row or card, as `button "Delete" in "Ann"`. For a key: what has the focus. In `password "Word"` the act has no text.
     /// `site`: that of the page, as `https://a.b`. `frame`: that of the frame in it, or empty.
     Wants { ticket: u32, act: Act, on: str, site: str, frame: str }
     /// The person clicked or typed in a page that an agent uses. It has stopped. `Widgets.hands` gives it the page again.

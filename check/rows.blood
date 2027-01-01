@@ -1,0 +1,120 @@
+/// Which element an act is for: the one in the same row, card or list, also when a number in it changes. And that each act has an answer.
+namespace webferatu.check
+
+const STOPPED: str = "it opens a menu or a window of macOS: that was stopped"
+
+fn rows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let safe = Probe.catch_menus() == 1
+    b.yes("menus and windows of macOS are caught", safe)
+    if !safe { return }
+    b.page.width = 360.0
+    Probe.ghost(window)
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    other_row(mut b, mut r, id)
+    numbers(mut b, mut r, id)
+    inside(mut b, mut r, id)
+    answers(mut b, mut r, id, at)
+    b.web.close(id)
+    b.page.side = .None
+}
+
+/// "Sort" puts other names into the same rows.
+fn other_row(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let sort = "<button onclick=\"x.textContent='Bob'\">Sort</button>"
+    let hit = "onclick='hit=x.textContent'"
+    for (what, html) in [("a table", "<table><tr><td id=x>Ann<td><button $hit>Delete</button></table>"), ("a list", "<ul><li><b id=x>Ann</b> <button $hit>Delete</button></ul>"), ("a card", "<div><div><b id=x>Ann</b></div><div><button>Edit</button> <button $hit>Delete</button></div></div>")] {
+        let t = b.put(mut r, id, "$sort$html")
+        let one = b.web.act(id, .Click { on: on(t, "\"Sort\"") })
+        let two = b.web.act(id, .Click { on: on(t, "\"Delete\"") })
+        let _ = b.came(mut r, id, one)
+        b.yes("$what: the same button, for somebody else now", b.came(mut r, id, two).contains("it says \"Delete\" in \"Bob"))
+        b.is("  not clicked", "\"none\"", b.ask(mut r, id, "return hit"))
+        b.acts(mut r, "  who knows that can click", "done", id, .Click { on: on(t, "\"Delete\"") })
+    }
+    let t = b.put(mut r, id, "<table><tr><td id=x>Ann<td><button $hit>Delete</button></table><p><a id=l href='#ann'>Open</a>")
+    let _ = b.ask(mut r, id, "l.setAttribute('href','#bob');return 1")
+    b.acts(mut r, "a link that leads elsewhere", gone("it leads to \"#bob\" now"), id, .Click { on: on(t, "\"Open\"") })
+    b.web.hands(id, .Asks)
+    let three = b.web.act(id, .Click { on: on(t, "\"Delete\"") })
+    b.is("the person sees whose it is", "button \"Delete\" in \"Ann\" //127.0.0.1", b.wants(mut r, id, three))
+    let _ = b.ask(mut r, id, "x.textContent='Bob';return 1")
+    b.web.allow(three, true)
+    b.is("  a yes for another row", gone("it says \"Delete\" in \"Bob\" now"), b.came(mut r, id, three))
+    let four = b.web.act(id, .Click { on: on(t, "\"Delete\"") })
+    b.is("  it is asked again", "button \"Delete\" in \"Bob\" //127.0.0.1", b.wants(mut r, id, four))
+    b.web.hands(id, .Free)
+    b.is("free from now on: the act that waits goes on", "done", b.came(mut r, id, four))
+    b.is("  clicked", "\"Bob\"", b.ask(mut r, id, "return hit"))
+}
+
+fn numbers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let t = b.put(mut r, id, "<table><tr><td id=x>Ann 10:15<td><button id=y onclick='n++'>Pay (59)</button></table><input id=i placeholder='Search'>")
+    let _ = b.ask(mut r, id, "let k=59;self.t=setInterval(()=>{y.textContent='Pay ('+--k+')';x.textContent='Ann 10:'+k;i.placeholder='Search '+'abc'[k%3]},100);return 1")
+    b.wait(mut r, 0.3)
+    let one = b.web.act(id, .Click { on: on(t, "\"Pay") })
+    b.yes("a button that counts, in a row with a clock", b.came(mut r, id, one).starts_with("done"))
+    b.is("  clicked", "1", b.ask(mut r, id, "return n"))
+    let _ = b.ask(mut r, id, "i.placeholder='Search x';return 1")
+    let two = b.web.act(id, .Type { on: on(t, "textbox"), text: "tea", add: false })
+    b.yes("a field whose grey words change", b.came(mut r, id, two).starts_with("done"))
+    let _ = b.ask(mut r, id, "clearInterval(t);y.textContent='Pay (9)';return 1")
+    let _ = b.sight(mut r, id)
+    b.web.hands(id, .Asks)
+    let three = b.web.act(id, .Click { on: on(t, "\"Pay") })
+    b.yes("the person is asked", b.wants(mut r, id, three).starts_with("button \"Pay (9)\" in \"Ann 10:"))
+    for left in [8u64, 7] {
+        let _ = b.ask(mut r, id, "y.textContent='Pay ($left)';return 1")
+        b.seen.clear()
+        b.web.allow(three, true)
+        if left == 8 { b.yes("  another number: it is shown once more", b.wants(mut r, id, three).starts_with("button \"Pay (8)\"")) }
+    }
+    b.yes("  then a yes is a yes", b.came(mut r, id, three).starts_with("done"))
+    b.is("  clicked", "2", b.ask(mut r, id, "return n"))
+    b.web.hands(id, .Free)
+    let list = b.put(mut r, id, "<ul><li><b id=x>Order 17</b> <button onclick='hit=x.textContent'>Cancel</button><li><b id=y>Order 18</b> <button>Cancel</button></ul>")
+    let _ = b.ask(mut r, id, "x.textContent='Order 18';y.parentNode.remove();return 1")
+    b.acts(mut r, "the order of the next row moved up: no clock", gone("it says \"Cancel\" in \"Order 18\" now"), id, .Click { on: on(list, "\"Cancel\"") })
+    b.is("  not clicked", "\"none\"", b.ask(mut r, id, "return hit"))
+}
+
+/// What stands in an element, and what it does not say.
+fn inside(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let card = "<div tabindex=0 style='width:300px;height:60px;line-height:60px;text-align:center' onclick='hit+=\" card\"'>Order <button style='STYLE' onclick='hit=\"Cancel order\"'>Cancel order</button></div>"
+    let t = b.put(mut r, id, card.replace("STYLE", ""))
+    b.acts(mut r, "a card with a button in its middle", "done", id, .Click { on: on(t, "clickable") })
+    b.is("  only the card", "\"none card\"", b.ask(mut r, id, "return hit"))
+    let t2 = b.put(mut r, id, card.replace("STYLE", "position:absolute;left:0;top:0;width:300px;height:60px"))
+    b.acts(mut r, "  a button all over it", "${webferatu.Obstacle.Covered { by: "button \"Cancel order\"" }}", id, .Click { on: on(t2, "clickable") })
+    b.is("  nothing", "\"none\"", b.ask(mut r, id, "return hit"))
+    let t3 = b.put(mut r, id, "<input aria-label=Tags oninput='if(value.endsWith(\",\")){n++;value=\"\"}'><div id=h role=button aria-label=Shade style='width:200px;height:40px'></div><iframe id=f style='width:100px;height:50px'></iframe><input type=color id=c><button onclick='f.contentWindow.HTMLInputElement.prototype.showPicker.call(c)'>Other</button>")
+    b.acts(mut r, "a field that takes the text and is empty again", "done", id, .Type { on: on(t3, "\"Tags\""), text: "red,", add: false })
+    b.is("  once", "1", b.ask(mut r, id, "return n"))
+    let _ = b.ask(mut r, id, "h.attachShadow({mode:'closed'}).innerHTML='<input type=color style=\"width:200px;height:40px\">';return 1")
+    for name in ["Shade", "Other"] { b.acts(mut r, "a color window that the page hides: $name", not(STOPPED), id, .Click { on: on(t3, "\"$name\"") }) }
+}
+
+fn answers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.put(mut r, id, "<iframe src='/deep' style='width:300px;height:520px'></iframe>")
+    b.wait(mut r, 0.5)
+    let .Some(s) = b.sight(mut r, id) else { b.yes("the agent sees the frame", false); return }
+    let from = ui.WindowHost.now_ns()
+    let one = b.web.act(id, .Click { on: on(s.text, "\"Leave\"") })
+    let two = b.web.act(id, .Wait { until: .Quiet, seconds: 5.0 })
+    b.yes("a link in a frame of the same site leads the whole page on", b.came(mut r, id, one).starts_with("done moved"))
+    b.is("  and the next act goes on", "done", b.came(mut r, id, two))
+    b.yes("  at once", ui.WindowHost.now_ns() - from < 8000000000)
+    let _ = b.sight(mut r, id)
+    Probe.deaf(1)
+    let three = b.web.act(id, .Click { on: .Name { name: "e1" } })
+    let got = b.until(mut r, id, 25.0) { w => if w is .Did { ticket, .. } { ticket == three } else { false } }
+    Probe.deaf(0)
+    b.is("a page that never answers: the act has an answer", "${webferatu.Obstacle.NotReady { say: "the page does not answer" }}", if got is .Some(w) && w is .Did { did: d, .. } { did(d) } else { "nothing" })
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "  the next page", "page b", id)
+    let t = b.put(mut r, id, "<button onclick='n++'>Count</button>")
+    b.acts(mut r, "  and the next act", "done", id, .Click { on: on(t, "\"Count\"") })
+}

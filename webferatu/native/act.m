@@ -7,8 +7,8 @@ enum { CLICK = 0, TWICE, HOVER, TYPE, KEYS, CHOOSE, SCROLL, WAIT };
 enum { DONE = 0, GONE, COVERED, OUTSIDE, NOT_READY, CANNOT, TIME_UP, REFUSED };
 enum { FREE = 0, ASKED, OFF };
 enum { HAS_TEXT = 0, HAS_ELEMENT, AT_ADDRESS, IS_QUIET };
-// Seconds. A page that loads gets `LOADS`; the person has to be quiet for `PERSON`; the pointer goes `LEAVES` after the last act.
-static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET = 0.3, AT_MOST = 3, EVERY = 0.05, LOOKS = 0.25;
+// Seconds. A page that loads gets `LOADS`; the person has to be quiet for `PERSON`; the pointer goes `LEAVES` after the last act. Within `LIMIT` each act has its answer, whatever the page does.
+static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET = 0.3, AT_MOST = 3, EVERY = 0.05, LOOKS = 0.25, LIMIT = 20;
 
 static void in_s(double t, void (^f)(void)) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(t * NSEC_PER_SEC)), dispatch_get_main_queue(), f); }
 
@@ -48,15 +48,16 @@ bool wf_keeps_keys(WKWebView *p, BOOL on) {
 @property (nonatomic) int kind;
 @property (nonatomic) NSPoint at;
 @property (nonatomic) double a, b, began;
-// `words`: what the person, or the agent at a place, meant. `where`: the address that the person saw.
-@property (nonatomic) NSString *on, *text, *before, *address, *words, *where;
+// `must`: what the element said to the person, or to the agent at a place. `where`: the address that the person saw.
+@property (nonatomic) NSString *on, *text, *before, *address, *where;
 @property (nonatomic) WKFrameInfo *frame;
-@property (nonatomic) NSArray *around;
+@property (nonatomic) NSArray *around, *must;
+@property (nonatomic) NSArray<NSWindow *> *windows;
 @property (nonatomic) uint64_t page;
 // The last look that the agent had when it asked.
-@property (nonatomic) uint32_t read;
-// `fixed`: for a place. `asks`: the person must say yes. `shut`: it opened a menu or a window. `pressed`: the page has it, so it is done.
-@property (nonatomic) bool over, fixed, asks, asked, allowed, shut, pressed;
+@property (nonatomic) uint32_t read, first;
+// `fixed`: for a place. `asks`: the person must say yes. `shut`: it opened a menu or a window. `pressed`: the page has it, so it is done. `anew`: the person was asked twice, as a number had changed.
+@property (nonatomic) bool over, fixed, asks, asked, allowed, anew, colors, shut, pressed;
 @end
 @implementation WFAct @end
 
@@ -66,6 +67,8 @@ bool wf_keeps_keys(WKWebView *p, BOOL on) {
 @property (nonatomic) NSMutableArray<WFAct *> *all;
 @property (nonatomic) WFGhost *ghost;
 @property (nonatomic) uint64_t acts;
+// The looks there were at the last press.
+@property (nonatomic) uint32_t changed;
 // The frames with a guard in them.
 @property (nonatomic) NSMutableArray *guarded;
 // `on`: the agent has the page, so a click of the person takes it. `taken`: that has happened.
@@ -94,7 +97,15 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     WFAct *a = self.all.firstObject;
     if (!a) { [self rest]; return; }
     a.began = CACurrentMediaTime();
+    [self limit:a];
     [self start:a];
+}
+- (void)limit:(WFAct *)a {
+    if (![self lives:a]) return;
+    double left = a.asked && !a.allowed ? 1 : a.began + LIMIT + (a.kind == WAIT ? fmin(fmax(a.a, 0), 1e6) : 0) - CACurrentMediaTime();
+    if (left > 0) in_s(left, ^{ [self limit:a]; });
+    else if (a.pressed) [self end:a how:DONE say:@""];
+    else [self end:a how:NOT_READY say:@"the page does not answer"];
 }
 // The pointer stays for a moment.
 - (void)rest {
@@ -125,11 +136,16 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     if (!a.asks || a.allowed) return false;
     NSURL *u = self.panel.page.URL; WKSecurityOrigin *f = a.frame.securityOrigin;
     NSString *(^site)(NSString *, NSString *, NSInteger) = ^(NSString *how, NSString *host, NSInteger port) { return host.length ? [NSString stringWithFormat:port ? @"%@://%@:%ld" : @"%@://%@", how, host, (long)port] : @""; };
-    a.asked = true; a.words = r[@"as"] ?: @""; a.where = u.absoluteString ?: @"";
-    wf_note(self.panel, WANTS, a.ticket, [r[@"secret"] boolValue], 0, 0, [@[a.words, site(u.scheme, u.host, u.port.integerValue), a.frame ? site(f.protocol, f.host, f.port) : @""] componentsJoinedByString:@"\x1f"]);
+    a.asked = true; a.must = r[@"must"]; a.where = u.absoluteString ?: @"";
+    wf_note(self.panel, WANTS, a.ticket, [r[@"secret"] boolValue], 0, 0, [@[r[@"as"] ?: @"", site(u.scheme, u.host, u.port.integerValue), a.frame ? site(f.protocol, f.host, f.port) : @""] componentsJoinedByString:@"\x1f"]);
     return true;
 }
-- (void)press_begins:(WFAct *)a { a.pressed = true; wf_note(self.panel, PRESSED, a.ticket, 0, 0, 0, nil); }
+// Only a number is another one since the person said yes: it is shown once more.
+- (void)numbers:(NSDictionary *)r of:(WFAct *)a {
+    if (![r[@"digits"] boolValue] || !a.allowed || a.anew) return;
+    a.anew = true; a.asked = a.allowed = false; a.must = nil;
+}
+- (void)press_begins:(WFAct *)a { a.pressed = true; self.changed = self.panel.looks; wf_note(self.panel, PRESSED, a.ticket, 0, 0, 0, nil); }
 
 - (void)start:(WFAct *)a {
     WFPanel *s = self.panel; double now = CACurrentMediaTime();
@@ -144,7 +160,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     if (!waits && (a.fixed || !a.on.length) && a.read < s.first) { [self end:a how:GONE say:@"you have not seen this page yet: look first"]; return; }
     wf_words(s, false, ^(NSString *words, uint32_t look) {
         if (![self lives:a]) return;
-        a.before = words; a.address = s.page.URL.absoluteString; a.page = s.page.backForwardList.currentItem.hash;
+        a.before = words; a.address = s.page.URL.absoluteString; a.page = s.page.backForwardList.currentItem.hash; a.first = s.first; a.windows = s.window.childWindows; a.colors = NSColorPanel.sharedColorPanelExists && NSColorPanel.sharedColorPanel.visible;
         if (waits) [self look:a];
         else if (a.kind == KEYS) [self press:a];
         else if (a.fixed) [self use:a];
@@ -204,14 +220,15 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
 - (void)pin:(WFAct *)a {
     WFPanel *s = self.panel;
     if (a.read < s.first || s.loads_now || s.page.hidden || s.hidden || s.stands_still || !NSPointInRect(a.at, s.page.bounds)) return;
-    [self same:a then:^(bool yes) { if (yes) [self ask_plan:a then:^(NSDictionary *r) { if (!a.words) a.words = r[@"as"]; }]; }];
+    [self same:a then:^(bool yes) { if (yes) [self ask_plan:a then:^(NSDictionary *r) { if (!a.must) a.must = r[@"must"]; }]; }];
 }
 - (void)ask_plan:(WFAct *)a then:(void (^)(NSDictionary *))then {
     NSString *kind = @[@"click", @"click", @"hover", @"type", @"", @"choose", @"scroll"][a.kind];
     uint32_t look = self.panel.looks + 1;
-    wf_ask(self.panel.page, a.frame, PLAN_JS, @{ @"id": a.on, @"from": @0, @"kind": kind, @"fixed": @(a.fixed), @"read": a.fixed ? @(-1) : @(a.read), @"look": @(look), @"must": a.words ?: NSNull.null, @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, a.frame, PLAN_JS, @{ @"id": a.on, @"from": @0, @"kind": kind, @"fixed": @(a.fixed), @"read": a.fixed ? @(-1) : @(a.read), @"look": @(look), @"must": a.must ?: NSNull.null, @"loose": @(a.read > self.changed), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
         // What `Gone` says counts as read.
         if ([r[@"told"] boolValue]) self.panel.looks = MAX(self.panel.looks, look);
+        [self numbers:r of:a];
         then(r);
     });
 }
@@ -242,7 +259,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     [self ask_plan:a then:^(NSDictionary *r) {
         if (![self lives:a]) return;
         if (!r || r[@"why"]) { [self end:a how:r ? [r[@"why"] intValue] ?: GONE : NOT_READY say:r[@"say"]]; return; }
-        if (a.fixed) { if (!a.words) a.words = r[@"as"]; then(r, a.at, NSMakeRect(a.at.x - 8, a.at.y - 8, 16, 16)); return; }
+        if (a.fixed) { if (!a.must) a.must = r[@"must"]; then(r, a.at, NSMakeRect(a.at.x - 8, a.at.y - 8, 16, 16)); return; }
         if (a.kind == SCROLL) { then(r, NSZeroPoint, NSZeroRect); return; }
         NSArray *b = r[@"box"]; NSPoint at = NSMakePoint([r[@"x"] doubleValue], [r[@"y"] doubleValue]);
         [self out:a from:0 at:at box:NSMakeRect([b[0] doubleValue], [b[1] doubleValue], [b[2] doubleValue], [b[3] doubleValue]) then:^(NSPoint at, NSRect box) {
@@ -339,10 +356,10 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
 - (void)focus:(WFAct *)a in:(NSArray *)f of:(NSArray *)all again:(bool)again then:(void (^)(NSDictionary *, NSArray *))then {
     if (![self lives:a]) return;
     a.frame = f[0] == NSNull.null ? nil : f[0];
-    wf_ask(self.panel.page, a.frame, FOCUS_JS, @{ @"from": @0, @"key": [a.text isEqual:@"Space"] ? @" " : a.text, @"again": @(again) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, a.frame, FOCUS_JS, @{ @"from": @0, @"key": [a.text isEqual:@"Space"] ? @" " : a.text, @"again": @(again), @"must": a.must ?: NSNull.null }, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
         if (!r || r[@"why"]) { [self end:a how:r ? [r[@"why"] intValue] : NOT_READY say:r ? r[@"say"] : @"the page does not answer"]; return; }
-        if (!r[@"inner"]) { if (a.allowed && ![a.words isEqual:r[@"as"]]) [self end:a how:GONE say:@"something else has the focus now"]; else then(r, f); return; }
+        if (!r[@"inner"]) { [self numbers:r of:a]; then(r, f); return; }
         for (NSArray *g in all) {
             NSArray *way = [g[1] firstObject];
             if (way && way[0] == f[0] && [way[1] isEqual:r[@"inner"]] && [way[2] isEqual:r[@"count"]]) { [self focus:a in:g of:all again:again then:then]; return; }
@@ -384,13 +401,23 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
     WFPanel *s = self.panel;
     if (s.stands_still || s.page.hidden) { [self end:a how:DONE say:@"" after:a.before]; return; }
     if (![self quiet:since] && CACurrentMediaTime() - since < AT_MOST) { in_s(EVERY, ^{ [self settle:a since:since]; }); return; }
-    wf_ask(s.page, a.frame, CAME_JS, @{}, wf_world(), ^(NSDictionary *r) {
+    [self closes:a];
+    // WebKit never answers for a frame of the page before.
+    void (^ask)(void (^)(NSDictionary *)) = ^(void (^then)(NSDictionary *)) { if (s.first != a.first) then(nil); else wf_ask(s.page, a.frame, CAME_JS, @{}, wf_world(), then); };
+    ask(^(NSDictionary *r) {
         if (![self lives:a]) return;
         if (a.shut || [r[@"shut"] boolValue]) { [self end:a how:CANNOT say:@"it opens a menu or a window of macOS: that was stopped"]; return; }
         if ([r[@"hit"] length] && (a.kind == CLICK || a.kind == TWICE)) { [self end:a how:COVERED say:r[@"hit"]]; return; }
         if (s.stands_still) { [self end:a how:DONE say:@"" after:a.before]; return; }
         wf_words(s, true, ^(NSString *words, uint32_t look) { if ([self lives:a]) [self end:a how:DONE say:@"" after:s.stands_still ? a.before : words look:look]; });
     });
+}
+// A window of WebKit that hangs on ours, or the one for colors, is there since this act.
+- (void)closes:(WFAct *)a {
+    for (NSWindow *w in self.panel.window.childWindows.copy)
+        if (![a.windows containsObject:w] && ([w.className hasPrefix:@"WK"] || [w.className hasPrefix:@"_NSPopover"])) { [w orderOut:nil]; a.shut = true; }
+    if (!NSColorPanel.sharedColorPanelExists || !NSColorPanel.sharedColorPanel.visible || a.colors) return;
+    [NSColorPanel.sharedColorPanel orderOut:nil]; a.shut = true;
 }
 - (void)look:(WFAct *)a {
     if (![self lives:a]) return;
@@ -420,37 +447,6 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
 }
 @end
 
-// A menu stops the whole app until it is closed. So one that an act opened goes at once, should the guards in the page not have known it.
-static NSHashTable<WFHands *> *all_hands;
-static WFHands *opener(void) {
-    bool of_page = false;
-    for (NSString *l in NSThread.callStackSymbols) of_page |= [l containsString:@" WebKit "];
-    for (WFHands *h in all_hands) {
-        if (!of_page || !h.works || !h.panel) continue;
-        bool person = false;
-        for (WFPlace *p in wf_slots(h.panel.window_id)) person |= p != h.panel && CACurrentMediaTime() - p.touched < PERSON;
-        if (!person) return h;
-    }
-    return nil;
-}
-static void watch_menus(void) {
-    if (all_hands) return;
-    all_hands = [NSHashTable weakObjectsHashTable];
-    [NSNotificationCenter.defaultCenter addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-        WFHands *h = opener(); NSMenu *m = n.object;
-        if (!h) return;
-        h.all.firstObject.shut = true;
-        NSTimer *t = [NSTimer timerWithTimeInterval:0 repeats:NO block:^(NSTimer *t) { [m cancelTrackingWithoutAnimation]; }];
-        for (NSRunLoopMode mode in @[NSRunLoopCommonModes, NSEventTrackingRunLoopMode]) [NSRunLoop.currentRunLoop addTimer:t forMode:mode];
-    }];
-    [NSNotificationCenter.defaultCenter addObserverForName:NSPopoverWillShowNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-        WFHands *h = opener(); NSPopover *p = n.object;
-        if (!h) return;
-        h.all.firstObject.shut = true;
-        dispatch_async(dispatch_get_main_queue(), ^{ [p close]; });
-    }];
-}
-
 @implementation WFPanel (Acts)
 - (void)used_by_person {
     self.person = CACurrentMediaTime();
@@ -460,6 +456,8 @@ static void watch_menus(void) {
     wf_note(self, TAKEN, 0, 0, 0, 0, nil);
 }
 - (void)ends_acting { [self.hands stop]; }
+- (bool)agent_works { return self.hands.works; }
+- (void)agent_opened { self.hands.all.firstObject.shut = true; }
 @end
 
 static WFHands *hands_of(uint64_t window, uint32_t n) {
@@ -467,9 +465,8 @@ static WFHands *hands_of(uint64_t window, uint32_t n) {
     if (![s isKindOfClass:WFPanel.class]) return nil;
     WFPanel *p = (WFPanel *)s;
     if (!p.hands) {
-        watch_menus();
         p.hands = [WFHands new]; p.hands.panel = p; p.hands.all = [NSMutableArray new]; p.hands.guarded = [NSMutableArray new];
-        [all_hands addObject:p.hands];
+        wf_watch_menus(p);
     }
     return p.hands;
 }
@@ -485,6 +482,7 @@ void webferatu_allow(uint64_t window, uint32_t n, uint32_t ticket, uint32_t yes)
 void webferatu_hands(uint64_t window, uint32_t n, uint32_t how) { @autoreleasepool {
     WFHands *h = hands_of(window, n);
     if (how == OFF) [h refuse];
-    if (how == ASKED) for (WFAct *a in h.all) a.asks = a.kind != WAIT;
+    if (how != OFF) for (WFAct *a in h.all) a.asks = how == ASKED && a.kind != WAIT;
     h.on = how != OFF; h.taken = false;
+    if (how == FREE && h.all.count) [h allow:h.all.firstObject.ticket yes:true];
 } }

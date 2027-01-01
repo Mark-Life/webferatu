@@ -58,7 +58,7 @@ pub struct Change {
 
 @derive(Eq, Show)
 pub enum Obstacle {
-    /// No such element, not any more, or another page than you last saw. Or it says something else since then: `say` has the new words, and the next act with this name goes through.
+    /// No such element, not any more, or another page than you last saw. Or the element, or its row, says something else since then: `say` has the new words, and now you have seen them.
     Gone { say: str }
     /// Something lies on it.
     Covered { by: str }
@@ -83,7 +83,7 @@ pub enum Hands {
     Off
 }
 
-/// Gives a ticket. One `Did` with it follows, after those of the acts before. Only a closed panel tells nothing.
+/// Gives a ticket. One `Did` with it follows, after those of the acts before, and at most 20 seconds after its turn came. Only a closed panel tells nothing, and a question to the person has no limit.
 /// The act is for what the last events told of the page. If that says something else when its turn comes, the answer is `Gone`.
 pub fn Widgets.act(mut w: Widgets, id: Id, move act: Act) -> u32 {
     w.tickets += 1
@@ -98,12 +98,12 @@ pub fn Widgets.act(mut w: Widgets, id: Id, move act: Act) -> u32 {
     ticket
 }
 
-/// The answer to `Wants`. It counts for this page and this element, as they were then.
+/// The answer to `Wants`. It counts for this page and this element in its row, as they were then. When a number in them has changed, `Wants` comes once more with the same ticket.
 pub fn Widgets.allow(mut w: Widgets, ticket: u32, yes: bool) {
     for i in 0..w.tabs.len() { for k in 0..w.tabs[i].acts.len() { if w.tabs[i].acts[k].0 == ticket { w.tabs[i].asks.push(.Allow { ticket, yes }); return } } }
 }
 
-/// Changes `Panel.hands`, also for the acts that wait, and gives the page back to the agent after `Taken`. `Off` ends them.
+/// Changes `Panel.hands`, also for the acts that wait, and gives the page back to the agent after `Taken`. `Free` lets them go on, `Off` ends them.
 /// From `Free` and `Asks` on, a click or a key of the person in the page gives `Taken`. So say `Off` when the agent is done.
 pub fn Widgets.hands(mut w: Widgets, id: Id, how: Hands) {
     let .Some(i) = w.tab(id) else { return }
