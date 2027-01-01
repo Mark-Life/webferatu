@@ -121,7 +121,7 @@ static NSString *cut(NSString *s) {
     [self ask:PROMPT flags:0 size:0 words:@[who(self, f), m, given ?: @""] then:^(int how, NSArray *with) { answer(how == SAY_TEXT ? with[0] : how == SAY_YES ? given ?: @"" : nil); }];
 }
 - (void)_webView:(WKWebView *)w runBeforeUnloadConfirmPanelWithMessage:(NSString *)m initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(BOOL))answer {
-    [self ask:LEAVE flags:0 size:0 words:@[who(self, f)] then:^(int how, NSArray *with) { answer(how == SAY_YES); }];
+    [self ask:LEAVE flags:0 size:0 words:@[who(self, f)] then:^(int how, NSArray *with) { if (how != SAY_YES) self.allowed = 0; answer(how == SAY_YES); }];
 }
 
 // Files for a page.

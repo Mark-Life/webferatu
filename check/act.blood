@@ -50,6 +50,7 @@ fn act(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     rest_of(mut b, mut r, id, t, at)
     b.is("the person had all of its letters, and no key of the agent", "${b.sent + 1}", "${b.page.typed}")
     b.yes("  and has the keys still", Probe.focused(window) == 0)
+    stays(mut b, mut r, id, at)
     takes(mut b, mut r, id, at, window)
     b.web.close(id)
     b.page.side = .None
@@ -138,9 +139,29 @@ fn rest_of(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     b.web.hands(id, .Off)
     b.acts(mut r, "the app can say no to all", "${webferatu.Obstacle.Refused}", id, .Click { on: on(t, "Put in basket") })
     b.web.hands(id, .Free)
-    b.acts(mut r, "a link in a frame leads on", "done moved: header", id, .Click { on: on(t, "\"Leave\"") })
+    Probe.late(0.8)
+    b.acts(mut r, "a link in a frame leads on, on a slow machine", "done moved: header", id, .Click { on: on(t, "\"Leave\"") })
     b.acts(mut r, "  a wait for the address", "done", id, .Wait { until: .Address { part: "/shop" }, seconds: 5.0 })
+    Probe.late(0.0)
     b.acts(mut r, "  a name of the page before", "${webferatu.Obstacle.Gone { say: "no page here ever had this name: look again" }}", id, .Click { on: on(t, "Put in basket") })
+}
+
+/// A jump in the page, a download and a page that is not left: no new page comes, so nothing waits for one.
+fn stays(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page with links", "page b", id)
+    let t = b.put(mut r, id, "<a href='#x'>Jump</a> <a href='/b' download>File</a> <a href='/shop'>Away</a> <button>Here</button>")
+    let _ = b.ask(mut r, id, "onbeforeunload=e=>{e.preventDefault();return 'x'};return 1")
+    for (name, no) in [("Jump", false), ("File", true), ("Away", true)] {
+        let from = ui.WindowHost.now_ns()
+        let _ = b.web.act(id, .Click { on: on(t, "link \"$name\"") })
+        if no { b.yes("$name: the app is asked", if b.question(mut r, id) is .Some(q) { b.web.reply(q.question, .No); true } else { false }) }
+        b.acts(mut r, "$name: the next act", "done", id, .Click { on: on(t, "\"Here\"") })
+        let took = (ui.WindowHost.now_ns() - from) / 1000000
+        b.say("$took ms")
+        b.yes("  does not wait for a page", took < 2600)
+    }
+    let _ = b.ask(mut r, id, "onbeforeunload=null;return 1")
 }
 
 /// The person clicks into the page, and has it.

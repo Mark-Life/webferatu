@@ -390,7 +390,7 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
 }
 
 - (bool)quiet:(double)since {
-    WFPanel *s = self.panel; double now = CACurrentMediaTime(); bool open = s.loads_now;
+    WFPanel *s = self.panel; double now = CACurrentMediaTime(); bool open = s.loads_now || s.goes_soon;
     for (NSNumber *t in s.loads.allValues) open |= now - t.doubleValue < AT_MOST;
     return !open && now - since > AT_LEAST && now - s.asked_web > QUIET;
 }
@@ -409,7 +409,12 @@ static NSDictionary<NSString *, NSArray *> *keys(void) {
         if (a.shut || [r[@"shut"] boolValue]) { [self end:a how:CANNOT say:@"it opens a menu or a window of macOS: that was stopped"]; return; }
         if ([r[@"hit"] length] && (a.kind == CLICK || a.kind == TWICE)) { [self end:a how:COVERED say:r[@"hit"]]; return; }
         if (s.stands_still) { [self end:a how:DONE say:@"" after:a.before]; return; }
-        wf_words(s, true, ^(NSString *words, uint32_t look) { if ([self lives:a]) [self end:a how:DONE say:@"" after:s.stands_still ? a.before : words look:look]; });
+        wf_words(s, true, ^(NSString *words, uint32_t look) {
+            if (![self lives:a]) return;
+            // Another page was on its way while this one was read.
+            if ((s.goes_soon || s.loads_now) && CACurrentMediaTime() - since < AT_MOST) { [self settle:a since:since]; return; }
+            [self end:a how:DONE say:@"" after:s.stands_still ? a.before : words look:look];
+        });
     });
 }
 // A window of WebKit that hangs on ours, or the one for colors, is there since this act.

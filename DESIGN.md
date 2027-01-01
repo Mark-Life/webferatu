@@ -315,7 +315,7 @@ act ──> queue ──> find the name ──> bring into view ──> show the
 - **One limit.** WebKit does not always answer a script, as for a frame of a page that is gone. So the act as a whole has 20 seconds, not each step: then it is `Done` if the page had the press, else `NotReady`.
 - **Done or not.** As soon as the page gets the press, a note says so (`PRESSED`). When the person, `Off`, a hang or a crash ends the acts, this one is `Done` and all others are not.
 - **The place** is looked for before and after the pointer has moved, and once more when the page has felt the mouse, and what stands there must be the element or something in it. In a frame the same is asked in each page around it.
-- **The end.** WebKit says when the click is handled. Then the page gets until it asks the web for nothing for 0.3 seconds, at most 3.
+- **The end.** WebKit says when the click is handled. Then the page gets until it asks the web for nothing for 0.3 seconds, at most 3. A link that was allowed but has not begun to load counts as a load: WebKit tells nothing in between, and on a slow machine that is long. A jump inside the page, a download and a page that stays do not.
 
 ## Broken pages
 

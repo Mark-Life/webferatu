@@ -32,4 +32,16 @@ void check_deaf(uint32_t on) {
     if (!real) real = method_getImplementation(m);
     method_setImplementation(m, on ? (IMP)no_answer : real);
 }
+// A slow machine: the yes to a new page comes so many seconds late, so the page begins as late.
+void check_late(float seconds) {
+    static float late; static void (*real)(id, SEL, WKWebView *, WKNavigationAction *, void (^)(WKNavigationActionPolicy));
+    late = seconds;
+    if (real) return;
+    Method m = class_getInstanceMethod(NSClassFromString(@"WFPanel"), @selector(webView:decidePolicyForNavigationAction:decisionHandler:));
+    real = (void *)method_getImplementation(m);
+    method_setImplementation(m, imp_implementationWithBlock(^(id me, WKWebView *w, WKNavigationAction *a, void (^answer)(WKNavigationActionPolicy)) {
+        float wait = a.targetFrame.mainFrame ? late : 0;
+        real(me, @selector(webView:decidePolicyForNavigationAction:decisionHandler:), w, a, wait ? ^(WKNavigationActionPolicy p) { dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ answer(p); }); } : answer);
+    }));
+}
 uint32_t check_page_keys(uint64_t h) { return [check_page(h).window.firstResponder isKindOfClass:WKWebView.class]; }

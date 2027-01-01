@@ -41,6 +41,9 @@
 // The page was asked to go and the person stays. WebKit then says for ever that it loads.
 @property (nonatomic) bool stays;
 @property (nonatomic, readonly) bool loads_now;
+// When the page got its yes to go to another one, until that begins to load. WebKit tells nothing in between.
+@property (nonatomic) double allowed;
+@property (nonatomic, readonly) bool goes_soon;
 @property (nonatomic) NSMutableArray<WFFile *> *files;
 // What follows when a hanging process has ended.
 @property (nonatomic) void (^then)(void);
