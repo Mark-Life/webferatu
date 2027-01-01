@@ -1,0 +1,41 @@
+#!/bin/sh
+# tools/picture.sh PROGRAM: the command `webferatu-picture` as an agent calls it. Needs no web. Nothing appears.
+set -u
+work=$(mktemp -d "${TMPDIR:-/var/tmp}/webferatu-picture.XXXXXX")
+trap 'rm -r "$work"' EXIT
+program="$1" bad=0
+case "$program" in /*) ;; *) program="$PWD/$program" ;; esac
+cd "$work" || exit 1
+
+# yes WHAT FOUND: true is right.
+yes() { if [ "$2" = true ]; then echo "ok     $1"; else echo "WRONG  $1: $(cat out err 2>/dev/null | head -c 2000)"; bad=1; fi; }
+# call EXIT ARGUMENTS...: does it end so?
+call() { want="$1"; shift; "$program" "$@" >out 2>err; got=$?; if [ "$got" = "$want" ]; then echo true; else echo "ended with $got" >>err; echo false; fi; }
+has() { if grep -qF -- "$1" out; then echo true; else echo false; fi; }
+
+printf '%s' '<div style="height:150px">x</div><script>console.log("hello");setTimeout(()=>nowhere.at,0)</script>' >page.html
+yes "a wrong call" "$(call 2 page.html --hight 3)"
+yes "  tells how to call it" "$(if grep -q -- --height err; then echo true; else echo false; fi)"
+yes "a page that is not there" "$(call 2 none.html)"
+if [ "$(uname)" != Darwin ]; then
+    yes "not supported here" "$(call 1 page.html)"
+    yes "  and it says so" "$(has '"png":null,"end":"not-supported"')"
+    exit $bad
+fi
+
+yes "a picture" "$(call 0 page.html --width 300 --scale 2)"
+yes "  what it tells" "$(has '{"png":"page.png","end":"ready","width":300.0,"height":150.0,"content":150.0,"cut":false,"console":["hello"],"errors":["ReferenceError')"
+yes "  its pixels" "$(if sips -g pixelWidth -g pixelHeight page.png | tr -d ' \n' | grep -q 'pixelWidth:600pixelHeight:300'; then echo true; else echo false; fi)"
+yes "from standard input, cut" "$("$program" - --out in.png --height 100 <page.html >out 2>err; has '"png":"in.png","end":"ready","width":720.0,"height":100.0,"content":150.0,"cut":true')"
+printf '%s' '<p>x<script>for(;;);</script>' >endless.html
+yes "an endless page ends without a picture" "$(call 1 endless.html --seconds 1)"
+yes "  and says so" "$(has '"png":null,"end":"hung"')"
+yes "  and writes none" "$(if [ -e endless.png ]; then echo false; else echo true; fi)"
+
+printf '%s' '<p>x<script>setInterval(()=>document.body.append("x"),50)</script>' >moves.html
+"$program" moves.html --seconds 5 >out 2>err &
+while kill -0 $! 2>/dev/null; do lsappinfo info "$(lsappinfo find pid=$!)" 2>/dev/null | grep -o 'type="[A-Za-z]*"' >>kinds; done
+wait $!
+yes "while it works it is no app in the Dock: $(sort -u kinds)" "$(if [ "$(sort -u kinds)" = 'type="BackgroundOnly"' ]; then echo true; else echo false; fi)"
+yes "  and it gave a picture of a page that moves" "$(has '"end":"moving"')"
+exit $bad

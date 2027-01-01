@@ -1,0 +1,92 @@
+/// Pictures of widgets. One that is not on the screen is a widget too, in a window that is never opened.
+namespace webferatu
+
+/// More pixels than this take too much memory: about 100 MB. WebKit draws nothing higher than `HIGHEST`.
+const PIXELS: f32 = 25000000.0
+const HIGHEST: f32 = 16000.0
+const LINES: u64 = 200
+const LONGEST: u64 = 2000
+
+/// The widgets that nobody sees have a queue of their own.
+fn hidden(window: u64) -> u64 { window ^ 0x8000_0000_0000_0000 }
+
+fn Shot.sane(s: Shot) -> Shot { Shot { width: within(s.width, 1.0, 4000.0), scale: within(s.scale, 1.0, 3.0), within: within(s.within, 0.1, 120.0) } }
+
+/// Also when `v` is no number.
+fn within(v: f32, least: f32, most: f32) -> f32 { if v >= least { std.num.min(v, most) } else { least } }
+
+fn Shot.most(s: Shot) -> f32 { std.num.min(HIGHEST / s.scale, PIXELS / (s.width * s.scale * s.scale)).floor() }
+
+/// Takes a picture of HTML that is not on the screen. `Picture` brings it, with this id, and then the page is gone.
+/// It comes always, also when the page hangs or crashes: then it has no bytes. `close` ends it before.
+pub fn Widgets.picture(mut w: Widgets, html: str, move options: Options, shot: Shot) -> Id {
+    let s = shot.sane()
+    options.height = match options.height {
+        .Fit { most } => .Fit { most: within(most, 1.0, s.most()) }
+        .Fixed { points } => .Fixed { points: within(points, 1.0, s.most()) }
+    }
+    let id = w.open(html, move options)
+    if w.at(id) is .Some(i) { w.list[i].shot = .Some(s) }
+    w.picture_of(id)
+    id
+}
+
+/// Takes a picture of an open widget as it is now. One `Picture` comes for each call, unless you close the widget.
+pub fn Widgets.picture_of(mut w: Widgets, id: Id) {
+    let .Some(i) = w.at(id) else { return }
+    w.list[i].pictures += 1
+    if w.list[i].stopped is .Some(why) && why != .Hung { w.no_pictures(i, why) } else { w.asks.push(.Picture { n: id.n }) }
+}
+
+/// For a program without a window of `ui`: sends what was asked and waits for news, at most `seconds`. Only pictures work there.
+pub fn Widgets.wait(mut w: Widgets, seconds: f64) needs { Engine, ui.WindowHost } {
+    w.send()
+    if w.told.is_empty() { Engine.wait(seconds) }
+    let _ = w.listen()
+    w.send()
+}
+
+fn Widgets.no_pictures(mut w: Widgets, i: u64, why: Why) { while w.list[i].pictures > 0 { w.taken(i, [], 0.0, 0.0, .Stopped { why }) } }
+
+fn Widgets.taken(mut w: Widgets, i: u64, move png: Vec<u8>, width: f32, height: f32, end: End) {
+    if w.list[i].pictures == 0 { return }
+    w.list[i].pictures -= 1
+    let p = Picture { png: move png, width, height, content: w.list[i].fit.content, end, console: [], errors: [], missing: [] }
+    for l in w.list[i].lines {
+        if l.text.starts_with("not loaded: ") { p.missing.push(l.text[12..l.text.len()].clone()) } else if l.level == "error" { p.errors.push(l.text.clone()) } else { p.console.push(l.text.clone()) }
+    }
+    w.told.push(Event { id: w.list[i].id, what: .Picture { picture: move p } })
+}
+
+fn Widgets.keep(mut w: Widgets, i: u64, level: str, text: str) { if w.list[i].lines.len() < LINES { w.list[i].lines.push(Line { level: level.clone(), text: short(text) }) } }
+
+/// The app holds the lines as long as the widget is open.
+fn short(text: str) -> str {
+    if text.len() <= LONGEST { return text.clone() }
+    let s = ""
+    for c in text.chars() { if s.len() >= LONGEST { break }; s.push_char(c) }
+    s.push("...")
+    s
+}
+
+/// The place that `ui` gives to a widget on the screen.
+fn Widgets.stand(w: Widgets, i: u64) needs { Engine } {
+    let .Some(s) = w.list[i].shot else { return }
+    let page = ui.Rect { x: 0.0, y: 0.0, w: s.width, h: w.list[i].fit.points }
+    Engine.place(w.spot(w.list[i].id.n), .Some(Place { page, shown: page, radius: 0.0, zoom: 1.0, view: w.list[i].fit.view() }))
+}
+
+/// A note of a page that nobody sees. The app hears only of the picture. A page that hangs may come back before the time is over.
+fn Widgets.hear(mut w: Widgets, i: u64, move note: Note) needs { Engine } {
+    let id = w.list[i].id
+    match move note {
+        .Size { content } => { if w.list[i].fit.take(content) { w.stand(i) } }
+        .Picture { png, width, height, end } => { w.taken(i, move png, width, height, end); if w.at(id) is .Some(k) && w.list[k].pictures == 0 { w.close(id) } }
+        .Told { what } => match move what {
+            .Console { level, text } => w.keep(i, level, text)
+            .Stopped { why } => if why != .Hung { w.stop(i, why) }
+            _ => ()
+        }
+        _ => ()
+    }
+}

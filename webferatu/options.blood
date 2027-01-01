@@ -26,6 +26,53 @@ pub struct Options {
     pub theme: Theme = Theme.light()
 }
 
+/// How to take a picture of a page that is not on the screen. The rest is in its `Options`: with those of the live widget it looks the same.
+@derive(Copy, Eq, Show)
+pub struct Shot {
+    /// In points. Give it the width that the widget will have.
+    pub width: f32 = 720.0
+    /// Pixels for one point, 1 to 3. 2 is as sharp as the screen of a Mac.
+    pub scale: f32 = 1.0
+    /// The most seconds to wait until the page is at rest.
+    pub within: f32 = 10.0
+}
+
+@derive(Copy, Eq, Show)
+pub enum End {
+    /// All was loaded and it stood still.
+    Ready
+    /// All was loaded, but it moves without end.
+    Moving
+    /// It was still loading when the time was over: the picture shows what was there.
+    TimeUp
+    /// An open widget as it was at this moment.
+    Now
+    /// There is no picture.
+    Stopped { why: Why }
+}
+
+@derive(Eq, Show)
+pub struct Line { pub level: str, pub text: str }
+
+@derive(Eq, Show)
+pub struct Picture {
+    /// Empty only when `end` is `Stopped`.
+    pub png: Vec<u8>
+    /// Of the picture, in points.
+    pub width: f32
+    pub height: f32
+    /// The height of the whole page. The picture is cut when it is larger than `height`.
+    pub content: f32
+    pub end: End
+    /// The console, without errors. This and the two below go back to the load, and hold the first 200 lines, each of at most 2000 letters.
+    pub console: Vec<str>
+    pub errors: Vec<str>
+    /// Addresses that did not load.
+    pub missing: Vec<str>
+}
+
+pub fn Picture.cut(p: Picture) -> bool { p.content > p.height }
+
 @derive(Copy, Eq, Show)
 pub enum Why {
     /// The process of the page ended.
@@ -53,6 +100,8 @@ pub enum What {
     /// Show a button that calls `Widgets.reload`.
     Stopped { why: Why }
     Awake
+    /// What `Widgets.picture` or `Widgets.picture_of` asked for.
+    Picture { picture: Picture }
 }
 
 @derive(Eq, Show)

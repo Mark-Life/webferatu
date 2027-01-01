@@ -1,0 +1,112 @@
+/// `webferatu-picture page.html`: a picture of the page as a widget shows it, and what happened in it as JSON.
+namespace webferatu.picture
+
+const HELP: str = """
+webferatu-picture PAGE.html [options]     PAGE - reads the HTML from standard input
+
+  --out FILE       the picture, default PAGE.png (picture.png for -)
+  --width POINTS   the width the widget will have, default 720
+  --height POINTS  the most height, default 4000. A higher page is cut
+  --scale 1..3     pixels for one point, default 1
+  --seconds N      the most time for the page to come to rest, default 10
+  --dark           dark theme
+  --offline        no network
+  --no-localhost   no servers on this computer
+
+Writes the picture and one line of JSON to standard output:
+  png      the file, or null when there is no picture
+  end      ready    all was loaded and it stood still
+           moving   all was loaded, but it moves without end
+           time-up  it was still loading when the time was over
+           hung, crashed, unguarded, not-supported: no picture
+  width, height    of the picture, in points
+  content  the height of the whole page; cut: it is higher than the picture
+  console, errors, missing (addresses that did not load)
+Exit code: 0 with a picture, 1 without, 2 when the call was wrong.
+"""
+
+struct Call { page: str = "", out: str = "", options: webferatu.Options = webferatu.Options {}, shot: webferatu.Shot = webferatu.Shot {} }
+
+enum Wrong { Call { why: str } }
+
+@derive(std.Json)
+struct Report { png: Option<str>, end: str, width: f32, height: f32, content: f32, cut: bool, console: Vec<str>, errors: Vec<str>, missing: Vec<str> }
+
+fn read(args: Vec<str>) -> Call fails { Wrong } {
+    let c = Call {}
+    let i: u64 = 0
+    while i < args.len() {
+        let name = args[i].clone()
+        i += 1
+        match name {
+            "--dark" => { c.options.theme = webferatu.Theme.dark(); continue }
+            "--offline" => { c.options.network = false; continue }
+            "--no-localhost" => { c.options.localhost = false; continue }
+            _ => ()
+        }
+        if !name.starts_with("--") {
+            if !c.page.is_empty() { fail .Call { why: "more than one page: $name" } }
+            c.page = name
+            continue
+        }
+        if i >= args.len() { fail .Call { why: "$name needs a value, or is not known" } }
+        let value = args[i].clone()
+        i += 1
+        match name {
+            "--out" => c.out = value
+            "--width" => c.shot.width = number(name, value, 4000.0)?
+            "--height" => c.options.height = .Fit { most: number(name, value, 16000.0)? }
+            "--scale" => c.shot.scale = number(name, value, 3.0)?
+            "--seconds" => c.shot.within = number(name, value, 120.0)?
+            _ => fail .Call { why: "not known: $name" }
+        }
+    }
+    if c.page.is_empty() { fail .Call { why: "no page" } }
+    if c.out.is_empty() { c.out = if c.page == "-" { "picture.png" } else { "${if c.page.ends_with(".html") { c.page[0..c.page.len() - 5] } else { c.page }}.png" } }
+    c
+}
+
+fn number(name: str, value: str, most: f64) -> f32 fails { Wrong } {
+    let n = std.num.parse_f64(value) ?? 0.0
+    if !(n > 0.0 && n <= most) { fail .Call { why: "$name must be a number up to $most, not: $value" } }
+    n.to_f32()
+}
+
+fn word(end: webferatu.End) -> str {
+    match end {
+        .Ready | .Now => "ready"
+        .Moving => "moving"
+        .TimeUp => "time-up"
+        .Stopped { why } => match why { .Crashed => "crashed", .Hung => "hung", .Unguarded => "unguarded", .NotSupported => "not-supported" }
+    }
+}
+
+fn take(html: str, move options: webferatu.Options, shot: webferatu.Shot) -> webferatu.Picture needs { webferatu.Engine, ui.WindowHost } {
+    let web = webferatu.Widgets.new()
+    let _ = web.picture(html, move options, shot)
+    loop {
+        web.wait(1.0)
+        for e in move web.events() { if move e.what is .Picture { picture } { return picture } }
+    }
+}
+
+fn say(text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(text) catch { _ => { std.sys.Stdio.eprintln("webferatu-picture: cannot write to standard output"); return 2 } }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, webferatu.System } {
+        let args = std.os.args()
+        if args.contains("--help") || args.contains("-h") { return say(HELP) }
+        let c = read(args) catch { Wrong.Call { why } => { std.sys.Stdio.eprintln("webferatu-picture: $why\n$HELP"); return 2 } }
+        let html = (if c.page == "-" { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } else { std.sys.Fs.read_text(c.page)? }) catch { _ => { std.sys.Stdio.eprintln("webferatu-picture: cannot read ${c.page} as text"); return 2 } }
+        let out = c.out.clone()
+        let p = take(html, move c.options, c.shot)
+        let good = !p.png.is_empty()
+        let report = Report { png: if good { .Some(out.clone()) } else { .None }, end: word(p.end), width: p.width, height: p.height, content: p.content, cut: good && p.cut(), console: p.console.clone(), errors: p.errors.clone(), missing: p.missing.clone() }
+        if good { std.sys.Fs.write(out, p.png) catch { _ => { std.sys.Stdio.eprintln("webferatu-picture: cannot write $out"); return 2 } } }
+        let said = say("${std.json.encode(report)}\n")
+        if said > 0 { said } else if good { 0 } else { 1 }
+    }
+}

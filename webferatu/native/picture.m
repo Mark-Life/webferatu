@@ -1,0 +1,150 @@
+// Pictures: of a widget that is open, or of a page in a window that is never opened.
+#include "widget.h"
+#import <CommonCrypto/CommonDigest.h>
+#import <ImageIO/ImageIO.h>
+#import <QuartzCore/QuartzCore.h>
+
+// A page is at rest when it looked the same for `STILL` seconds and asks the web for nothing. A page that keeps a request open, as for news, may do so after `OPEN_REQUEST`.
+// One that is loaded and never rests gets its picture after `MOVING`. `ANSWERS` is for the picture itself: a page with an endless script never gives one.
+static const double EVERY = 0.1, STILL = 0.5, OPEN_REQUEST = 2, MOVING = 3, ANSWERS = 2;
+enum { READY = 0, IS_MOVING, TIME_UP, NOW, NO_ANSWER, LOOK = 400 };
+
+// WebKit stops animations and slows timers in a window that nobody sees, and paints controls grey in one that is not in use.
+// So this one says that it is on the screen and in use, but it is never ordered in and cannot get the keys.
+@implementation WFRoom
+- (BOOL)isVisible { return YES; }
+- (BOOL)isKeyWindow { return YES; }
+- (NSWindowOcclusionState)occlusionState { return NSWindowOcclusionStateVisible; }
+- (NSScreen *)screen { return NSScreen.screens.firstObject; }
+- (CGFloat)backingScaleFactor { return self.scale; }
+- (BOOL)canBecomeKeyWindow { return NO; }
+- (BOOL)canBecomeMainWindow { return NO; }
+@end
+
+WFRoom *wf_room(float width, float scale) {
+    WFRoom *r = [[WFRoom alloc] initWithContentRect:NSMakeRect(0, 0, width, 480) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
+    r.releasedWhenClosed = NO; r.excludedFromWindowsMenu = YES; r.scale = scale;
+    return r;
+}
+
+// The fonts that did not load, which no event tells. Then the color behind the page, in numbers.
+static NSString *const LAST_JS =
+    @"const all=[];for(const f of document.fonts)if(f.status==='error')all.push('font '+f.family);"
+     "const c=document.createElement('canvas').getContext('2d',{willReadFrequently:true});c.fillStyle=dark?'#000':'#fff';c.fillRect(0,0,1,1);c.fillStyle=color;c.fillRect(0,0,1,1);"
+     "return [all,...c.getImageData(0,0,1,1).data]";
+
+@interface WFShot : NSObject
+@property (nonatomic, weak) WFSlot *slot;
+@property (nonatomic) NSString *color;
+@property (nonatomic) double until, loaded, same_since;
+@property (nonatomic) NSData *look;
+@property (nonatomic) bool done, last;
+@end
+
+@implementation WFShot
+- (void)in:(double)seconds do:(void (^)(void))f {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(seconds, 0) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (!self.done && self.slot && !self.slot.dead) f(); });
+}
+- (void)end:(int)why png:(NSData *)png size:(NSSize)size {
+    if (self.done) return;
+    self.done = true;
+    if (self.slot && !self.slot.dead) wf_picture(self.slot, size.width, size.height, why, png ?: [NSData new]);
+}
+- (void)snapshot:(NSNumber *)width then:(void (^)(CGImageRef))then {
+    WFSlot *s = self.slot;
+    WKSnapshotConfiguration *c = [WKSnapshotConfiguration new];
+    c.rect = s.box.bounds; c.snapshotWidth = width;
+    [s.page takeSnapshotWithConfiguration:c completionHandler:^(NSImage *i, NSError *e) {
+        if (!self.done && self.slot && !self.slot.dead) then([i CGImageForProposedRect:NULL context:nil hints:nil]);
+    }];
+}
+- (bool)busy {
+    WKWebView *p = self.slot.page;
+    return [p respondsToSelector:NSSelectorFromString(@"_networkRequestsInProgress")] && [[p valueForKey:@"_networkRequestsInProgress"] boolValue];
+}
+
+- (void)watch {
+    [self.slot.page callAsyncJavaScript:@"return document.readyState==='complete'&&document.fonts.status==='loaded'" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id ready, NSError *e) {
+        if (self.last || self.done || !self.slot || self.slot.dead) return;
+        if (![ready isEqual:@YES] || !self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
+        if (!self.loaded) self.loaded = CACurrentMediaTime();
+        [self snapshot:@(MIN(LOOK, NSWidth(self.slot.box.bounds))) then:^(CGImageRef i) { [self compare:i]; }];
+    }];
+}
+- (void)compare:(CGImageRef)i {
+    if (self.last) return;
+    NSMutableData *look = [NSMutableData dataWithLength:CC_SHA256_DIGEST_LENGTH];
+    NSData *bits = i ? CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(i))) : nil;
+    CC_SHA256(bits.bytes, (CC_LONG)bits.length, look.mutableBytes);
+    NSSize size = self.slot.box.bounds.size;
+    [look appendBytes:&size length:sizeof size];
+    double t = CACurrentMediaTime();
+    bool busy = self.busy;
+    if (busy) self.loaded = t;
+    if (![look isEqual:self.look]) { self.look = look; self.same_since = t; }
+    if (t - self.same_since >= (busy ? OPEN_REQUEST : STILL)) { [self take:READY]; return; }
+    if (t - self.loaded >= MOVING) { [self take:IS_MOVING]; return; }
+    [self in:EVERY do:^{ [self watch]; }];
+}
+
+- (void)take:(int)why {
+    if (self.last) return;
+    self.last = true;
+    WFSlot *s = self.slot;
+    [self in:ANSWERS do:^{ [self end:NO_ANSWER png:nil size:NSZeroSize]; }];
+    [s.page callAsyncJavaScript:LAST_JS arguments:@{ @"color": self.color, @"dark": @([s.page.appearance.name isEqual:NSAppearanceNameDarkAqua]) } inFrame:nil inContentWorld:wf_world() completionHandler:^(id found, NSError *e) {
+        if (self.done || !self.slot || self.slot.dead) return;
+        NSArray *a = [found isKindOfClass:NSArray.class] ? found : @[@[], @255, @255, @255];
+        for (NSString *what in a[0]) wf_missing(self.slot, what);
+        NSSize size = self.slot.box.bounds.size;
+        [self snapshot:nil then:^(CGImageRef i) { [self encode:i on:a size:size why:why]; }];
+    }];
+}
+// The widget has no background of its own: the picture shows that of the app behind it.
+- (void)encode:(CGImageRef)i on:(NSArray *)color size:(NSSize)size why:(int)why {
+    if (!i) { [self end:NO_ANSWER png:nil size:NSZeroSize]; return; }
+    CGImageRetain(i);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ @autoreleasepool {
+        size_t w = CGImageGetWidth(i), h = CGImageGetHeight(i);
+        CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space, (uint32_t)kCGImageAlphaNoneSkipLast);
+        CGContextSetRGBFillColor(c, [color[1] doubleValue] / 255, [color[2] doubleValue] / 255, [color[3] doubleValue] / 255, 1);
+        CGContextFillRect(c, CGRectMake(0, 0, w, h));
+        CGContextDrawImage(c, CGRectMake(0, 0, w, h), i);
+        CGImageRef whole = CGBitmapContextCreateImage(c);
+        NSMutableData *png = [NSMutableData new];
+        CGImageDestinationRef d = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, NULL);
+        CGImageDestinationAddImage(d, whole, NULL);
+        bool good = CGImageDestinationFinalize(d);
+        CFRelease(d); CGImageRelease(whole); CGContextRelease(c); CGColorSpaceRelease(space); CGImageRelease(i);
+        dispatch_async(dispatch_get_main_queue(), ^{ [self end:good ? why : NO_ANSWER png:good ? png : nil size:size]; });
+    } });
+}
+@end
+
+void wf_missing(WFSlot *s, NSString *what) {
+    if (!s.missing) s.missing = [NSMutableSet new];
+    if ([s.missing containsObject:what]) return;
+    [s.missing addObject:what];
+    wf_line(s, @"error", [@"not loaded: " stringByAppendingString:what]);
+}
+
+void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t *color, size_t len) { @autoreleasepool {
+    WFSlot *s = wf_find(window, n);
+    if (!s || s.dead) return;
+    WFShot *shot = [WFShot new];
+    shot.slot = s; shot.color = [[NSString alloc] initWithBytes:color length:len encoding:NSUTF8StringEncoding] ?: @"";
+    if (within <= 0) { [shot take:NOW]; return; }
+    [shot in:within do:^{ [shot take:TIME_UP]; }];
+    [shot watch];
+} }
+
+// For a program without a window of `ui`. It is not in the Dock and can never have the keys.
+void webferatu_wait(double seconds) { @autoreleasepool {
+    if (!NSApp) { [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited]; }
+    NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
+    for (NSEvent *e; (e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES]);) {
+        until = NSDate.distantPast;
+        [NSApp sendEvent:e];
+    }
+} }

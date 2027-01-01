@@ -8,6 +8,10 @@ pub struct Spot { pub window: u64, pub n: u32 }
 @derive(Copy)
 pub struct Guard { pub network: bool, pub localhost: bool, pub dark: bool }
 
+/// A page that is never on the screen: how wide it is, and how many pixels of its picture make one point.
+@derive(Copy, Eq)
+pub struct Room { pub width: f32, pub scale: f32 }
+
 /// What an engine tells about a widget.
 pub enum Note {
     /// The height of the page.
@@ -15,16 +19,22 @@ pub enum Note {
     /// A shortcut of the app, pressed while the widget had the keys: `code` and `mods` as in the events of `ui`.
     Key { letter: i64, code: i64, mods: u64 }
     Told { what: What }
+    /// No bytes: the page gave none.
+    Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
 
 /// None of these waits for a page.
 pub service Engine {
-    /// False: this system has none.
-    fn open(at: Spot, page: str, guard: Guard) -> bool
+    /// False: this system has none. Without a `room` it goes into the window.
+    fn open(at: Spot, page: str, guard: Guard, room: Option<Room>) -> bool
     fn close(at: Spot) -> ()
     fn style(at: Spot, css: str, dark: bool) -> ()
     fn tell(at: Spot, json: str) -> ()
     fn run(at: Spot, script: str, ticket: u32) -> ()
+    /// When the page is at rest, but at most `within` seconds from now. 0: at once. `color` is that of the app behind it, in CSS.
+    fn picture(at: Spot, within: f32, color: str) -> ()
+    /// For a program that waits for nothing else: until there is news, at most `seconds`.
+    fn wait(seconds: f64) -> ()
     /// `None`: it has no place in this frame, so it is hidden and keeps its size.
     fn place(at: Spot, place: Option<Place>) -> ()
     /// All have their place: they are shown together with the frame that was drawn before. `near`: one is on the screen, or could be soon.
@@ -43,7 +53,9 @@ struct Head { n: u32 = 0, kind: u32 = 0, len: u64 = 0, a: f64 = 0.0, b: f64 = 0.
 struct Box4 { x: f32, y: f32, w: f32, h: f32 }
 
 pub extern service Native {
-    fn open(window: u64, n: u32, page: [u8], network: u32, localhost: u32, dark: u32) -> u32 = "webferatu_open"
+    fn open(window: u64, n: u32, page: [u8], network: u32, localhost: u32, dark: u32, room: f32, scale: f32) -> u32 = "webferatu_open"
+    fn picture(window: u64, n: u32, within: f32, color: [u8]) = "webferatu_picture"
+    fn wait(seconds: f64) = "webferatu_wait"
     fn close(window: u64, n: u32) = "webferatu_close"
     fn style(window: u64, n: u32, css: [u8], dark: u32) = "webferatu_style"
     fn tell(window: u64, n: u32, json: [u8]) = "webferatu_tell"
@@ -63,9 +75,12 @@ fn box4(r: ui.Rect) -> Box4 { Box4 { x: r.x, y: r.y, w: r.w, h: r.h } }
 
 /// The web view of the system. Only macOS has one here.
 pub layer Engine.System: Engine needs { Native } {
-    fn open(at: Spot, page: str, guard: Guard) -> bool {
-        Native.open(at.window, at.n, page, bit(guard.network), bit(guard.localhost), bit(guard.dark)) == 1
+    fn open(at: Spot, page: str, guard: Guard, room: Option<Room>) -> bool {
+        let r = room ?? Room { width: 0.0, scale: 0.0 }
+        Native.open(at.window, at.n, page, bit(guard.network), bit(guard.localhost), bit(guard.dark), r.width, r.scale) == 1
     }
+    fn picture(at: Spot, within: f32, color: str) -> () { Native.picture(at.window, at.n, within, color) }
+    fn wait(seconds: f64) -> () { Native.wait(seconds) }
     fn close(at: Spot) -> () { Native.close(at.window, at.n) }
     fn style(at: Spot, css: str, dark: bool) -> () { Native.style(at.window, at.n, css, bit(dark)) }
     fn tell(at: Spot, json: str) -> () { Native.tell(at.window, at.n, json) }
@@ -84,6 +99,7 @@ pub layer Engine.System: Engine needs { Native } {
         if Native.next(window, mut head) == 0 { return .None }
         let bytes: Vec<u8> = Vec.filled(head.len, 0)
         Native.text(window, mut bytes)
+        if head.kind == 9 { return .Some((head.n, .Picture { png: move bytes, width: head.a.to_f32(), height: head.b.to_f32(), end: end(head.c) })) }
         let text = std.text.from_utf8(bytes) ?? ""
         .Some((head.n, note(head, move text)))
     }
@@ -103,6 +119,8 @@ fn note(h: Head, move text: str) -> Note {
         _ => .Told { what: line(move text) }
     }
 }
+
+fn end(c: f64) -> End { if c == 0.0 { .Ready } else if c == 1.0 { .Moving } else if c == 2.0 { .TimeUp } else if c == 3.0 { .Now } else { .Stopped { why: .Hung } } }
 
 /// `level: text`
 fn line(move text: str) -> What {

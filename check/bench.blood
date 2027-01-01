@@ -26,6 +26,14 @@ pub extern service Probe {
     fn mouse(window: u64, x: f32, y: f32, kind: u32) = "check_mouse"
     fn wheel(window: u64, x: f32, y: f32, right: i32, down: i32, phase: u32) = "check_wheel"
     fn picture(window: u64, path: [u8]) -> u32 = "check_picture"
+    fn pixel(png: [u8], x: u32, y: u32) -> u32 = "check_pixel"
+    fn unlike(a: [u8], b: [u8], more: u32) -> f32 = "check_unlike"
+    fn unlike_screen(window: u64, png: [u8], more: u32) -> f32 = "check_unlike_screen"
+    fn unseen(window: u64) -> u32 = "check_unseen"
+    fn unseen_process(window: u64) -> u32 = "check_unseen_process"
+    fn kill_unseen(window: u64) -> u32 = "check_kill_unseen"
+    fn footprint(pid: u32) -> u32 = "check_footprint"
+    fn on_screen() -> u32 = "check_on_screen"
     fn dvorak(command: u32) -> u32 = "check_dvorak"
     fn camera(window: u64) -> u32 = "check_camera"
     fn second_answer(window: u64, whole: u32) -> u32 = "check_second_answer"
@@ -65,6 +73,7 @@ pub struct Page {
     reads: bool = false
     dialog: bool = false
     gone: bool = false
+    dark: bool = false
     searched: u64 = 0
     edited: u64 = 0
     pressed: u64 = 0
@@ -85,7 +94,8 @@ fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
     v.key(ui.KeyIn.Char { ch: 107u32 }, ui.Mods { cmd: true }, .Search)
     for letter in "acvxz".chars() { v.key(ui.KeyIn.Char { ch: letter }, ui.Mods { cmd: true }, .Edit { letter }) }
     if p.reads && v.width() < 0.0 { return }
-    v.stack("root", ui.Box.fill()) { mut v =>
+    let ground = v.style(ui.Style { bg: .Some((if p.dark { ui.Theme.dark() } else { ui.Theme.light() }).bg) })
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v =>
         v.scroll("page", ui.Box { w: if p.width == 0.0 { .Fill } else { .Fixed { pt: p.width } }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v =>
             v.button("press", "Blood button", .Press)
             if p.long { v.text("long", "A long text of Blood above the widget. ".repeat(12), ui.StyleId.none()) }
@@ -107,7 +117,7 @@ fn update(mut p: Page, m: Msg) {
 }
 
 fn window_of(p: Page, shown: bool, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
-    if p.gone { sh.on_quit(.Close) } else { sh.window_with(ui.app.MAIN, "Webferatu check", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 760.0, h: 640.0 }, visible: shown }, theme: .Light }) }
+    if p.gone { sh.on_quit(.Close) } else { sh.window_with(ui.app.MAIN, "Webferatu check", ui.app.WindowSpec { kind: .Standard { initial_size: ui.Size { w: 760.0, h: 640.0 }, visible: shown }, theme: if p.dark { .Dark } else { .Light } }) }
 }
 
 fn Bench.turn(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.WindowHost, webferatu.Engine } {

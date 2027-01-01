@@ -10,11 +10,12 @@ mkdir -p "$out"
 long=$(find . -path ./.deps -prune -o -path ./.scratch -prune -o -type f \( -name '*.blood' -o -name '*.[mch]' -o -name '*.sh' -o -name '*.md' \) -exec wc -l {} + | awk '$2 != "total" && $1 > 500')
 [ -z "$long" ] || { echo "too long: $long"; exit 1; }
 # The quick start of the README is the program in example.
-sed -n '/^```blood$/,/^```$/p' README.md | sed '/^```/d' | diff - example/main.blood
+awk '/^```blood$/ { inside = 1; next } inside && /^```$/ { exit } inside' README.md | diff - example/main.blood
 
 blood check
 blood lint
 blood test webferatu
-for p in example demo check; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
+for p in example demo check picture; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
+sh tools/picture.sh "$out/webferatu-picture"
 if [ "$(uname)" = Darwin ]; then sh tools/check.sh "$out/webferatu-check"; fi
 echo "gate: passed"

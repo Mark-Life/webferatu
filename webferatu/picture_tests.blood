@@ -1,0 +1,136 @@
+/// Pictures with an engine that only writes down what it is asked.
+namespace webferatu
+
+fn one(shot: Shot) -> (Widgets, Id) {
+    let w = Widgets.new()
+    let id = w.picture("a", Options {}, shot)
+    (move w, id)
+}
+
+fn Widgets.pictures(mut w: Widgets) -> Vec<Picture> {
+    let all: Vec<Picture> = []
+    for e in move w.events() { if move e.what is .Picture { picture } { all.push(move picture) } }
+    all
+}
+
+fn png(end: End) -> Note { .Picture { png: [1, 2], width: 720.0, height: 200.0, end } }
+
+test "one picture: opened with its width, asked once, answered once, closed" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let (w, id) = one(Shot { width: 300.0, within: 4.0 })
+        w.wait(0.0)
+        assert Book.read() == "room1:300 picture1:4 "
+        Book.give(1, .Size { content: 260.0 })
+        Book.give(1, .Told { what: .Message { json: "1" } })
+        Book.give(1, .Told { what: .Console { level: "log", text: "hello" } })
+        Book.give(1, .Told { what: .Console { level: "warn", text: "old" } })
+        Book.give(1, .Told { what: .Console { level: "error", text: "bad" } })
+        Book.give(1, .Told { what: .Console { level: "error", text: "not loaded: http://x/y" } })
+        Book.give(1, .Told { what: .Stopped { why: .Hung } })
+        Book.give(1, png(.Ready))
+        Book.give(1, png(.Ready))
+        w.wait(0.0)
+        let p = Picture { png: [1, 2], width: 720.0, height: 200.0, content: 260.0, end: .Ready, console: ["hello", "old"], errors: ["bad"], missing: ["http://x/y"] }
+        assert p.cut()
+        assert w.events() == [Event { id, what: .Picture { picture: p } }]
+        assert Book.read() == "close1@${hidden(0)} " && w.list.is_empty()
+    }
+}
+
+test "a page that crashes or has no engine gives one picture without bytes" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let (w, _id) = one(Shot {})
+        w.wait(0.0)
+        Book.give(1, .Told { what: .Stopped { why: .Crashed } })
+        Book.give(1, png(.Ready))
+        w.wait(0.0)
+        let all = w.pictures()
+        assert all.len() == 1 && all[0].png.is_empty() && all[0].end == .Stopped { why: .Crashed }
+        assert Book.read() == "room1:720 picture1:10 close1@${hidden(0)} "
+    }
+    provide { std.sys.Host, ui.WindowHost, System } {
+        let (w, _id) = one(Shot {})
+        w.wait(0.0)
+        let all = w.pictures()
+        assert all.len() == 1 && all[0].end == .Stopped { why: .NotSupported }
+    }
+}
+
+test "closed before its picture: no picture" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let (w, id) = one(Shot {})
+        w.wait(0.0)
+        w.close(id)
+        Book.give(1, png(.Ready))
+        w.wait(0.0)
+        assert w.events().is_empty() && Book.read() == "room1:720 picture1:10 close1@${hidden(0)} "
+    }
+}
+
+test "an open widget: one picture for each call, it stays, and the app hears the rest too" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.open("a", Options {})
+        w.move_to(5)
+        w.picture_of(id)
+        w.picture_of(id)
+        w.send()
+        assert Book.read() == "open1@5 picture1:0 picture1:0 "
+        Book.give(1, .Told { what: .Console { level: "log", text: "hello" } })
+        Book.give(1, png(.Now))
+        Book.give(1, png(.Now))
+        let _ = w.listen()
+        let all = w.events()
+        assert all.len() == 3 && w.list.len() == 1
+        w.picture_of(id)
+        Book.give(1, .Told { what: .Stopped { why: .Crashed } })
+        let _ = w.listen()
+        assert w.pictures().len() == 1
+        w.picture_of(id)
+        assert w.pictures()[0].end == .Stopped { why: .Crashed }
+    }
+}
+
+test "pictures that were asked for come from the new window or the new page" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.open("a", Options {})
+        w.move_to(5)
+        w.picture_of(id)
+        w.send()
+        w.picture_of(id)
+        w.move_to(6)
+        w.send()
+        assert Book.read() == "open1@5 picture1:0 close1@5 open1@6 picture1:0 picture1:0 "
+        w.reload(id)
+        w.send()
+        assert Book.read() == "close1@6 open1@6 picture1:0 picture1:0 "
+    }
+}
+
+test "limits of a picture, also for what is no number" {
+    let s = Shot { width: 1e9, scale: 9.0, within: -1.0 }.sane()
+    assert s == Shot { width: 4000.0, scale: 3.0, within: 0.1 }
+    assert Shot { width: std.f32.NAN, scale: 0.0, within: 1e9 }.sane() == Shot { width: 1.0, scale: 1.0, within: 120.0 }
+    assert Shot {}.most() == HIGHEST
+    for width in [1.0f32, 720.0, 4000.0] {
+        for scale in [1.0f32, 2.0, 3.0] {
+            let s = Shot { width, scale }
+            assert s.most() >= 1.0 && s.most() * scale <= HIGHEST && s.most() * width * scale * scale <= PIXELS
+        }
+    }
+    let w = Widgets.new()
+    let id = w.picture("a", Options { height: .Fixed { points: 1e9 } }, Shot {})
+    assert w.height(id) == HIGHEST
+}
+
+test "the app keeps 200 lines, and not all of a long one" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let (w, _id) = one(Shot {})
+        for _ in 0..300u64 { Book.give(1, .Told { what: .Console { level: "log", text: "é".repeat(5000) } }) }
+        Book.give(1, png(.Ready))
+        w.wait(0.0)
+        let p = w.pictures()
+        assert p[0].console.len() == LINES && p[0].console[0].len() == LONGEST + 3
+    }
+}

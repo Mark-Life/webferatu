@@ -1,0 +1,11 @@
+/// `webferatu-picture`: HTML in, PNG out, for any agent with a shell.
+Package {
+    name: "webferatu.picture"
+    version: "0.1.0"
+    src: "."
+    entry: "webferatu.picture.main"
+    deps: [
+        Dep { name: "webferatu", source: .Path { path: "../webferatu" }, allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}
