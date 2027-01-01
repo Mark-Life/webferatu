@@ -28,6 +28,7 @@ void wf_wake_in(double seconds) {
 static uint64_t weight(WFNote *x) { return x.head.kind == PICTURE ? 0 : x.head.len; }
 
 static void put(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSData *bytes) {
+    if (s.gone) return;
     if (!notes) notes = [NSMutableArray new];
     WFNote *note = [WFNote new];
     note.window = s.window_id; note.slot = s; note.text = bytes;

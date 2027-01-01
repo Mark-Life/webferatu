@@ -25,6 +25,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 // What Blood has not read.
 @property (nonatomic) uint64_t unread, heavy;
 @property (nonatomic) bool dropped;
+// Blood has closed it, so it tells nothing more.
+@property (nonatomic) bool gone;
 // `answered`: when it first answered after the last touch, 0 until then.
 @property (nonatomic) bool started, dead, asking, hung, still;
 @property (nonatomic) double touched, answered, asked, watched;

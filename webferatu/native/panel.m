@@ -150,7 +150,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 
 - (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))answer {
     NSURL *u = a.request.URL;
-    bool page = for_pages(u), file = a.shouldPerformDownload;
+    bool page = for_pages(u) && !self.gone, file = a.shouldPerformDownload;
     answer(page && !file ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
     if (file) wf_line(self, @"warn", [NSString stringWithFormat:@"webferatu: downloads are not possible yet: %@", u.absoluteString]);
     else if (!page && self.by_person) { self.touched = 0; wf_note(self, LINK, 0, 0, 0, 0, u.absoluteString); }
@@ -206,18 +206,18 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     answer([digest([@"webferatu key " stringByAppendingString:self.store]) subdataWithRange:NSMakeRange(0, 16)]);
 }
 
-// A page that still answers ends by itself, and has time to hand over what it stored.
+// A page that still answers ends by itself, and has time to hand over what it stored. Until then it still gets its answers here.
 - (void)end {
     WKWebView *p = self.page; __block WKWebView *kept = p;
     for (NSString *k in self.watched_names) [p removeObserver:self forKeyPath:k];
-    p.navigationDelegate = nil; p.UIDelegate = nil;
+    self.touched = 0;
     [p stopLoading];
     [p pauseAllMediaPlaybackWithCompletionHandler:nil];
     [p removeFromSuperview];
     self.page = nil;
     flush(p.configuration.websiteDataStore);
     [p evaluateJavaScript:@"1" completionHandler:^(id r, NSError *e) { kept = nil; }];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LEAVES * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (kept) wf_end_process(kept); kept = nil; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LEAVES * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (kept) wf_end_process(kept); kept = nil; self.then = nil; });
 }
 @end
 

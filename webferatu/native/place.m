@@ -115,7 +115,7 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
 NSString *wf_text(const uint8_t *s, size_t len) { return [[NSString alloc] initWithBytes:s length:len encoding:NSUTF8StringEncoding] ?: @""; }
 
 void wf_add(WFPlace *s) { if (!slots) slots = [NSMutableArray new]; [slots addObject:s]; }
-void wf_remove(WFPlace *s) { [s removeFromSuperview]; [slots removeObjectIdenticalTo:s]; }
+void wf_remove(WFPlace *s) { s.gone = true; [s removeFromSuperview]; [slots removeObjectIdenticalTo:s]; }
 
 WFPlace *wf_find(uint64_t window, uint32_t n) {
     for (WFPlace *s in slots) if (s.window_id == window && s.n == n) return s;
