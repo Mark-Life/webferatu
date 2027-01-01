@@ -27,6 +27,8 @@ void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len
 void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) {}
 void webferatu_place(uint64_t window, uint32_t n, const Rect *page, const Rect *shown, float radius, float zoom, float view) {}
 void webferatu_hide(uint64_t window, uint32_t n) {}
+void webferatu_covers(uint64_t window, const Rect *areas, size_t count) {}
+void webferatu_ground(uint64_t window, uint32_t n, int64_t color) {}
 void webferatu_unfocus(uint64_t window) {}
 void webferatu_settle(uint64_t window, uint32_t near, float again) {}
 void webferatu_waits(uint64_t window, uint32_t on) {}

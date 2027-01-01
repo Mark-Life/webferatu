@@ -31,10 +31,9 @@ return s+', '+await m.getDisplayMedia({video:true}).then(()=>'SCREEN',e=>e.name)
 onload=async()=>{const n=document.createElement('iframe');document.body.append(n);webferatu.send({page:await ask(self),'new frame':await ask(n.contentWindow),frame:await ask(f.contentWindow)})}
 </script>"#
 
-const REACH: str = r#"<link rel=stylesheet href="http://@HOST@/css"><img src="http://@HOST@/img"><iframe src="http://@HOST@/frame"></iframe><link rel=preconnect href="http://@HOST@/"><style>p{background:url(http://@HOST@/bg)}</style><p>x</p>
+const REACH: str = r#"<script>addEventListener('message',e=>webferatu.send(e.data))</script><link rel=stylesheet href="http://@HOST@/css"><img src="http://@HOST@/img"><iframe src="http://@HOST@/frame"></iframe><link rel=preconnect href="http://@HOST@/"><style>p{background:url(http://@HOST@/bg)}</style><p>x</p>
 <script src="http://@HOST@/js"></script>
 <script>
-addEventListener('message',e=>webferatu.send(e.data));
 const U='http://@HOST@/';
 const x=new XMLHttpRequest;x.open('GET',U+'xhr');x.send();
 fetch(U+'fetch').then(()=>webferatu.send('fetch works'),()=>webferatu.send('fetch refused'));

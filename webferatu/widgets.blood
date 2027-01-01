@@ -114,9 +114,12 @@ pub fn Widgets.draw<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
     let radius = w.list[i].options.radius
     let high = ui.Sizing.Fixed { pt: w.list[i].fit.points }
     let round = v.style(ui.Style { radius })
-    let ground = if w.blank(i) { v.style(ui.Style { radius, bg: .Some(blank_color(w.list[i].options.theme.dark)) }) } else { round }
+    let ground = if w.blank(i) { v.style(ui.Style { radius, bg: .Some(blank_color(w.list[i].options.theme.dark)) }) } else if UNDER && w.list[i].shows() { v.style(ui.Style { radius, vibrancy: true }) } else { round }
     v.col(key, ui.Box { w: .Fill, h: high, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, high, round) }
 }
+
+/// There is a page to see.
+fn Widget.shows(w: Widget) -> bool { w.drawn && (if w.stopped is .Some(why) { why == .Hung } else { true }) }
 
 pub fn Widgets.height(w: Widgets, id: Id) -> f32 { if w.at(id) is .Some(i) { w.list[i].fit.points } else { 0.0 } }
 

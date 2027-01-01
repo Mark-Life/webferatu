@@ -81,6 +81,9 @@ uint32_t check_listen(void) {
     return ntohs(a.sin_port);
 }
 
+// Only for Windows: here `check --lag` measures.
+uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
+
 // Copies the paths that came since the last call.
 uint32_t check_hits(uint8_t *out, size_t len) {
     pthread_mutex_lock(&lock);

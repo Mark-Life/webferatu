@@ -122,6 +122,8 @@ layer Modelled: Engine needs { Table } {
     fn tell(at: Spot, _json: str) -> () { Table.ask(at.n, "tell", .None) }
     fn run(at: Spot, _script: str, ticket: u32) -> () { Table.ask(at.n, "run", .Some(.Told { what: .Answer { ticket, result: .Ok("1") } })) }
     fn place(_at: Spot, _place: Option<Place>) -> () { () }
+    fn covers(_window: u64, _areas: [ui.Rect]) -> () { () }
+    fn ground(_at: Spot, _color: Option<ui.Color>) -> () { () }
     fn settle(_window: u64, _near: bool, _again: f32) -> () { () }
     fn waits(_window: u64, _on: bool) -> () { () }
     fn unfocus(_window: u64) -> () { () }

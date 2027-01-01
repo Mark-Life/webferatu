@@ -4,14 +4,10 @@
 
 // Block lists do not cover WebRTC and WebTransport. These two scripts are the second guard, for a WebKit without the names in `wf_leave_out`:
 // a page can take the objects out of a new frame before a script runs in it.
-NSString *const WF_GUARD =
-    @"for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','WebTransport','SharedWorker'])"
-     "try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch{}";
+NSString *const WF_GUARD = @WF_GUARD_JS;
 
 // macOS would ask the person for these two: no delegate can refuse them before that. Camera and microphone are refused in widget.m.
-static NSString *const NO_QUESTIONS =
-    @"for(const k of ['SpeechRecognition','webkitSpeechRecognition'])try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch{}"
-     "try{Object.defineProperty(MediaDevices.prototype,'getDisplayMedia',{value:()=>Promise.reject(new DOMException('A widget cannot see the screen','NotAllowedError')),writable:false,configurable:false})}catch{}";
+static NSString *const NO_QUESTIONS = @WF_NO_QUESTIONS_JS;
 
 static NSString *block(NSString *filter) {
     return [NSString stringWithFormat:@"{\"trigger\":{\"url-filter\":\"%@\"},\"action\":{\"type\":\"block\"}}", filter];

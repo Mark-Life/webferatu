@@ -1,25 +1,13 @@
-// Where widgets are not supported there is nothing to press and nothing to see.
+// Where widgets are not supported there is nothing to press and nothing to see. Windows has some of these in win.c.
 #include <stddef.h>
 #include <stdint.h>
 
-uint32_t check_mac(void) { return 0; }
-uint32_t check_listen(void) { return 0; }
-uint32_t check_hits(uint8_t *out, size_t len) { return 0; }
 void check_quiet(void) {}
 void check_ghost(uint64_t h) {}
 uint32_t check_deepest(void) { return 0; }
-void check_front(uint64_t h) {}
 uint32_t check_focus(uint64_t h) { return 0; }
-uint32_t check_focused(uint64_t h) { return 0; }
-uint32_t check_visible(uint64_t h) { return 0; }
-uint32_t check_kill(uint64_t h) { return 0; }
 uint32_t check_process(uint64_t h) { return 0; }
 uint32_t check_alive(uint32_t pid) { return 0; }
-float check_where(uint64_t h, uint32_t what) { return 0; }
-void check_key(uint64_t h, uint32_t letter, uint32_t code, uint32_t command) {}
-void check_mouse(uint64_t h, float x, float y, uint32_t kind) {}
-void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase) {}
-uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; }
 void check_own_clipboard(void) {}
 void check_wide_scroll_bars(void) {}
 uint32_t check_copied(uint8_t *out, size_t len) { return 0; }
@@ -47,7 +35,6 @@ void check_proxy(uint32_t on) {}
 uint32_t check_pages(uint64_t h) { return 0; }
 uint32_t check_processes(uint64_t h) { return 0; }
 uint32_t check_pools(uint64_t h) { return 0; }
-uint32_t check_color(uint64_t h, float x, float y) { return 0; }
 void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
@@ -102,3 +89,19 @@ void check_say(const uint8_t *s, size_t len) {}
 uint32_t check_on_disk(const uint8_t *name, size_t len) { return 0; }
 void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
+#ifndef _WIN32
+uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
+uint32_t check_mac(void) { return 0; }
+uint32_t check_listen(void) { return 0; }
+uint32_t check_hits(uint8_t *out, size_t len) { return 0; }
+void check_front(uint64_t h) {}
+uint32_t check_focused(uint64_t h) { return 0; }
+uint32_t check_visible(uint64_t h) { return 0; }
+uint32_t check_kill(uint64_t h) { return 0; }
+float check_where(uint64_t h, uint32_t what) { return 0; }
+void check_key(uint64_t h, uint32_t letter, uint32_t code, uint32_t command) {}
+void check_mouse(uint64_t h, float x, float y, uint32_t kind) {}
+void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase) {}
+uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; }
+uint32_t check_color(uint64_t h, float x, float y) { return 0; }
+#endif

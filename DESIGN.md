@@ -17,10 +17,11 @@ picture (the command) ───>  widgets   the list, requests, events
                             theme     CSS variables
                             loop      Runner.next with widgets in it
                             engine    THE SEAM
-                            native/   WKWebView (macOS), nothing (Linux, Windows)
+                            native/   WKWebView (macOS), nothing (Linux)
+                            native/win  WebView2 (Windows): see docs/windows.md
 ```
 
-`Engine` is a service of eighteen functions: open, close, drop, stay, unselect, style, tell, run, picture, place, settle, waits, unfocus, next, browse, ask, forget, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
+`Engine` is a service of twenty functions: open, close, drop, stay, unselect, style, tell, run, picture, place, covers, ground, settle, waits, unfocus, next, browse, ask, forget, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
 
 ## One turn
 
@@ -349,6 +350,7 @@ act ──> queue ──> find the name ──> bring into view ──> show the
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
 | `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, questions of a page, files and downloads in a folder of its own, what an agent sees of a page and a person pointing at it, an agent acting in it while a person types beside it, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
 | `tools/picture.sh` | macOS | The command: what it writes, its exit codes, that it never writes over the page, an endless page, and that it is no app in the Dock. On other systems: that it says no |
+| `check FOLDER` | Windows, a free screen | The widgets there, with real input and pictures of the screen: see docs/windows.md |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |
 | `check --alike` | the same, the web | The picture of a page against the screen with the same page open, pixel by pixel: light, dark, Chart.js, three.js, D3, Tailwind. No color may differ by more than 64 of 255. A page with one other digit must fail. The gate does not run this: run it after a change of `picture.m` |
 | `check --panel` | the same | Keys as AppKit gives them, wheel, click, a drag of the corner, a dark window, for a panel beside a widget. Then pointing, with Escape, and an agent that acts while a person types |

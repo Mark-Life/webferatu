@@ -1,0 +1,201 @@
+// Where the widgets stand: a second picture tree of the window of Blood, under that of `ui`.
+#include "win.h"
+#include <commctrl.h>
+#include <math.h>
+#include <stdlib.h>
+
+const IID WF_DCOMP_DEVICE = { 0xc37ea93a, 0xe7aa, 0x450d, { 0xb1, 0x6f, 0x97, 0x46, 0xcb, 0x04, 0x07, 0xf3 } };
+STDAPI DCompositionCreateDevice(void *graphics, REFIID iid, void **device);
+
+extern void *blood_win_hwnd_for_host(uint64_t host);
+extern void blood_win_wake_ui(void);
+
+// The frame of a page before its first height.
+enum { FIRST = 480 };
+
+static Window *windows;
+static Slot *slots;
+static void *device;
+
+Slot *wf_slots(void) { return slots; }
+Window *wf_window(uint64_t id) { Window *w = windows; while (w && w->id != id) w = w->next; return w; }
+Slot *wf_find(uint64_t window, uint32_t n) { Slot *s = slots; while (s && (s->window != window || s->n != n)) s = s->next; return s; }
+Slot *wf_living(uint64_t life) { Slot *s = slots; while (s && s->life != life) s = s->next; return s; }
+
+// `ui` takes the upper of the two places that a window has for a picture tree. It is clear only if `ui` has one.
+static Window *window_of(uint64_t id) {
+    HWND hwnd = blood_win_hwnd_for_host(id);
+    Window *w = wf_window(id);
+    if (w || !hwnd || !(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP)) return w;
+    if (!device && FAILED(DCompositionCreateDevice(NULL, &WF_DCOMP_DEVICE, &device))) return NULL;
+    w = calloc(1, sizeof *w);
+    if (!w) return NULL;
+    w->id = id; w->hwnd = hwnd;
+    bool good = SUCCEEDED(CALL(device, DEVICE_TARGET, (void *, HWND, BOOL, void **), hwnd, FALSE, &w->target))
+        && SUCCEEDED(CALL(device, DEVICE_VISUAL, (void *, void **), &w->root))
+        && SUCCEEDED(CALL(w->target, TARGET_ROOT, (void *, void *), w->root))
+        && SetWindowSubclass(hwnd, wf_hear, (UINT_PTR)wf_hear, (DWORD_PTR)id);
+    if (!good) { RELEASE(w->root); RELEASE(w->target); free(w); return NULL; }
+    w->next = windows; windows = w;
+    SetTimer(hwnd, WATCH, 5000, NULL);
+    return w;
+}
+
+void wf_commit(Window *w) {
+    if (!w || !w->changed) return;
+    w->changed = false;
+    CALL(device, DEVICE_COMMIT, (void *));
+}
+
+static void sides(void *clip, float left, float top, float right, float bottom) {
+    const float all[] = { left, top, right, bottom };
+    for (int i = 0; i < 4; i++) CALL(clip, CLIP_SIDES + 2 * i, (void *, float), all[i]);
+}
+
+static bool seen(Slot *s) { return s->part.w > 0 && s->part.h > 0; }
+
+// `outer` cuts to what the scroll areas leave, `inner` stands in it and has the round corners. WebView2 draws in `inner`.
+static bool stand_ready(Slot *s) {
+    if (s->inner) return true;
+    if (!s->composition || !s->in) return false;
+    bool good = SUCCEEDED(CALL(device, DEVICE_VISUAL, (void *, void **), &s->outer)) && SUCCEEDED(CALL(device, DEVICE_VISUAL, (void *, void **), &s->inner))
+        && SUCCEEDED(CALL(device, DEVICE_CLIP, (void *, void **), &s->cut)) && SUCCEEDED(CALL(device, DEVICE_CLIP, (void *, void **), &s->round));
+    if (!good) return false;
+    CALL(s->outer, VISUAL_CLIP, (void *, void *), s->cut);
+    CALL(s->inner, VISUAL_CLIP, (void *, void *), s->round);
+    CALL(s->outer, VISUAL_ADD, (void *, void *, BOOL, void *), s->inner, TRUE, NULL);
+    CALL(s->in->root, VISUAL_ADD, (void *, void *, BOOL, void *), s->outer, TRUE, NULL);
+    CALL(s->composition, COMPOSITION_TARGET, (void *, void *), s->inner);
+    return true;
+}
+
+static LONG px(float points, double scale) { return lround(points * scale); }
+
+void wf_stand(Slot *s) {
+    if (s->dead || !s->zoom || !stand_ready(s)) return;
+    double dots = GetDpiForWindow(s->in->hwnd) / 96.0, scale = dots * s->zoom;
+    RECT to = { px(s->page.x, dots), px(s->page.y, dots), px(s->page.x + s->page.w, dots), 0 };
+    to.bottom = to.top + (s->sized ? px(s->page.h, dots) : px(FIRST, scale));
+    if (scale != s->scale) { s->scale = scale; CALL(s->controller, CONTROLLER_SCALE, (void *, double), scale); }
+    if (!EqualRect(&to, &s->bounds)) { s->bounds = to; CALL(s->controller, CONTROLLER_BOUNDS, (void *, RECT), to); }
+    bool some = seen(s);
+    sides(s->cut, some ? px(s->part.x, dots) : 0, some ? px(s->part.y, dots) : 0, some ? px(s->part.x + s->part.w, dots) : 0, some ? px(s->part.y + s->part.h, dots) : 0);
+    sides(s->round, 0, 0, to.right - to.left, to.bottom - to.top);
+    for (int i = 0; i < 8; i++) CALL(s->round, CLIP_CORNERS + 2 * i, (void *, float), (float)(s->radius * dots));
+    CALL(s->inner, VISUAL_X, (void *, float), (float)to.left);
+    CALL(s->inner, VISUAL_Y, (void *, float), (float)to.top);
+    // A hidden page does not measure itself. One near the screen stays awake, so it has its picture when it comes in.
+    RECT all;
+    GetClientRect(s->in->hwnd, &all);
+    bool awake = !s->sized || some || (to.bottom > -all.bottom && to.top < 2 * all.bottom);
+    if (awake != s->seen) { s->seen = awake; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), awake); }
+    s->in->changed = true;
+}
+
+static void hide(Slot *s) {
+    if (s->seen && s->sized && s->controller) { s->seen = false; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE); }
+    s->part = (Rect4){ 0 };
+    if (s->cut) { sides(s->cut, 0, 0, 0, 0); s->in->changed = true; }
+}
+
+uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) {
+    static uint64_t lives;
+    (void)scale;
+    Window *w = room > 0 || !wf_runtime() ? NULL : window_of(window);
+    Slot *s = w ? calloc(1, sizeof *s) : NULL;
+    if (!s) return 0;
+    s->html = malloc(len + 1);
+    if (!s->html) { free(s); return 0; }
+    memcpy(s->html, page, len);
+    s->html_len = len;
+    s->life = ++lives; s->window = window; s->n = n; s->in = w; s->dark = dark;
+    s->kind = !network ? NOTHING : localhost ? ALL_OF_IT : NOT_LOCAL;
+    s->active = GetTickCount64();
+    Slot **at = &slots;
+    while (*at) at = &(*at)->next;
+    *at = s;
+    wf_environment(s->kind, s->life);
+    return 1;
+}
+
+// Before its page is closed nobody finds it any more: closing can call us.
+static void remove_slot(Slot *s) {
+    for (Slot **at = &slots; *at; at = &(*at)->next) if (*at == s) { *at = s->next; break; }
+    Window *w = s->in;
+    if (w && w->keys == s->life) { w->keys = 0; SetFocus(w->hwnd); }
+    if (w && s->outer) { CALL(w->root, VISUAL_REMOVE, (void *, void *), s->outer); w->changed = true; }
+    wf_end(s);
+    wf_commit(w);
+    RELEASE(s->cut); RELEASE(s->round); RELEASE(s->inner); RELEASE(s->outer);
+    while (s->waiting) { Script *x = s->waiting; s->waiting = x->next; free(x->text); free(x); }
+    free(s->html);
+    free(s);
+}
+
+void webferatu_close(uint64_t window, uint32_t n) {
+    wf_forget(window, n);
+    Slot *s = wf_find(window, n);
+    if (s) remove_slot(s);
+}
+
+// There is no last picture here, so its place is gray until its next page is there.
+void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) {
+    (void)color; (void)len;
+    Slot *s = wf_find(window, n);
+    if (!s) return;
+    wf_note(s, DROPPED, 0, 0, 0, 0, NULL);
+    remove_slot(s);
+}
+
+// The window ends: its pages go with it. Blood closes them later, and finds none.
+void wf_window_ends(Window *w) {
+    for (Slot *s = slots, *next; s; s = next) { next = s->next; if (s->in == w) { wf_forget(s->window, s->n); remove_slot(s); } }
+    for (Window **at = &windows; *at; at = &(*at)->next) if (*at == w) { *at = w->next; break; }
+    KillTimer(w->hwnd, WATCH);
+    RemoveWindowSubclass(w->hwnd, wf_hear, (UINT_PTR)wf_hear);
+    RELEASE(w->root); RELEASE(w->target);
+    CALL(device, DEVICE_COMMIT, (void *));
+    free(w->covers);
+    free(w);
+}
+
+void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) {
+    (void)view;
+    Slot *s = wf_find(window, n);
+    if (!s || (s->scale && !memcmp(&s->page, page, sizeof *page) && !memcmp(&s->part, shown, sizeof *shown) && s->radius == radius && s->zoom == zoom)) return;
+    s->page = *page; s->part = *shown; s->radius = radius; s->zoom = zoom;
+    wf_stand(s);
+}
+
+void webferatu_hide(uint64_t window, uint32_t n) { Slot *s = wf_find(window, n); if (s) hide(s); }
+
+void webferatu_settle(uint64_t window, uint32_t nearest, float again) {
+    (void)nearest;
+    Window *w = wf_window(window);
+    wf_commit(w);
+    if (again > 0 && w) SetTimer(w->hwnd, AGAIN, (UINT)(again * 1000) + 1, NULL);
+}
+
+// Where menus and dialogs of `ui` lie above the widgets: the mouse is theirs there.
+void webferatu_covers(uint64_t window, const Rect4 *rects, size_t count) {
+    Window *w = wf_window(window);
+    if (!w) return;
+    Rect4 *all = count ? realloc(w->covers, count * sizeof *all) : w->covers;
+    if (count && !all) return;
+    w->covers = all; w->cover_count = (uint32_t)count;
+    if (count) memcpy(all, rects, count * sizeof *all);
+}
+
+// What `ui` has painted behind the widget, as 0xRRGGBB, or -1 when that is clear. The widget stands under that picture, so it cannot see it.
+void webferatu_ground(uint64_t window, uint32_t n, int64_t color) {
+    Slot *s = wf_find(window, n);
+    if (!s || !s->controller || s->ground == (uint32_t)(color + 1)) return;
+    s->ground = (uint32_t)(color + 1);
+    Color c = color < 0 ? (Color){ 0 } : (Color){ 255, (BYTE)(color >> 16), (BYTE)(color >> 8), (BYTE)color };
+    CALL(s->controller, CONTROLLER_BACKGROUND, (void *, Color), c);
+}
+
+void webferatu_unfocus(uint64_t window) {
+    Window *w = wf_window(window);
+    if (w && w->keys) { w->keys = 0; SetFocus(w->hwnd); }
+}

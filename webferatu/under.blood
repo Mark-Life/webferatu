@@ -1,0 +1,39 @@
+/// For Windows: the widgets stand under the picture of `ui`, in a clear hole.
+namespace webferatu
+
+/// `ui` has one picture there, without a layer of its own for menus. What it draws after the hole lies above the widget.
+const UNDER: bool = std.os.target_os() == 2
+
+/// The parts of the page that are for the app, though a widget is there: what lies in a layer above, and takes the mouse.
+fn covered(hits: [ui.engine.Hit], zoom: f32) -> Vec<ui.Rect> {
+    let all: Vec<ui.Rect> = []
+    for h in hits { if h.overlay { all.push(ui.Rect { x: h.at.x * zoom, y: h.at.y * zoom, w: h.at.w * zoom, h: h.at.h * zoom }) } }
+    all
+}
+
+/// The color that the app has painted behind this place. `None`: it is clear there. Only colors, no pictures.
+fn behind(d: ui.engine.Decl, styles: [ui.Style], slot: u32) -> Option<ui.Color> {
+    let .Some(from) = place_of(d, slot) else { return .None }
+    let over: Vec<ui.Color> = []
+    let solid: Option<ui.Color> = .None
+    let at = d.parent[from]
+    // Ours are only the gray place and the hole.
+    if at.to_u64() < d.len() { at = d.parent[at.to_u64()] }
+    while at.to_u64() < d.len() && at.to_u64() < styles.len() && solid is .None {
+        if styles[at.to_u64()].bg is .Some(c) { if c.a > 0.99 { solid = .Some(c) } else if c.a > 0.0 { over.push(c) } }
+        at = d.parent[at.to_u64()]
+    }
+    let .Some(c) = solid else { return .None }
+    while !over.is_empty() { let top = over.pop() ?? c; c = mixed(c, top) }
+    .Some(c)
+}
+
+fn place_of(d: ui.engine.Decl, slot: u32) -> Option<u64> {
+    for s in d.surfaces { if s.slot_id == slot { return .Some(s.node.to_u64()) } }
+    .None
+}
+
+fn mixed(under: ui.Color, top: ui.Color) -> ui.Color {
+    let rest = 1.0 - top.a
+    ui.Color { r: top.r * top.a + under.r * rest, g: top.g * top.a + under.g * rest, b: top.b * top.a + under.b * rest, a: 1.0 }
+}

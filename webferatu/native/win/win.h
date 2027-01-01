@@ -1,0 +1,94 @@
+// The engine for Windows: WebView2 in a picture tree of its own, under the picture of `ui`, which has a clear hole there.
+#pragma once
+#include "com.h"
+#include "../scripts.h"
+#include <stdbool.h>
+
+typedef struct { float x, y, w, h; } Rect4;
+typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
+enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED };
+enum { CRASHED = 0, HUNG, UNGUARDED };
+// What a page may reach. Each has a browser process of its own, as the guards are in its command line.
+enum { ALL_OF_IT, NOT_LOCAL, NOTHING, KINDS };
+
+typedef struct Script { struct Script *next; wchar_t *text; uint32_t ticket; } Script;
+
+typedef struct Window {
+    struct Window *next;
+    uint64_t id;
+    HWND hwnd;
+    void *target, *root;
+    Rect4 *covers;
+    uint32_t cover_count;
+    bool changed;
+    // By their life: under the mouse, with a button down in it, with the keys.
+    uint64_t over, pressed, keys;
+} Window;
+
+typedef struct Slot {
+    struct Slot *next;
+    // Never used twice, so what comes late finds nothing.
+    uint64_t life;
+    uint64_t window;
+    uint32_t n;
+    Window *in;
+    int kind;
+    bool asked_for, went, served, ready, sized, hung, dead, seen, touched, told_drop;
+    char *html;
+    size_t html_len;
+    void *controller, *composition, *view, *outer, *inner, *cut, *round;
+    Rect4 page, part;
+    float radius, zoom;
+    RECT bounds;
+    double scale, wide;
+    bool dark;
+    uint32_t ground;
+    Script *waiting;
+    // When it was asked for an answer, 0 if it gave one. When it last did something.
+    ULONGLONG asked, active;
+    // What Blood has not read.
+    uint32_t unread, heavy;
+} Slot;
+
+// window.c
+Window *wf_window(uint64_t id);
+Slot *wf_slots(void);
+Slot *wf_find(uint64_t window, uint32_t n);
+Slot *wf_living(uint64_t life);
+void wf_stand(Slot *s);
+void wf_commit(Window *w);
+
+// input.c
+LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data);
+void wf_hear_page(Slot *s);
+enum { AGAIN = 0x5746, WATCH };
+
+// runtime.c
+// Calls back with the environment of this kind, or with nothing.
+bool wf_runtime(void);
+void wf_environment(int kind, uint64_t life);
+// Its browser process has ended.
+void wf_environment_gone(int kind);
+// An object for WebView2 that calls `f` while the slot lives. `a` and `b` are what WebView2 gives, `data` is ours.
+typedef void (*WhenCalled)(Slot *s, void *a, void *b, uint32_t data);
+void *wf_when(uint64_t life, WhenCalled f, uint32_t data);
+
+// page.c
+void wf_begin(Slot *s, void *environment);
+void wf_made(Slot *s, void *result, void *composition, uint32_t data);
+void wf_close_controller(void *composition);
+void wf_end(Slot *s);
+void wf_used(Slot *s);
+// Asks each page for an answer, and tells which gave none.
+void wf_watch(void);
+// An event of WebView2: `object` has the method `place` that takes who wants to hear it.
+void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
+
+// notes.c
+void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text);
+void wf_line(Slot *s, const char *level, const char *text);
+void wf_forget(uint64_t window, uint32_t n);
+char *wf_narrow(const wchar_t *s);
+wchar_t *wf_wide(const char *s, size_t len);
+// `prefix` and then the text as a word of JavaScript, and then `suffix`.
+wchar_t *wf_quoted(const wchar_t *prefix, const uint8_t *s, size_t len, const wchar_t *suffix);
