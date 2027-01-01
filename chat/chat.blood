@@ -3,7 +3,7 @@ namespace webferatu.chat
 
 pub enum Msg { Theme, Dialog, Quote, NoQuote, Reload { id: webferatu.Id }, Browser { step: Step } }
 
-enum Part { Person { text: str }, Model { text: str }, Widget { id: webferatu.Id } }
+enum Part { Person { text: str }, Model { text: str }, Widget { id: webferatu.Id }, Agent { text: str } }
 
 /// Text that is selected in a widget, and where.
 pub struct Selected { pub id: webferatu.Id, pub text: str, pub x: f32, pub below: f32 }
@@ -80,6 +80,13 @@ fn part(c: Chat, i: u64, web: webferatu.Widgets, t: ui.Theme, mut v: ui.View<Msg
                 v.col("bubble", ui.Box { w: .Hug, style: bubble }) { mut v => v.text("text", text, ui.StyleId.none()) }
             }
         }
+        .Agent { text } => {
+            let sheet = v.style(ui.Style { bg: .Some(t.surface), radius: 8.0, pad: ui.Insets.xy(12.0, 10.0), font: ui.Font { size_pt: 12.0 } })
+            v.col("p$i", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                v.text("who", "The agent gets:", ui.StyleId.none())
+                v.col("sheet", ui.Box { w: .Fill, h: .Hug, style: sheet }) { mut v => v.text("text", text, ui.StyleId.none()) }
+            }
+        }
         .Model { text } => v.text("p$i", text, ui.StyleId.none())
         .Widget { id } => {
             v.stack("p$i", ui.Box { w: .Fill, h: .Hug }) { mut v =>
@@ -111,7 +118,10 @@ pub fn update(mut c: Chat, mut web: webferatu.Widgets, move m: Msg) {
         .Quote => if c.selected is .Some(s) { c.quoted = s.text.clone(); web.unselect(s.id) }
         .NoQuote => c.quoted = ""
         .Reload { id } => web.reload(id)
-        .Browser { step } => c.browser.step(mut web, move step)
+        .Browser { step } => {
+            c.browser.step(mut web, move step)
+            for text in move c.browser.takes() { c.parts.push(.Agent { text }) }
+        }
     }
 }
 
@@ -119,7 +129,7 @@ pub fn update(mut c: Chat, mut web: webferatu.Widgets, move m: Msg) {
 pub fn Chat.listen(mut c: Chat, mut web: webferatu.Widgets) -> bool {
     let changed = false
     for e in move web.events() {
-        if c.browser.hear(web, e) { changed = true; continue }
+        if c.browser.hear(web, e) { for text in move c.browser.takes() { c.told = "Sent to the agent: it is at the end of the chat"; c.parts.push(.Agent { text }) }; changed = true; continue }
         match e.what {
             .Message { json } => { c.told = "The calculator says $json"; changed = true }
             .Link { address } => { c.told = "A click on $address"; changed = true }

@@ -25,7 +25,7 @@ void wf_wake_in(double seconds) {
 }
 
 // A picture is asked for, so it is no talk of the page.
-static uint64_t weight(WFNote *x) { return x.head.kind == PICTURE ? 0 : x.head.len; }
+static uint64_t weight(WFNote *x) { return x.head.kind == PICTURE || x.head.kind == SAW || x.head.kind == PICKED ? 0 : x.head.len; }
 
 static void put(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSData *bytes) {
     if (s.gone) return;
@@ -72,6 +72,13 @@ void wf_note(WFPlace *s, uint32_t kind, double a, double b, double c, double d, 
 void wf_line(WFPlace *s, NSString *level, NSString *text) { wf_note(s, LINE, 0, 0, 0, 0, [NSString stringWithFormat:@"%@:%@", level, text]); }
 
 void wf_picture(WFSlot *s, double width, double height, int why, NSData *png) { put(s, PICTURE, width, height, why, 0, png); }
+
+void wf_sight(WFPlace *s, uint32_t kind, double a, double b, double c, double d, NSString *text, NSData *png) {
+    NSMutableData *all = [[text stringByReplacingOccurrencesOfString:@"\0" withString:@" "] dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES].mutableCopy ?: [NSMutableData new];
+    [all appendBytes:"" length:1];
+    if (png) [all appendData:png];
+    put(s, kind, a, b, c, d, all);
+}
 
 void wf_forget(uint64_t window, uint32_t n) {
     [notes filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(WFNote *x, id _) { return x.window != window || x.head.n != n; }]];

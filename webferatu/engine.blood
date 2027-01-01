@@ -31,6 +31,10 @@ pub enum Note {
     /// The page `by` has opened this one.
     Opened { by: u32 }
     Closed
+    /// Another page is in this panel now.
+    Began
+    Saw { ticket: u32, png: Vec<u8>, width: f32, height: f32, text: str, cut: bool, silent: bool }
+    Picked { found: Option<Spotted> }
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
@@ -80,6 +84,8 @@ pub extern service Native {
     fn close(window: u64, n: u32) = "webferatu_close"
     fn browse(window: u64, n: u32, store: [u8], browser: [u8], address: [u8]) -> u32 = "webferatu_browse"
     fn go(window: u64, n: u32, how: u32, address: [u8]) = "webferatu_go"
+    fn see(window: u64, n: u32, ticket: u32) = "webferatu_see"
+    fn pick(window: u64, n: u32, on: u32) = "webferatu_pick"
     fn forget(store: [u8]) = "webferatu_forget"
     fn drop(window: u64, n: u32, color: [u8]) = "webferatu_drop"
     fn stay(window: u64, n: u32) = "webferatu_stay"
@@ -115,7 +121,7 @@ pub layer Engine.System: Engine needs { Native } {
         Native.browse(at.window, at.n, match panel.store { .Named { name } => name.clone(), .Memory => "" }, panel.browser ?? "", address) == 1
     }
     fn ask(at: Spot, what: Do) -> () {
-        match what { .Go { how } => match how {
+        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Go { how } => match how {
             .To { address } => Native.go(at.window, at.n, 0, address)
             .Back => Native.go(at.window, at.n, 1, "")
             .Forward => Native.go(at.window, at.n, 2, "")
@@ -145,6 +151,11 @@ pub layer Engine.System: Engine needs { Native } {
         let bytes: Vec<u8> = Vec.filled(head.len, 0)
         Native.text(window, mut bytes)
         if head.kind == 9 { return .Some((head.n, .Picture { png: move bytes, width: head.a.to_f32(), height: head.b.to_f32(), end: end(head.c) })) }
+        if head.kind == 20 || head.kind == 21 {
+            let (text, png) = halves(bytes)
+            if head.kind == 20 { return .Some((head.n, .Saw { ticket: head.a.to_u32(), png: move png, width: head.b.to_f32(), height: head.c.to_f32(), text: move text, cut: head.d.to_u64() & 1 != 0, silent: head.d.to_u64() & 2 != 0 })) }
+            return .Some((head.n, .Picked { found: spotted(text, move png, ui.Rect { x: head.a.to_f32(), y: head.b.to_f32(), w: head.c.to_f32(), h: head.d.to_f32() }) }))
+        }
         let text = std.text.from_utf8(bytes) ?? ""
         .Some((head.n, note(head, move text)))
     }
@@ -170,6 +181,7 @@ fn note(h: Head, move text: str) -> Note {
         16 => .Page { page: page_of(h.a.to_u64(), h.b.to_u64(), text) }
         17 => .Opened { by: h.a.to_u32() }
         18 => .Closed
+        19 => .Began
         _ => .Told { what: line(move text) }
     }
 }

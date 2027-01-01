@@ -25,6 +25,9 @@ pub extern service Probe {
     fn press(window: u64, n: u32, kind: u32) = "check_press"
     /// What the window does with a left button: on top of what stands at this place. kind as for `mouse`. A hidden window gets none.
     fn button(window: u64, x: f32, y: f32, kind: u32) = "check_button"
+    fn move_to(window: u64, x: f32, y: f32) = "check_move"
+    /// The frame that follows the mouse: x, y, w, h in the panel, or -1.
+    fn outline(window: u64, what: u32) -> f32 = "check_outline"
     /// A script in the page that the library does not know of.
     fn does(window: u64, n: u32, script: [u8]) = "check_does"
     /// 1 when the page can be seen through what is on it.
@@ -78,6 +81,10 @@ pub extern service Probe {
     fn site_open() -> u32 = "check_site_open"
     /// Answers what waits for `/held`.
     fn site_go_on() = "check_site_go_on"
+    /// How many views of the picker there are, seen or not.
+    fn pointers(window: u64) -> u32 = "check_pointers"
+    /// As a pinch with two fingers does.
+    fn magnify(window: u64, by: f32) = "check_magnify"
     fn lost_key(window: u64, n: u32) = "check_lost_key"
     fn hidden(window: u64) -> u32 = "check_hidden"
     fn answers_for_keychain(window: u64) -> u32 = "check_answers_for_keychain"

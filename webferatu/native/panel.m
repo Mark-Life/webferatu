@@ -1,5 +1,5 @@
 // One panel: a browser page that goes where the person leads it. Nothing of page.m or of `wf_guard` holds here.
-#include "widget.h"
+#include "panel.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -11,29 +11,6 @@ enum { NO_SERVER = 1, NO_NAME, OFFLINE, TIME_UP, BAD_CERTIFICATE, NOT_SECURE, BA
 static const double CLICK = 5, LEAVES = 2;
 // Blood counts its pages from 1 on. Those that a page opens are counted from here.
 static uint32_t opened = 0x40000000;
-
-@class WFPanel;
-@interface WFBrowser : WKWebView
-@property (nonatomic, weak) WFPanel *panel;
-@property (nonatomic) NSEvent *given;
-@end
-
-@interface WFPanel : WFPlace <WKNavigationDelegate, WKUIDelegate>
-// `asked`: the last address that the app gave. `lost`: one that nothing was loaded from.
-@property (nonatomic) NSString *store, *why, *told, *asked, *lost, *coming;
-@property (nonatomic) int trouble;
-@property (nonatomic) bool soon;
-// The load that counts: one that it ends also fails, but later.
-@property (nonatomic) WKNavigation *now, *begun;
-@property (nonatomic) bool halt;
-// `own`: the last load that the app asked for. `jump`: the same, when the page was hidden then.
-@property (nonatomic) WKNavigation *own, *jump;
-// `child`: a page has opened it. `spent`: the last click has had its window. `ended`: the page is gone with its process. `led`: the app has asked for something since the last trouble.
-@property (nonatomic) bool child, spent, ended, led;
-@property (nonatomic) NSMutableArray<void (^)(void)> *later;
-// What follows when a hanging process has ended.
-@property (nonatomic) void (^then)(void);
-@end
 
 static NSData *digest(NSString *s) {
     NSData *d = [s dataUsingEncoding:NSUTF8StringEncoding]; NSMutableData *out = [NSMutableData dataWithLength:CC_SHA256_DIGEST_LENGTH];
@@ -91,6 +68,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     p.allowsBackForwardNavigationGestures = YES; p.allowsMagnification = YES; p.allowsLinkPreview = NO;
     for (NSString *k in self.watched_names) [p addObserver:self forKeyPath:k options:0 context:NULL];
     [self hold_page:p];
+    wf_follow_requests(self);
     self.started = true;
     [blood.superview addSubview:self positioned:NSWindowAbove relativeTo:blood];
     wf_add(self);
@@ -138,8 +116,10 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     self.told = all;
     wf_note(self, PAGE, can, self.trouble, 0, 0, text);
 }
+- (void)hide { [self.pointer stop]; [super hide]; }
 // The page before would stand under an address that is not its own.
 - (void)fails:(int)trouble at:(NSString *)address why:(NSString *)why {
+    [self.pointer stop];
     self.trouble = trouble; self.lost = address; self.why = why;
     self.led = false; self.jump = nil;
     [self unfocus];
@@ -153,12 +133,12 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     NSURL *u = [NSURL URLWithString:address];
     if (!u || !for_pages(u)) { [self.page stopLoading]; [self fails:BAD_ADDRESS at:address why:nil]; return; }
     [self clear];
-    self.asked = self.coming = address;
+    self.wanted = self.coming = address;
     self.own = self.now = [self.page loadRequest:[NSURLRequest requestWithURL:u]];
 }
 - (void)go:(uint32_t)how to:(NSString *)address {
     WKWebView *p = self.page; __weak WFPanel *me = self;
-    self.spent = true; self.halt = false;
+    self.spent = true; self.halt = false; self.asked_web = CACurrentMediaTime();
     if (self.hung && how != STOP && wf_kill(p)) { self.then = ^{ [me go:how to:address]; }; return; }
     WKNavigation *before = self.now, *next = nil;
     if (how != STOP) { self.led = true; self.coming = nil; }
@@ -190,6 +170,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     if (!all) return;
     [self.page callAsyncJavaScript:@"if(document.readyState==='loading')await new Promise(r=>addEventListener('DOMContentLoaded',r,{once:true}))" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) { for (void (^f)(void) in all) [self when_ready:f]; }];
 }
+- (void)hangs { [self.pointer stop]; [super hangs]; }
 - (bool)by_person { return !self.spent && CACurrentMediaTime() - self.touched < CLICK; }
 
 - (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))answer {
@@ -214,6 +195,8 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 }
 - (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n {
     self.ended = false; self.jump = nil; self.coming = nil;
+    self.missing = nil;
+    wf_note(self, BEGAN, 0, 0, 0, 0, nil);
     [self clear];
     w.hidden = NO;
     [self run_later];
@@ -225,12 +208,13 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     // Where a page is, a load that was stopped or became a download changes nothing.
     bool stays = w.backForwardList.currentItem && !w.hidden;
     if (n != self.now || ((trouble == HALTED || trouble == NO_PAGE) && stays)) return;
-    [self fails:trouble at:[e.userInfo[NSURLErrorFailingURLErrorKey] absoluteString] ?: self.asked why:trouble == OTHER ? e.localizedDescription : nil];
+    [self fails:trouble at:[e.userInfo[NSURLErrorFailingURLErrorKey] absoluteString] ?: self.wanted why:trouble == OTHER ? e.localizedDescription : nil];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
     self.asking = self.hung = false; self.ended = true;
     if (self.then) { void (^then)(void) = self.then; self.then = nil; then(); return; }
     [self unfocus];
+    [self.pointer stop];
     w.hidden = YES;
     wf_note(self, STOPPED, CRASHED, 0, 0, 0, nil);
     [self run_later];
@@ -268,6 +252,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     WKWebView *p = self.page; __block WKWebView *kept = p;
     for (NSString *k in self.watched_names) [p removeObserver:self forKeyPath:k];
     self.spent = true; self.later = nil;
+    [self.pointer stop];
     [p stopLoading];
     [p pauseAllMediaPlaybackWithCompletionHandler:nil];
     [p removeFromSuperview];
@@ -326,6 +311,7 @@ uint32_t webferatu_browse(uint64_t window, uint32_t n, const uint8_t *store, siz
     c.preferences.tabFocusesLinks = YES;
     c.preferences.javaScriptCanOpenWindowsAutomatically = NO;
     c.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeAudio;
+    wf_listen(c);
     NSArray *left = wf_leave_out(c.preferences, @[@"SpeechRecognitionEnabled", @"ScreenCaptureEnabled"]);
     WFPanel *s = [[WFPanel alloc] initAt:window n:n blood:blood];
     s.store = name;
