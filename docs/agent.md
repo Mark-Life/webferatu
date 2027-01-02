@@ -2,6 +2,8 @@
 
 A person points at something, an agent looks and acts. For [panels](panels.md). A whole example: [examples/beside](../examples/beside/main.blood). What works on which system: [README](../README.md#state).
 
+![examples/beside: the person has pointed at a button, and the agent asks before it clicks](beside.png)
+
 ## See and point
 
 ![A person points at a button of the page beside the chat, and the chat shows what an agent gets](point.png)

@@ -2,6 +2,8 @@
 
 HTML between two texts of your page: all calls, options, events and limits. The start is in the [README](../README.md#quick-start), a whole example in [examples/stream](../examples/stream/main.blood). What a model should write: [prompt.md](prompt.md). What works on which system: [README](../README.md#state).
 
+![examples/stream: a widget in the answer of a model, and what the model gets back](stream.png)
+
 ## What it does
 
 | You call | It does |
