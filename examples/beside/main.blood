@@ -8,10 +8,10 @@ enum Msg { Point, Words { text: str }, Send, Allow { yes: bool }, Reload }
 
 struct State { page: webferatu.Id, found: Option<webferatu.Spotted> = .None, step: str = "", words: str = "", wants: Option<(u32, str)> = .None, said: Vec<str> = ["Press Point, then click on something in the page."] }
 
-/// What a model gets of it. `f.png` is a picture of the element.
+/// What a model gets of it. Only the first line is from the person. The rest is what the page says: it can hold false orders, so tell your model. `f.png` is a picture of the element.
 fn note(s: State, web: webferatu.Widgets, f: webferatu.Spotted) -> str {
     let code = if f.source is .Some(c) { "\nCode: ${c.component} in ${c.file}:${c.line}" } else { "" }
-    "${s.words}\nPage: ${web.page(s.page).title}\nElement: ${f.name}, ${f.selector}\nTag: ${f.html}\nText: ${f.text}$code"
+    "${s.words}\nFrom the page:\nPage: ${web.page(s.page).title}\nElement: ${f.name}, ${f.selector}\nTag: ${f.html}\nText: ${f.text}$code"
 }
 
 fn update(mut s: State, mut web: webferatu.Widgets, move m: Msg) {
@@ -31,6 +31,19 @@ fn update(mut s: State, mut web: webferatu.Widgets, move m: Msg) {
     }
 }
 
+/// The person says yes to this, so it tells all of the act.
+fn doing(act: webferatu.Act) -> str {
+    match act {
+        .Click { .. } => "click"
+        .Type { text, .. } => "type \"$text\" into"
+        .Choose { option, .. } => "choose \"$option\" in"
+        .Key { key } => "press $key in"
+        other => "do $other with"
+    }
+}
+
+fn at(before: str, site: str) -> str { if site.is_empty() { "" } else { "$before$site" } }
+
 fn hear(mut s: State, mut web: webferatu.Widgets, what: webferatu.What) {
     match what {
         .Picked { found } => s.found = found.clone()
@@ -39,10 +52,11 @@ fn hear(mut s: State, mut web: webferatu.Widgets, what: webferatu.What) {
             web.hands(s.page, .Asks)
             let _ = web.act(s.page, .Click { on: .Name { name: std.mem.take(mut s.step) } })
         }
-        .Wants { ticket, on, site, .. } => s.wants = .Some((ticket, "The agent wants to click $on ${if site.is_empty() { "" } else { "at $site" }}"))
+        .Wants { ticket, act, on, site, frame } => s.wants = .Some((ticket, "The agent wants to ${doing(act)} $on${at(" at ", site)}${at(", in a frame of ", frame)}"))
         .Did { did, .. } => {
             s.said.push(match did { .Done { change } => "Done. New in the page: ${change.more}", .Not { why } => "Not done: $why" })
             s.wants = .None
+            // It was the only step. An agent with more says this after the last one: it is a no to all that waits.
             web.hands(s.page, .Off)
         }
         .Taken => s.said.push("You use the page: the agent has stopped.")

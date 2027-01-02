@@ -6,7 +6,7 @@ const ANSWERS: [str; 2] = [
     r#"<h3>Rain</h3><svg id=s viewBox="0 0 300 100" width="100%"></svg><script>drawBars([40,80,20,60])</script>"#,
     r#"<div style="padding:16px;background:var(--card);border-radius:var(--radius)"><h3 style="margin:0">Rain</h3>
 <svg id=s viewBox="0 0 300 100" width="100%" fill="var(--primary)"></svg></div>
-<script>s.innerHTML=[40,80,20,60].map((h,i)=>`<rect x=${i*75+10} y=${100-h} width=55 height=${h} rx=4 />`).join('')</script>"#,
+<script>document.getElementById('s').innerHTML=[40,80,20,60].map((h,i)=>`<rect x=${i*75+10} y=${100-h} width=55 height=${h} rx=4 />`).join('')</script>"#,
 ]
 
 /// As wide as the widget will be: the window without the edges of the page.
@@ -25,6 +25,7 @@ fn look(mut s: State, mut web: webferatu.Widgets) {
 
 fn judge(mut s: State, mut web: webferatu.Widgets, p: webferatu.Picture) {
     s.looks = .None
+    if p.end == (.Stopped { why: .NotSupported }) { s.said.push("This computer cannot show widgets."); return }
     if p.wrong() is .Some(why) {
         s.said.push("Answer ${s.tries}, back to the model:\n$why")
         if s.tries < ANSWERS.len() { look(mut s, mut web) } else { s.said.push("The model gave no widget that works.") }

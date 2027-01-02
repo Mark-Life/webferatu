@@ -9,8 +9,19 @@ A model that writes a widget can see it before the person does. The picture come
 ```blood
 let id = web.picture(html, webferatu.Options {}, webferatu.Shot { width: 640.0, scale: 2.0 })
 // later, in your events
-.Picture { picture } => std.sys.Stdio.eprintln("${picture.end}: ${picture.png.len()} bytes, errors: ${picture.errors}")
+.Picture { picture } => if picture.wrong() is .Some(why) { ask_again(why) } else { s.widget = .Some(web.show(picture)) }
 ```
+
+`ask_again` is yours: it gives the text to the model. `wrong()` has a line for each of these, or is `None` when all is well:
+
+| | |
+|---|---|
+| There is no picture, and why | The page crashed, never ends, or this computer cannot show it |
+| The page is empty, too wide, or higher than `height` allows | With both sizes |
+| It was not ready in time | With the addresses that had no answer |
+| Errors, and addresses that did not load | Each once, 10 of each at most |
+
+It knows nothing of how the page looks: for that give `png` to a model that can see. `show` opens a widget with the same page and options, as high as the picture at once.
 
 | Field of `Shot` | Default | |
 |---|---|---|
@@ -25,7 +36,8 @@ Theme, network and the most height come from `Options`. Nothing is higher than 1
 | `png`, `width`, `height` | The picture, and its size in points |
 | `content`, `wide`, `cut()` | The height and the width of the whole page, and if the picture shows less. `content` 0: there is nothing in the page |
 | `end` | How it ended, see below |
-| `console`, `errors` | The first 200 lines of each |
+| `console`, `errors` | The first 200 lines of each. An error has its text and its line in your HTML |
+| `html`, `options` | What you gave. `web.show(picture)` uses it |
 | `missing` | Addresses and fonts that did not load, also those that a server answered with an error |
 | `open` | Addresses without an answer yet, when `end` is `Waiting` or `TimeUp`. One that the page gave up itself can be among them. They are complete, also with a `?token=`: think of that before you log them |
 
@@ -62,3 +74,4 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 ## Limits
 
 - A page that looks still can have more to come. Not seen are a timer of more than 0.5 seconds, a part that only blinks, a WebSocket, and a worker that still counts: such a page is called `Ready` too early. The cursor in a field is not shown. Pictures stand on the `background` of the theme: give it that of your app. On macOS 26 a part that CSS moves without end is shown as if it stood still. When 20 pictures begin together, the app can stand still for about 0.4 seconds.
+- An error in a script that comes from another site says only `Script error. (line 0)`, as in each browser, unless its tag has `crossorigin` and that site allows it.

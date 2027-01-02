@@ -51,8 +51,6 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](../chat/br
 
 With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself. Before macOS 27, WebKit shows an empty page without a `trouble` for a port that browsers refuse, such as 9.
 
-Three limits. Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there. "Open Link in New Window" does nothing when its menu was open for more than 5 seconds. `loading` can stay true after a page went to an address like `vscode:`.
-
 | Event | |
 |---|---|
 | `Page` | Something in `web.page(id)` is new |
@@ -118,6 +116,9 @@ Everything else is a no: `No` itself, an answer that does not fit, and no answer
 
 ## Limits
 
+- Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there.
+- "Open Link in New Window" does nothing when its menu was open for more than 5 seconds.
+- `loading` can stay true after a page went to an address like `vscode:`.
 - The store belongs to your app, not to Safari: a person signs in once more. Cookies without an end date are gone when the app ends.
 - Passkeys need a right that Apple gives only to browsers. Google may refuse "Sign in with Google" in a view inside an app. Not tried.
 - A panel lives in one window. When that closes, the next window loads its address again, without the pages before it.

@@ -11,7 +11,7 @@ The widgets run in WebKitGTK 4.1, which most systems have or can install. Your c
 | WebKitGTK 4.1, version 2.42 or later | `libwebkit2gtk-4.1-0` | Each widget says `NotSupported`, and a line in its console tells why |
 | `/usr/bin/bwrap` | `bubblewrap` | Widgets work, but without the sandbox of WebKit: see [Security](#security) |
 
-To build your app you need nothing more than `ui` needs: no headers of GTK or WebKit.
+To build your app you need nothing more than `ui` needs: no headers of GTK or WebKit. But `ui` needs headers of its own, on Debian and Ubuntu `libwayland-dev libxcb1-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev`. Without them the build is fine, but no window opens, and the program prints the same line without end.
 
 ## What works
 
