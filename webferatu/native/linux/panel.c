@@ -142,7 +142,7 @@ static void load(Page *p, const char *address) {
     if (!is_address(to)) { webkit_web_view_stop_loading(p->view); q->begun = q->load; wf_fails(p, BAD_ADDRESS, to, NULL); free(to); return; }
     clear(p);
     set(&q->wanted, to); set(&q->coming, to);
-    q->own = ++q->load;
+    q->own = q->sent = ++q->load;
     webkit_web_view_load_uri(p->view, to);
     free(to);
 }
@@ -229,6 +229,9 @@ static int decides(Object *view, Object *decision, int kind, Page *p) {
 static void loads(Object *view, int event, Page *p) {
     enum { STARTED, REDIRECTED, COMMITTED, FINISHED };
     Panel *q = p->panel;
+    // Older versions say nothing of a port that is not for pages, and load an empty page in its place.
+    const char *now = event == COMMITTED ? webkit_web_view_get_uri(view) : NULL;
+    bool put_in = now && q->wanted && q->sent == q->load && !strcmp(now, "about:blank") && !starts(q->wanted, "about:");
     if (event == STARTED) {
         if (q->load == q->begun) q->load++;
         q->begun = q->load; q->stays = false;
@@ -241,7 +244,7 @@ static void loads(Object *view, int event, Page *p) {
         wf_say(p, BEGAN, 0, 0, 0, 0, NULL);
         page_began(p);
         clear(p);
-        show(p);
+        if (put_in) wf_fails(p, OTHER, q->wanted, "Not allowed to use restricted network port"); else show(p);
     }
     if (event == COMMITTED && !p->ready) wf_when_read(p);
     if (event == FINISHED && !p->ready) wf_ready(p);

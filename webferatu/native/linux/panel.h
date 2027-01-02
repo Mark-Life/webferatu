@@ -23,8 +23,8 @@ typedef struct File File;
 typedef struct Panel {
     Store *store;
     char *browser;
-    // Each load of the page itself has a number: the newest, the newest that the app asked for, and the last that has begun.
-    uint32_t load, own, begun;
+    // Each load of the page itself has a number: the newest, the newest that the app asked for, the newest that it gave an address for, and the last that has begun.
+    uint32_t load, own, sent, begun;
     // `begun` before there was a page. `stays`: it asked to stay, and may. `halt`: stop as soon as it begins. `led`: the app said where to go.
     bool there, stays, halt, led;
     // To a place in the same page: nothing loads, so only the end of `is-loading` tells of it.
