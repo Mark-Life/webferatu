@@ -59,7 +59,7 @@ fn opens_nothing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfe
     let _ = b.ask(mut r, id, "document.body.innerHTML='<iframe style=\"position:fixed;inset:0;width:100%;height:100%;border:0\"></iframe>';const f=document.querySelector('iframe');await new Promise(d=>{f.onload=d;f.src='$far/file'})")
     b.press(mut r)
     if b.question(mut r, id) is .Some(a) { b.is("a field for files in a frame of another site asks the app", "$far ${webferatu.Ask.Files { many: false, folders: false }}", "${a.by} ${a.ask}"); b.web.reply(a.question, .No) } else { b.yes("a field for files in a frame of another site asks the app", false) }
-    ad(mut b, mut r, id, at, far)
+    ad_asks(mut b, mut r, id, far)
     let _ = b.ask(mut r, id, "document.body.innerHTML='<a style=\"position:fixed;inset:0\">x</a>';onclick=()=>{onclick=null;location='ms-settings:about'};return 1")
     b.press(mut r)
     b.yes("an address of another program is told", b.until(mut r, id, LONG) { w => w == .Link { address: "ms-settings:about" } } is .Some(_))
@@ -67,7 +67,7 @@ fn opens_nothing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfe
 }
 
 /// An ad opens an empty window, and asks there. The name of the page around the ad would be a lie.
-fn ad(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str, far: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+fn ad_asks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, far: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let _ = b.ask(mut r, id, "const f=document.querySelector('iframe');await new Promise(d=>{f.onload=d;f.src='$far/ad'})")
     b.seen.clear()
     b.press(mut r)
@@ -81,6 +81,7 @@ fn ad(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at
             b.web.reply(a.question, .No)
         } else { b.yes("an ad asks in an empty window, $what", false) }
     }
+    if b.question(mut r, id) is .Some(a) { b.is("  a file in its own frame: who asks", far, a.by); b.web.reply(a.question, .No) } else { b.yes("  a file in its own frame", false) }
     b.web.close(child)
     b.page.side = .Some(id)
     r.invalidate(ui.app.MAIN)

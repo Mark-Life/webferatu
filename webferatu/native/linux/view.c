@@ -1,6 +1,6 @@
 // One widget: its page, what it tells, and where it may go.
 #define _GNU_SOURCE
-#include "helper.h"
+#include "panel.h"
 #include "../scripts.h"
 #include <math.h>
 #include <spawn.h>
@@ -17,14 +17,6 @@ enum { AT_START = 0 };
 // In all frames: who was clicked, and what the pointer looks like. In the first: where it would go.
 static const char HEARS[] =
     "{const tell=webkit.messageHandlers.used,top_=window===top;{const webkit={messageHandlers:{used:{postMessage:()=>tell.postMessage(top_?'top':'frame')}}};" WF_USED_JS "}"
-    "let seen=0;const kind=e=>{const t=e.target;if(!(t instanceof Element))return 0;const c=getComputedStyle(t).cursor;"
-    "if(c==='pointer')return 1;if(c==='text')return 2;if(c==='ew-resize'||c==='col-resize')return 3;if(c==='ns-resize'||c==='row-resize')return 4;if(c!=='auto')return 0;"
-    "if(t.closest('a[href]'))return 1;if(t.isContentEditable||t.matches('textarea,input:not([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image])'))return 2;"
-    "const at=document.caretRangeFromPoint?.(e.clientX,e.clientY);if(at?.startContainer.nodeType!==3||getComputedStyle(t).userSelect==='none')return 0;"
-    "const r=document.createRange();r.selectNodeContents(at.startContainer);return [...r.getClientRects()].some(b=>e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)?2:0};"
-    "addEventListener('mousemove',e=>{const k=kind(e);if(k!==seen){seen=k;tell.postMessage('cursor:'+k)}},{capture:true,passive:true});"
-    // A drag would be one of the system.
-    "addEventListener('dragstart',e=>e.preventDefault(),true);"
     "if(top_)window.navigation?.addEventListener('navigate',e=>{if(e.cancelable&&!e.destination.sameDocument){e.preventDefault();tell.postMessage((e.downloadRequest==null?'goes:':'loads:')+e.destination.url.slice(0,8192))}})}";
 
 // WebKit asks a program of the session for cameras, and waits for it without end.
@@ -34,6 +26,8 @@ static bool starts(const char *s, const char *with) { return !strncasecmp(s, wit
 
 void wf_stop_for(Page *p, int why, const char *line) {
     if (p->dead) return;
+    // Its process ends after this, and that tells the rest.
+    if (p->panel) { if (line) wf_say(p, LINE, 0, 0, 0, 0, line); return; }
     p->dead = true;
     if (p->view) gtk_widget_hide(p->view);
     wf_say(p, STOPPED, why, 0, 0, 0, line);
@@ -87,6 +81,7 @@ static void hears_use(Object *m, void *result, Page *p) {
     char *t = text_of(result);
     if (starts(t, "cursor:")) wf_say(p, CURSOR, atoi(t + 7), 0, 0, 0, NULL);
     else if (starts(t, "pick:")) wf_picked(p, atoi(t + 5));
+    else if (p->panel) {}
     else if (starts(t, "goes:")) link_to(p, t + 5);
     else if (starts(t, "loads:")) wf_line(p, "warn", "webferatu: downloads are not possible");
     else { used(p); if (!strcmp(t, "top")) p->clicked = p->active; }
@@ -106,12 +101,26 @@ static void hears_page(Object *m, void *result, Page *p) {
     double sent = t ? strtod(t, &s) : 0;
     if (!wf_hears(p, len, sent) || !t) { free(t); return; }
     s += *s == ' ';
+    // From a panel the address of the page stands before it, as two can share this line.
+    char *rest = p->panel ? strchr(s, '\n') : NULL;
+    if (rest) { *rest = 0; p = wf_speaker(p, s); s = rest + 1; }
+    if (p->panel && !(starts(s, "log:") || starts(s, "info:") || starts(s, "warn:") || starts(s, "error:") || starts(s, "debug:"))) *s = 0;
     if (starts(s, "message:")) wf_say(p, MESSAGE, 0, 0, 0, 0, s + 8);
     else if (starts(s, "saved:")) wf_say(p, SAVED, 0, 0, 0, 0, s + 6);
     else if (starts(s, "unsaved:")) { wf_say(p, UNSAVED, 0, 0, 0, 0, NULL); wf_line(p, "error", s + 8); }
     else if (starts(s, "error:not loaded: ")) wf_missing(p, s + 18);
     else if (starts(s, "log:") || starts(s, "info:") || starts(s, "warn:") || starts(s, "error:") || starts(s, "debug:")) wf_say(p, LINE, 0, 0, 0, 0, s);
     free(t);
+}
+
+// The windows that a page opens have its manager, so what comes there is of one of them.
+static void hears_family(Object *m, void *result, void *data) { (void)data; for (Page *p = wf_pages(); p; p = p->next) if (p->manager == m) { hears_page(m, result, p); return; } }
+static void family_uses(Object *m, void *result, void *data) {
+    (void)data;
+    char *t = text_of(result);
+    bool pick = starts(t, "pick:");
+    g_free(t);
+    for (Page *p = wf_pages(); p; p = p->next) if (p->manager == m && (pick ? p->menu != NULL : p->inside)) { hears_use(m, result, p); return; }
 }
 
 // The page loads once. What the page itself would open is stopped in it before: see HEARS. What comes here is for a frame, or went around that.
@@ -155,7 +164,7 @@ static int no_color(Object *view, Object *request, Page *p) { (void)view; webkit
 static void no_download(Object *context, Object *download, void *data) { (void)context; (void)data; Page *p = wf_page_of(webkit_download_get_web_view(download)); webkit_download_cancel(download); if (p) wf_line(p, "warn", "webferatu: downloads are not possible"); }
 
 // WebKit puts each page into a closed room of `bwrap`, which it takes from this path, and ends the program if that fails. Some systems forbid such rooms.
-static bool rooms(void) {
+bool wf_rooms(void) {
     static int known;
     if (known) return known > 0;
     known = -1;
@@ -165,30 +174,36 @@ static bool rooms(void) {
     return known > 0;
 }
 
-static void add_script(Page *p, const char *text, int frames, const char *world) {
+void wf_add_script(Page *p, const char *text, int frames, const char *world) {
     void *s = world ? webkit_user_script_new_for_world(text, frames, AT_START, world, NULL, NULL) : webkit_user_script_new(text, frames, AT_START, NULL, NULL);
     webkit_user_content_manager_add_script(p->manager, s);
     webkit_user_script_unref(s);
 }
 
-static bool listens(Page *p) {
+bool wf_hear_scripts(Page *p) {
     uint8_t noise[16];
     if (getrandom(noise, sizeof noise, 0) != sizeof noise) return false;
     for (int i = 0; i < 16; i++) snprintf(p->secret + 2 * i, 3, "%02x", noise[i]);
     Object *m = p->manager;
-    ON(m, "script-message-received::webferatu", hears_page, p);
-    ON(m, "script-message-received::size", hears_size, p);
-    ON(m, "script-message-received::used", hears_use, p);
+    ON(m, "script-message-received::webferatu", p->panel ? hears_family : hears_page, p->panel ? NULL : p);
+    ON(m, "script-message-received::used", p->panel ? family_uses : hears_use, p->panel ? NULL : p);
+    if (!p->panel) ON(m, "script-message-received::size", hears_size, p);
     if (!webkit_user_content_manager_register_script_message_handler(m, "webferatu")) return false;
     if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "size", WF_WORLD)) return false;
     if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "used", WF_WORLD)) return false;
+    return true;
+}
+
+static bool listens(Page *p) {
+    if (!wf_hear_scripts(p)) return false;
     char own[sizeof WF_PAGE_JS + 300];
     snprintf(own, sizeof own, "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,secret='%s',webkit={messageHandlers:{webferatu:{postMessage:s=>raw(secret+now()+' '+s)}}};%s}", p->secret, WF_PAGE_JS);
-    if (!(p->online && p->local)) add_script(p, WF_GUARD_JS, ALL_FRAMES, NULL);
-    add_script(p, WF_NO_QUESTIONS_JS NO_CAMERA_JS, ALL_FRAMES, NULL);
-    add_script(p, own, TOP_FRAME, NULL);
-    add_script(p, WF_SIZE_JS, TOP_FRAME, WF_WORLD);
-    add_script(p, HEARS, ALL_FRAMES, WF_WORLD);
+    if (!(p->online && p->local)) wf_add_script(p, WF_GUARD_JS, ALL_FRAMES, NULL);
+    wf_add_script(p, WF_NO_QUESTIONS_JS NO_CAMERA_JS, ALL_FRAMES, NULL);
+    wf_add_script(p, own, TOP_FRAME, NULL);
+    wf_add_script(p, WF_SIZE_JS, TOP_FRAME, WF_WORLD);
+    wf_add_script(p, HEARS, ALL_FRAMES, WF_WORLD);
+    wf_add_script(p, WF_CURSOR_JS, ALL_FRAMES, WF_WORLD);
     return true;
 }
 
@@ -209,7 +224,7 @@ static Object *context(void) {
     Object *nothing = g_object_new(webkit_website_data_manager_get_type(), "base-data-directory", folder, "base-cache-directory", folder, NULL);
     one = webkit_web_context_new_with_website_data_manager(nothing);
     g_object_unref(nothing);
-    webkit_web_context_set_sandbox_enabled(one, rooms());
+    webkit_web_context_set_sandbox_enabled(one, wf_rooms());
     webkit_web_context_set_cache_model(one, NO_CACHE);
     ON(one, "download-started", no_download, NULL);
     return one;
@@ -219,12 +234,12 @@ void wf_open(Page *p) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", (int)p->dark, NULL);
     p->active = wf_now();
     static bool told;
-    if (!rooms() && !told) { told = true; wf_line(p, "warn", "webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit"); }
+    if (!wf_rooms() && !told) { told = true; wf_line(p, "warn", "webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit"); }
     p->manager = webkit_user_content_manager_new();
     Object *settings = webkit_settings_new();
     g_object_set(settings, "enable-developer-extras", 0, "enable-back-forward-navigation-gestures", 0, "javascript-can-open-windows-automatically", 0, "enable-fullscreen", 0, "enable-smooth-scrolling", 0, "enable-webrtc", (int)(p->online && p->local), NULL);
     p->view = g_object_new(webkit_web_view_get_type(), "web-context", context(), "is-ephemeral", 1, "user-content-manager", p->manager, "settings", settings, NULL);
-    p->window = gtk_offscreen_window_new();
+    p->window = wf_new_window();
     wf_hold_view(p);
     if (p->for_picture) wf_follow_loads(p);
     ON(p->view, "draw", wf_draws, p);
@@ -245,7 +260,7 @@ void wf_open(Page *p) {
 
 void wf_stand(Page *p, int w, int h, double dots, bool shown) {
     p->near = shown;
-    shown = shown || p->shots;
+    shown = (shown || p->shots) && !wf_is_hidden(p);
     if (w <= 0 && p->shots) { w = 640; h = 480; dots = 1; }
     if (p->dead || w <= 0 || h <= 0 || dots <= 0) return;
     int own = gtk_widget_get_scale_factor(p->view);
@@ -259,7 +274,7 @@ void wf_stand(Page *p, int w, int h, double dots, bool shown) {
     }
     if (shown == p->shown) return;
     p->shown = shown;
-    if (shown) gtk_widget_show_all(p->window); else gtk_widget_hide(p->view);
+    if (shown) { gtk_widget_show_all(p->window); wf_keys(p, p->wants_keys); } else gtk_widget_hide(p->view);
 }
 
 static void answers(Object *view, Object *result, void *data) {
@@ -282,6 +297,18 @@ static void answers(Object *view, Object *result, void *data) {
     free(x->text); free(x);
 }
 
+static void read_all(Object *view, Object *result, void *data) {
+    char *secret = data;
+    Error *e = NULL;
+    Object *v = webkit_web_view_call_async_javascript_function_finish(view, result, &e);
+    Page *p = wf_page_of(view);
+    if (v && p && !p->ready && !strcmp(p->secret, secret)) wf_ready(p);
+    if (v) g_object_unref(v);
+    if (e) g_error_free(e);
+    free(secret);
+}
+void wf_when_read(Page *p) { webkit_web_view_call_async_javascript_function(p->view, "if(document.readyState==='loading')await new Promise(r=>addEventListener('DOMContentLoaded',r,{once:true}));return 1", -1, NULL, WF_WORLD, NULL, NULL, read_all, strdup(p->secret)); }
+
 // With a ticket, the page's answer is told. `asks`: only that it answers.
 static void call(Page *p, const char *script, const char *with, const char *world, uint32_t ticket, bool asks) {
     Script *x = ticket || asks ? calloc(1, sizeof *x) : NULL;
@@ -302,6 +329,7 @@ static void run_now(Page *p, const Script *x) {
     else call(p, x->text, NULL, NULL, x->ticket, false);
 }
 
+void wf_ready(Page *p) { p->ready = true; run_waiting(p); }
 static void run_waiting(Page *p) {
     while (p->waiting) { Script *x = p->waiting; p->waiting = x->next; run_now(p, x); free(x->text); free(x); }
 }
@@ -323,6 +351,7 @@ void wf_watch(Page *p) {
     enum { PATIENCE = 4000, QUIET = 30000, SELDOM = 60000 };
     uint64_t now = wf_now();
     if (!p->ready || p->dead) return;
+    if (p->panel && !wf_can_answer(p)) { p->asked = 0; return; }
     if (p->asked) {
         if (now - p->asked < PATIENCE || p->hung) return;
         p->hung = true;
@@ -337,6 +366,7 @@ void wf_watch(Page *p) {
 void wf_end(Page *p) {
     enum { BY_DATA = 16 };
     p->dead = true;
+    if (p->panel) { if (p->view) { wf_closes(p); wf_take_down(p); } wf_free_panel(p); wf_no_paint(p); return; }
     wf_no_list(p);
     if (p->view) g_signal_handlers_disconnect_matched(p->view, BY_DATA, 0, 0, NULL, NULL, p);
     if (p->manager) g_signal_handlers_disconnect_matched(p->manager, BY_DATA, 0, 0, NULL, NULL, p);
