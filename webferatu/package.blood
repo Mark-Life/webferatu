@@ -17,10 +17,10 @@ Package {
             c_flags: ["-std=c23", "-Wno-trigraphs"]
         }
         windows: Link {
-            c_sources: ["native/win/window.c", "native/win/input.c", "native/win/page.c", "native/win/runtime.c", "native/win/notes.c", "native/win/json.c", "native/win/loads.c", "native/win/picture.c", "native/win/profiles.c", "native/win/keeper.c", "native/win/own.c", "native/win/silent.c", "native/win/panel.c", "native/win/manners.c", "native/win/tools.c", "native/win/ask.c", "native/win/events.c", "native/win/files.c", "native/win/saves.c", "native/win/stores.c", "native/win/later.c"]
+            c_sources: ["native/win/window.c", "native/win/input.c", "native/win/page.c", "native/win/runtime.c", "native/win/notes.c", "native/win/json.c", "native/win/loads.c", "native/win/picture.c", "native/win/profiles.c", "native/win/keeper.c", "native/win/own.c", "native/win/proxy.c", "native/win/silent.c", "native/win/panel.c", "native/win/manners.c", "native/win/tools.c", "native/win/ask.c", "native/win/events.c", "native/win/files.c", "native/win/saves.c", "native/win/stores.c", "native/win/later.c"]
             include_dirs: ["native/win"]
             c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DUNICODE", "-D_UNICODE", "-D_CRT_SECURE_NO_WARNINGS", "-Wno-trigraphs"]
-            libs: ["dcomp", "ole32", "shlwapi", "comctl32", "advapi32", "user32", "bcrypt", "dwmapi"]
+            libs: ["dcomp", "ole32", "shlwapi", "comctl32", "advapi32", "user32", "bcrypt", "dwmapi", "winhttp", "iphlpapi"]
         }
     } }
     deps: [

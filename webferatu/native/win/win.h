@@ -117,6 +117,8 @@ void *wf_environment_now(int browser);
 void wf_environment_leave(Slot *s);
 // Nothing came. What comes still is not for it, and the next page asks for a browser again.
 void wf_environment_silent(Slot *s);
+// The browser of the panels runs with other arguments: asks with those.
+void wf_environment_other(Slot *s);
 // Its browser process has ended, or will now.
 void wf_environment_gone(int browser);
 // Without a page a browser ends.
@@ -148,6 +150,8 @@ void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
 
 // panel.c
 void wf_panel_made(Slot *s);
+// Its browser runs with other arguments: then it is asked for again, once.
+bool wf_panel_turns(Slot *s, HRESULT r);
 void wf_panel_stopped(Slot *s, int why);
 void wf_panel_run(Slot *s, const uint8_t *script, size_t len, uint32_t ticket);
 // True when its store goes with it.
@@ -170,6 +174,7 @@ bool wf_heard(Slot *s);
 
 // profiles.c
 void wf_sweep_profiles(const wchar_t *folder, bool panels);
+bool wf_runs(DWORD program);
 
 // own.c
 // False when another program uses it.
@@ -186,6 +191,13 @@ bool wf_answers(Slot *s);
 void wf_know_process(Slot *s);
 // In a second, for what a page owes.
 void wf_look_again(void);
+
+// proxy.c
+// False: it still looks if there is a proxy to find, and calls `then`.
+bool wf_proxy_known(void (*then)(void));
+bool wf_no_proxy(void);
+// Since the last call.
+bool wf_network_changed(void);
 
 // keeper.c
 bool wf_keep(int browser, void *environment, HWND parent);

@@ -94,7 +94,7 @@ fn by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, fo
     b.is("  and back", "$y", "${Probe.where(window, 1)}")
 
     Probe.key(window, 'K', 0, 1)
-    b.wait(mut r, 0.4)
+    let _ = b.till(mut r) { b => b.page.searched > 0 }
     b.is("Ctrl-K reaches Blood", "1", "${b.page.searched}")
     Probe.key(window, 27, 0, 0)
     b.wait(mut r, 0.3)

@@ -54,7 +54,8 @@ what you see
 ## The browser
 
 - It is started with `--disable-background-networking --disable-component-update`: it loads no parts or lists of its own. With that on, 7 of 30 starts took 5 seconds more, without it 0 of 30.
-- Each running program has its own, except for panels, and it ends with the program, also when that is killed.
+- Each running program has its own, except for panels, and ends it when the program ends. That of a program that was killed ends by itself, at the latest at the next start of your program.
+- Windows is set to look for the proxy of a company by itself, and Chromium does so again for each page. Until that ends, nothing that the page asks for comes: with 12 pages at once it took up to 26 seconds on a virtual machine. So your program looks once. If there is no proxy to find and none is set, the browser starts with `--no-proxy-server`. Else Chromium does it as always. When the network changes, the next page gets a new browser, and pages that are open stay as they are.
 - It ends with its last page. In an app, for widgets, it stays 10 seconds longer, so the next widget does not wait for a new one.
 - WebView2 leaves a folder of about 1 MB for each page. The next start of your program removes those of programs that no longer run, also of one that was killed. While an app runs, it removes them now and then.
 
@@ -89,6 +90,7 @@ These would open a window of Windows or Edge that your app could not answer, so 
 - The first page of a new store took 6 to 7 seconds in 2 of 520 tries on the machines of GitHub. Perhaps the browser asks the web for something of its own: for widgets that is off, for panels not, as its safety needs it.
 - The browser of the panels ends with the last one. To open a panel right after that took 5.5 seconds in 3 of 12 tries, else 0.6.
 - Copies of your app that run at the same time share one browser for panels, as they have the same stores. So when it is ended, the panels of the other copy stop too.
+- When the network changes, panels get a browser that knows of its proxy only after all of them have closed.
 - When your app starts and finds a browser of a former run that stands still, it cannot know it. Each panel says `Stopped` after 20 seconds, until somebody ends that process.
 - Not tried: a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
 

@@ -369,12 +369,19 @@ static void begins(Slot *s, void *result, void *json, uint32_t data) {
     (void)result; (void)json; (void)data;
     Panel *p = s->panel;
     if (p->open) return;
-    p->open = true; p->waits = 0;
+    p->open = true; p->turned = false; p->waits = 0;
     if (p->clears) { wf_empty_store(s); return; }
     let_open(p, s->view);
     if (p->wanted && *p->wanted) { wchar_t *to = wf_copy(p->wanted); load(s, to ? to : L""); free(to); return; }
     else { p->alive = true; show(s); run_later(s); }
     wf_changed(s);
+}
+
+bool wf_panel_turns(Slot *s, HRESULT r) {
+    if (r != HRESULT_FROM_WIN32(ERROR_INVALID_STATE) || s->panel->turned) return false;
+    s->panel->turned = true;
+    wf_environment_other(s);
+    return true;
 }
 
 void wf_panel_made(Slot *s) {

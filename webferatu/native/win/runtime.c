@@ -185,12 +185,19 @@ static Come *own(int browser) {
     return NULL;
 }
 
-static void ask(int browser) {
-    asked[browser] = true;
-    options[browser] = (Options){ options_table, ARGUMENTS[browser % KINDS] };
+// Without the web the guard is a proxy of its own.
+static bool has_proxy(int browser) { return browser % KINDS != NOTHING; }
+
+static bool waits[BROWSERS];
+// The browser of the panels can still run with what it was started with, also by another copy of the app, and takes no page with other arguments.
+static bool turned;
+static void start(int browser) {
+    static wchar_t arguments[BROWSERS][2000];
+    waits[browser] = false;
+    swprintf(arguments[browser], 2000, L"%ls%ls", ARGUMENTS[browser % KINDS], has_proxy(browser) && wf_no_proxy() != (browser == PANELS && turned) ? L" --no-proxy-server" : L"");
+    options[browser] = (Options){ options_table, arguments[browser] };
     Come *c = own(browser);
     HRESULT r = E_FAIL;
-    asks[browser]++;
     if (c) {
         *c = (Come){ come_table, browser, asks[browser] };
         wf_sweep_profiles(folders[browser], browser == PANELS);
@@ -199,8 +206,22 @@ static void ask(int browser) {
     if (FAILED(r)) come(browser, NULL, true);
 }
 
+static void start_all(void) { for (int b = 0; b < BROWSERS; b++) if (waits[b]) start(b); }
+
+static void ask(int browser) {
+    asked[browser] = waits[browser] = true;
+    asks[browser]++;
+    if (!has_proxy(browser) || wf_proxy_known(start_all)) start(browser);
+}
+
+static bool panels_open(void) { for (Slot *s = wf_slots(); s; s = s->next) if (s->panel && s->composition) return true; return false; }
+
 void wf_environment(Slot *s) {
     int b = wf_browser(s);
+    // What is open stays in its browser. The next page gets a new one, and the next panel when no other is open, as all share one folder.
+    static bool old[BROWSERS];
+    if (wf_network_changed()) for (int i = 0; i < BROWSERS; i++) if (has_proxy(i)) old[i] = true;
+    for (int i = 0; i < BROWSERS; i++) if (old[i] && (i != PANELS || !panels_open())) { old[i] = false; wf_environment_gone(i); }
     if (!asked[b] && !environments[b]) ask(b);
     else if (!asked[b]) {
         enum { NOW_AND_THEN = 16 };
@@ -237,8 +258,14 @@ void wf_environment_leave(Slot *loud) {
 void wf_environment_silent(Slot *s) {
     int b = wf_browser(s);
     s->tries++;
-    asked[b] = false;
+    asked[b] = waits[b] = false;
     wf_environment_gone(b);
+}
+
+void wf_environment_other(Slot *s) {
+    s->asked_for = false;
+    if (s->tries_at == asks[PANELS]) { turned = !turned; wf_environment_gone(PANELS); }
+    wf_environment(s);
 }
 
 void *wf_environment_now(int browser) { return environments[browser]; }

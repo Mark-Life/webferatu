@@ -70,7 +70,7 @@ uint32_t check_menu_bar(uint32_t on) { return 0; }
 uint32_t check_drags(void) { return 0; }
 uint32_t check_drag_ways(uint64_t h) { return 0; }
 #ifndef _WIN32
-uint32_t check_browser(uint64_t h, uint32_t what) { return 0; }
+uint32_t check_panel_browser(uint64_t h, uint32_t what) { return 0; }
 void check_site_go_on(void) {}
 uint32_t check_focus(uint64_t h) { return 0; }
 uint32_t check_process(uint64_t h) { return 0; }
@@ -104,6 +104,7 @@ float check_unlike(const uint8_t *a, size_t la, const uint8_t *b, size_t lb, uin
 uint32_t check_unseen(uint64_t h) { return 0; }
 uint32_t check_kill_unseen(uint64_t h) { return 0; }
 uint32_t check_busy(void) { return 0; }
+uint32_t check_browser(void) { return 0; }
 uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
 uint32_t check_windows(void) { return 0; }
 void check_ticks(uint64_t h) {}
