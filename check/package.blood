@@ -6,7 +6,7 @@ Package {
     entry: "webferatu.check.main"
     ffi: .Some { value: Ffi {
         symbols: ["check_*"]
-        macos: Link { c_sources: ["native/probe.m", "native/listen.c", "native/control.m", "native/questions.m", "native/lag.m", "native/frames.m", "native/many.m", "native/far.m", "native/pictures.m", "native/site.c", "native/panel.m", "native/asks.m", "native/menus.m"], c_flags: ["-std=c23", "-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore", "Network", "Metal", "ScreenCaptureKit", "CoreMedia", "CoreVideo"] }
+        macos: Link { c_sources: ["native/probe.m", "native/listen.c", "native/control.m", "native/questions.m", "native/lag.m", "native/frames.m", "native/many.m", "native/far.m", "native/pictures.m", "native/site.c", "native/panel.m", "native/asks.m", "native/menus.m", "native/drags.m"], c_flags: ["-std=c23", "-fobjc-arc"], frameworks: ["AppKit", "WebKit", "QuartzCore", "Network", "Metal", "ScreenCaptureKit", "CoreMedia", "CoreVideo"] }
         linux: Link { c_sources: ["native/none.c", "native/linux.c", "native/linux_pictures.c", "native/linux_site.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"] }
         windows: Link { c_sources: ["native/none.c", "native/win.c", "native/win_pictures.c"], c_flags: ["-std=c23", "-DUNICODE", "-D_UNICODE", "-D_CRT_SECURE_NO_WARNINGS", "-Wno-trigraphs", "-DWIN32_LEAN_AND_MEAN"], libs: ["ws2_32", "gdi32", "gdiplus", "shlwapi", "user32", "dwmapi"] }
     } }

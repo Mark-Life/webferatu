@@ -6,7 +6,7 @@ Package {
     ffi: .Some { value: Ffi {
         symbols: ["webferatu_*"]
         macos: Link {
-            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m", "native/picture.m", "native/far.m", "native/select.m", "native/hold.m", "native/place.m", "native/panel.m", "native/eyes.m", "native/point.m", "native/ask.m", "native/act.m", "native/ghost.m", "native/menus.m"]
+            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m", "native/picture.m", "native/far.m", "native/select.m", "native/hold.m", "native/place.m", "native/panel.m", "native/eyes.m", "native/point.m", "native/ask.m", "native/act.m", "native/drag.m", "native/keys.m", "native/find.m", "native/ghost.m", "native/menus.m"]
             include_dirs: ["native"]
             c_flags: ["-std=c23", "-fobjc-arc"]
             frameworks: ["AppKit", "WebKit", "QuartzCore", "Network", "ImageIO", "Security"]

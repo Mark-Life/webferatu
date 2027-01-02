@@ -91,6 +91,9 @@ void check_say(const uint8_t *s, size_t len) {}
 uint32_t check_on_disk(const uint8_t *name, size_t len) { return 0; }
 void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
+uint32_t check_menu_bar(uint32_t on) { return 0; }
+uint32_t check_drags(void) { return 0; }
+uint32_t check_drag_ways(uint64_t h) { return 0; }
 #if !defined _WIN32 && !defined __linux__
 uint32_t check_on_screen(void) { return 0; }
 uint32_t check_pixel(const uint8_t *png, size_t len, uint32_t x, uint32_t y) { return 0; }
