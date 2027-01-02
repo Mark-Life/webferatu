@@ -136,6 +136,7 @@ bool wf_settle(Act *a, double since) {
         // No frame of the page before would answer.
         wchar_t *r = s->panel->first == a->first ? wf_in_act(a, CAME_JS, "") : NULL;
         bool unused = a->kind == RIGHT && flag(r, L"unused"), heard = !r || flag(r, L"heard");
+        a->unused = a->unused || (a->kind == KEYS && flag(r, L"left"));
         bool over = !wf_act_lives(a) || refused(a, r);
         free(r);
         if (over) return false;

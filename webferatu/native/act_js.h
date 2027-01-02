@@ -6,7 +6,13 @@
 #define WF_SYSTEM "Windows"
 // With Option, which is Alt there, these open the window of a day.
 #define WF_OPENS_TOO ",'ArrowUp','ArrowDown'"
+// Chromium does not tell the page before a command writes. Else one that refuses it, or an editor that writes by itself, would not know.
+#define WF_MAY_WRITE "!P(EventTarget,'dispatchEvent')(e,new InputEvent('beforeinput',{bubbles:true,composed:true,cancelable:true,inputType:text===''?'deleteContentBackward':'insertText',data:text===''?null:text}))||"
+// What the page leaves of a key would go on to the browser, as Control with P. It selects all, and takes back.
+#define WF_KEYS_STAY "last('keydown',ev=>{const k=ev.key.toLowerCase(),one=k.length===1;if(ev.defaultPrevented||!ev.altKey&&!(ev.ctrlKey&&one)||!ev.altKey&&('azy'.includes(k)||'biu'.includes(k)&&path(ev)[0].isContentEditable))return;if(one)g.left=true;ev.preventDefault()});"
 #else
+#define WF_MAY_WRITE
+#define WF_KEYS_STAY
 #define WF_SYSTEM "macOS"
 #define WF_OPENS_TOO
 #endif
@@ -58,7 +64,7 @@ static const char TYPE_JS[] = BASE_JS MINE OPENS
     "const field=t==='textarea'||t==='input'&&!['checkbox','radio','file','submit','button','reset','image','hidden'].includes(sort);if(!field&&!P(HTMLElement,'isContentEditable')(e))return {why:5,say:'it is no field for text'};"
     "P(HTMLElement,'focus')(e,{preventScroll:true});const o=t==='textarea'?HTMLTextAreaElement:HTMLInputElement;"
     "if(field){if(!add)P(o,'select')(e);else try{const n=P(o,'value')(e).length;P(o,'setSelectionRange')(e,n,n)}catch{}}else{const s=getSelection(),r=document.createRange();r.selectNodeContents(e);if(add)r.collapse(false);s.removeAllRanges();s.addRange(r)}"
-    "const old=field?P(o,'value')(e):raw(e);if(text===''&&(add||old===''))return {};/* Else macOS makes other quotes, dashes and words of it. */ const was=attr(e,'spellcheck'),set=P(Element,'setAttribute');set(e,'spellcheck','false');let heard=false;const hear=()=>heard=true;window.addEventListener('input',hear,true);const took=document.execCommand(text===''?'delete':'insertText',false,text);if(was===null)P(Element,'removeAttribute')(e,'spellcheck');else set(e,'spellcheck',was);window.removeEventListener('input',hear,true);if(!took||field&&(!heard||sort==='number')&&old!==(add?old+text:text)&&P(o,'value')(e)===old||field&&P(o,'validity')(e).badInput)return {why:5,say:'the page did not take the text'};return {}";
+    "const old=field?P(o,'value')(e):raw(e);if(text===''&&(add||old===''))return {};/* Else macOS makes other quotes, dashes and words of it. */ const was=attr(e,'spellcheck'),set=P(Element,'setAttribute');set(e,'spellcheck','false');let heard=false;const hear=()=>heard=true;window.addEventListener('input',hear,true);const took=" WF_MAY_WRITE "document.execCommand(text===''?'delete':'insertText',false,text);if(was===null)P(Element,'removeAttribute')(e,'spellcheck');else set(e,'spellcheck',was);window.removeEventListener('input',hear,true);if(!took||field&&(!heard||sort==='number')&&old!==(add?old+text:text)&&P(o,'value')(e)===old||field&&P(o,'validity')(e).badInput)return {why:5,say:'the page did not take the text'};return {}";
 static const char HOVER_JS[] = BASE_JS "const e=back.get(id)?.deref();for(let i=0;i<20;i++){if(!e||P(Element,'matches')(e,':hover'))return {};await new Promise(r=>setTimeout(r,25))}return {why:5,say:'the page does not feel the mouse there'}";
 static const char CHOOSE_JS[] = BASE_JS MINE
     "if(t!=='select')return {why:5,say:'it is no select: use Click'};if(P(Element,'matches')(e,':disabled'))return {why:5,say:'it is disabled'};"
@@ -87,6 +93,7 @@ static const char GUARD_JS[] = BASE_JS HIT OPENS
     // `last`: behind all that the page does with it, also where the page lets it go no further.
     "const path=P(Event,'composedPath'),last=(k,f)=>{let tied=[];const go=ev=>{if(ev.currentTarget===window||ev.cancelBubble)f(ev)},free=()=>{for(const n of tied)P(EventTarget,'removeEventListener')(n,k,go);tied=[]};"
      "listen(k,ev=>{free();tied=[...path(ev)];for(const n of tied)P(EventTarget,'addEventListener')(n,k,go)},true);ends.push(free)};"
+    WF_KEYS_STAY
     "g.unused=true;last('contextmenu',ev=>{if(ev.defaultPrevented)g.unused=false;else ev.preventDefault()});"
     // macOS would drag what the browser can drag with the real mouse. So the page gets these events from here, for each move of ours.
     "const fire=(k,e,ev)=>!P(EventTarget,'dispatchEvent')(e,new DragEvent(k,{bubbles:true,composed:true,cancelable:k!=='dragend'&&k!=='dragleave',clientX:ev.clientX,clientY:ev.clientY,buttons:k==='drop'||k==='dragend'?0:1,screenX:ev.screenX,screenY:ev.screenY,dataTransfer:g.drag.data}));"
@@ -105,7 +112,7 @@ static const char END_JS[] = BASE_JS SAYS_JS DURING HIT
     "const own=a?words(a,300):'',less=s=>own?clean(s.replaceAll(own,()=>' '),300):s,now=says(e),bare_now=now.map(less);if(differ(must.map(less),bare_now)===2&&!(told&&!differ(told,bare_now))){const say=with_row(q(label(e,role(e))),now[1]);during.set(e,{now:bare_now,say,look});return {why:1,told:true,say:'it says '+say+' during the drag. If that is right, drag again'}}"
     "const copy=h=>{for(let n=h;n&&!over(e,n)&&!over(a,n);n=up(n))if(type(n)===1&&own&&words(n,300)===own)return true;return false},x=g.down[0]+right/z,y=g.down[1]+down/z;"
     "for(const h of [deep(x,y),...P(Document,'elementsFromPoint')(document,x,y)]){if(!h||over(h,e)||over(e,h))return {};if(a&&(over(h,a)||copy(h)))continue;return a&&over(a,h)?{}:{why:2,say:say(h)}}return {}";
-static const char CAME_JS[] = "const g=globalThis[Symbol.for('webferatu.guard')];return g?{shut:g.shut,hit:g.hit,heard:!!g.heard,unused:!!g.unused,nodrop:!!g.nodrop}:{}";
+static const char CAME_JS[] = "const g=globalThis[Symbol.for('webferatu.guard')];return g?{shut:g.shut,hit:g.hit,heard:!!g.heard,left:!!g.left,unused:!!g.unused,nodrop:!!g.nodrop}:{}";
 // The same for what a page can call. This one runs in the world of the page.
 static const char PICKERS_JS[] = "const W=Symbol.for('webferatu.was');for(const [C,k] of [[self.HTMLInputElement,'showPicker'],[self.HTMLSelectElement,'showPicker'],[self.Navigator,'share']]){const o=C?.prototype,f=o?.[k];if(typeof f!=='function')continue;"
     "if(!on){if(f[W])o[k]=f[W];continue}if(f[W])continue;const g={[k](...a){if(this?.type==='file')return f.apply(this,a);document.dispatchEvent(new Event('webferatu:shut'));const e=new DOMException('not for an agent','NotAllowedError');if(k==='share')return Promise.reject(e);throw e}}[k];Object.defineProperty(g,W,{value:f});o[k]=g}"

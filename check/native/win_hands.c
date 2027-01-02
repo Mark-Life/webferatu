@@ -37,8 +37,8 @@ static BOOL CALLBACK see_one(HWND w, LPARAM with) {
     LONG style = GetWindowLongW(w, GWL_STYLE), more = GetWindowLongW(w, GWL_EXSTYLE);
     RECT r = { 0 };
     GetWindowRect(w, &r);
-    menu = menu && (more & HOLDS_A_PAGE) != HOLDS_A_PAGE;
     if (menu) { printf("       a window of the browser: %ls %lx %lx, %ld %ld %ld %ld\n", kind, style, more, r.left, r.top, r.right, r.bottom); fflush(stdout); }
+    menu = menu && ((more & HOLDS_A_PAGE) != HOLDS_A_PAGE || r.bottom - r.top < 600);
     if (count < MOST) { all[count].w = w; all[count++].at = menu ? GetTickCount64() : 0; }
     if (menu) InterlockedIncrement(&opened);
     return TRUE;
@@ -92,7 +92,7 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) {
 // From now on our scripts for the page get no answer, but the question if it is alive does: that one goes another way.
 typedef HRESULT (STDMETHODCALLTYPE *InSession)(void *, const wchar_t *, const wchar_t *, const wchar_t *, void *);
 static InSession real;
-static HRESULT STDMETHODCALLTYPE no_answer(void *view, const wchar_t *session, const wchar_t *name, const wchar_t *with, void *then) { return wcscmp(name, L"Runtime.evaluate") ? real(view, session, name, with, then) : S_OK; }
+static HRESULT STDMETHODCALLTYPE no_answer(void *view, const wchar_t *session, const wchar_t *name, const wchar_t *with, void *then) { return wcscmp(name, L"Runtime.evaluate") || wcsstr(with, L"\"expression\":\"1\"") ? real(view, session, name, with, then) : S_OK; }
 void check_deaf(uint32_t on) {
     static void **place;
     DWORD was;

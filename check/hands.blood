@@ -193,11 +193,11 @@ fn person_comes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfer
 
 fn hung(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let t = b.put(mut r, id, "<button onclick='n++'>Count</button>")
-    let _ = b.ask(mut r, id, "setTimeout(()=>{const e=Date.now()+8000;while(Date.now()<e);},100);return 1")
+    let _ = b.ask(mut r, id, "setTimeout(()=>{const e=Date.now()+${if Probe.mac() == 2 { 14000u32 } else { 8000u32 }};while(Date.now()<e);},100);return 1")
     b.wait(mut r, 0.3)
     b.seen.clear()
     b.acts(mut r, "a click in a page that hangs", "${webferatu.Obstacle.NotReady { say: "the page has stopped" }}", id, .Click { on: on(t, "\"Count\"") })
-    b.yes("  it goes on", b.until(mut r, id, 15.0) { w => w == .Awake } is .Some(_))
+    b.yes("  it goes on", b.until(mut r, id, 20.0) { w => w == .Awake } is .Some(_))
     b.wait(mut r, 1.5)
     b.is("  and has no click after the no", "0", b.ask(mut r, id, "return n"))
     b.acts(mut r, "  the next one comes once", "done", id, .Click { on: on(t, "\"Count\"") })

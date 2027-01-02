@@ -103,7 +103,7 @@ bool wf_press_key(Act *a) {
     return wf_handled(a, AT_MOST) && wf_settle(a, wf_now());
 }
 
-// The page tells of each key that begins in it, and of each that it left. The browser selects all by itself.
+// The page tells of each key that begins in it, and of each that it left.
 bool wf_agent_key(Slot *s, unsigned code, bool down) {
     enum { A_MOMENT = 1 };
     Hands *h = s->panel->hands;
@@ -115,7 +115,5 @@ bool wf_agent_key(Slot *s, unsigned code, bool down) {
         return ours;
     }
     bool ours = code == h->code && wf_now() - h->told < A_MOMENT;
-    bool plain = code >= '0' && code != 'A' && (code <= 'Z' || code >= VK_OEM_1);
-    if (ours && plain && h->all && h->all->kind == KEYS) h->all->unused = true;
     return ours;
 }
