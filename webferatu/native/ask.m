@@ -28,7 +28,8 @@ static NSString *origin(WKFrameInfo *f) {
 static NSString *site(NSURL *u) { return !u.host ? @"" : u.port ? [NSString stringWithFormat:@"%@://%@:%@", u.scheme, u.host, u.port] : [NSString stringWithFormat:@"%@://%@", u.scheme, u.host]; }
 // A frame in a sandbox has no name of its own, so the page around it stands for it.
 static NSString *who(WFPanel *s, WKFrameInfo *f) {
-    NSString *own = f ? origin(f) : @"", *page = site(s.page.URL);
+    // `page.URL` is already the next address while it loads.
+    NSString *own = f ? origin(f) : @"", *page = site(s.page.backForwardList.currentItem.URL);
     return own.length || !page.length ? own : !f || f.mainFrame ? page : [@"a frame in " stringByAppendingString:page];
 }
 // Signs that cannot be seen can turn the letters around and so hide what a file is. A folder takes names of 255 bytes.
@@ -225,7 +226,7 @@ static NSMutableDictionary<NSString *, NSMutableSet *> *named;
 
 // Downloads.
 - (void)webView:(WKWebView *)w navigationAction:(WKNavigationAction *)a didBecomeDownload:(WKDownload *)d API_AVAILABLE(macos(11.3)) { [self loads_file:d by:who(self, a.sourceFrame)]; }
-- (void)webView:(WKWebView *)w navigationResponse:(WKNavigationResponse *)r didBecomeDownload:(WKDownload *)d API_AVAILABLE(macos(11.3)) { [self loads_file:d by:who(self, nil)]; }
+- (void)webView:(WKWebView *)w navigationResponse:(WKNavigationResponse *)r didBecomeDownload:(WKDownload *)d API_AVAILABLE(macos(11.3)) { [self loads_file:d by:self.page.backForwardList.currentItem ? who(self, nil) : site(r.response.URL)]; }
 - (void)loads_file:(WKDownload *)d by:(NSString *)by API_AVAILABLE(macos(11.3)) {
     WFFile *f = [WFFile new];
     f.panel = self; f.download = d; f.by = by; d.delegate = f;
