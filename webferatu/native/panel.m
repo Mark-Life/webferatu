@@ -168,7 +168,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     if (next) self.own = self.now = next;
     if (how == STOP || self.now == before) { self.led = false; return; }
     self.jump = p.hidden || self.quiet ? self.now : nil;
-    if (self.jump) [p evaluateJavaScript:@"1" completionHandler:^(id r, NSError *e) { [me changed]; }];
+    if (self.jump) wf_js(p, @"", nil, nil, wf_world(), ^(id r, NSError *e) { [me changed]; });
 }
 // What runs in a page waits for the first one.
 - (void)when_ready:(void (^)(void))f {
@@ -179,7 +179,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)run_later {
     NSArray<void (^)(void)> *all = self.later; self.later = nil;
     if (!all) return;
-    [self.page callAsyncJavaScript:@"if(document.readyState==='loading')await new Promise(r=>addEventListener('DOMContentLoaded',r,{once:true}))" arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) { for (void (^f)(void) in all) [self when_ready:f]; }];
+    wf_js(self.page, @"if(document.readyState==='loading')await new Promise(r=>addEventListener('DOMContentLoaded',r,{once:true}))", nil, nil, wf_world(), ^(id r, NSError *e) { for (void (^f)(void) in all) [self when_ready:f]; });
 }
 - (bool)by_person { return !self.spent && CACurrentMediaTime() - self.touched < CLICK; }
 
@@ -283,7 +283,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     [p removeFromSuperview];
     self.page = nil;
     flush(p.configuration.websiteDataStore);
-    [p evaluateJavaScript:@"1" completionHandler:^(id r, NSError *e) { kept = nil; }];
+    wf_js(p, @"", nil, nil, wf_world(), ^(id r, NSError *e) { kept = nil; });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LEAVES * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (kept) wf_end_process(kept); kept = nil; self.then = nil; });
 }
 @end

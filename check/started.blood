@@ -1,0 +1,37 @@
+/// What a page may start only after a click of the person or the agent: sound, a video, a file choice, a place in the history that Back finds. A script or message of the app is no click.
+namespace webferatu.check
+
+const SOUND: str = "self.sound=async(kind,muted)=>{const d=new Uint8Array(8044),v=new DataView(d.buffer),w=(o,s)=>[...s].forEach((c,i)=>d[o+i]=c.charCodeAt(0));w(0,'RIFF');v.setUint32(4,8036,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,8000,true);const u=document.createElement(kind);u.muted=muted;u.src=URL.createObjectURL(new Blob([d],{type:'audio/wav'}));const said=await Promise.race([u.play().then(()=>'plays',e=>e.name),new Promise(f=>setTimeout(()=>f('no answer'),3000))]);u.pause();return said};self.all=async()=>[await sound('audio',false),await sound('video',true)].join();"
+
+fn started(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.show(mut r, "<div style='height:100px'>sound</div><script>$SOUND;webferatu.onmessage=onclick=async()=>self.told=await all()</script>", webferatu.Options {})
+    b.becomes(mut r, "a widget that plays sound and a video", "true", id, "return !!self.all")
+    b.is("  not by a script of the app", "\"NotAllowedError,NotAllowedError\"", b.ask(mut r, id, "return await all()"))
+    b.web.tell(id, "1")
+    b.becomes(mut r, "  nor after a message of the app", "\"NotAllowedError,NotAllowedError\"", id, "return self.told")
+    let place = (Probe.where_is(window, 0, 0), Probe.where_is(window, 0, 1))
+    for kind in [0u32, 2] { Probe.button(window, place.0 + 100.0, place.1 + 30.0, kind); b.wait(mut r, 0.05) }
+    b.becomes(mut r, "  but by a click", "\"plays,plays\"", id, "return self.told")
+    b.end(mut r, id)
+
+    let id = b.beside(mut r, "$at/a", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a panel", "page a", id)
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "  and its second page", "page b", id)
+    b.is("  a script of the app starts a video, no sound", "\"NotAllowedError,plays\"", b.ask(mut r, id, "$SOUND;return await all()"))
+    let t = b.put(mut r, id, "<input id=f type=file><button id=p>Play</button><button id=c>File</button><select id=s aria-label=Page><option>One<option>Two</select>")
+    b.is("  nor a file choice", "\"NotAllowedError\"", b.ask(mut r, id, "p.onclick=async()=>self.told=await all();c.onclick=()=>f.showPicker();s.onchange=()=>history.pushState(0,'','/b?'+s.value);try{f.showPicker()}catch(e){return e.name}return 'shown'"))
+    let one = b.web.act(id, .Choose { on: on(t, "\"Page\""), option: "Two" })
+    b.yes("  the agent chooses, and the page makes a place for it", b.came(mut r, id, one).starts_with("done"))
+    b.yes("  it is there", b.till(mut r) { b => b.web.page(id).address.ends_with("/b?Two") })
+    b.web.go(id, .Back)
+    b.yes("  Back does not pass over the one before", b.till(mut r) { b => b.web.page(id).address.ends_with("/b") })
+    for name in ["Play", "File"] {
+        let one = b.web.act(id, .Click { on: on(t, "\"$name\"") })
+        b.yes("  the agent clicks on $name", b.came(mut r, id, one).starts_with("done"))
+        if name == "Play" { b.becomes(mut r, "  then sound plays", "\"plays,plays\"", id, "return self.told") }
+    }
+    let _ = b.replies(mut r, "  then the file choice comes", .Files { many: false, folders: false }, id, .No)
+    b.web.close(id)
+    b.page.side = .None
+}

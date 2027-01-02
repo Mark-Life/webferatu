@@ -86,7 +86,7 @@ fn by_mouse(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.
     let three = b.web.act(id, .Drag { on: card, to: zone })
     b.becomes(mut r, "the person comes while something is dragged", "true", id, "return moves>0")
     b.person(mut r, window)
-    b.is("  the agent stops, but the page had a part of it", "done", b.came(mut r, id, three))
+    b.is("  the agent stops, and it was not done", "${webferatu.Obstacle.Taken}", b.came(mut r, id, three))
     b.becomes(mut r, "  and lets go before, where it was", "\"a 3 0\"", id, "return hit+' '+up+' '+late")
     b.web.hands(id, .Free)
 }

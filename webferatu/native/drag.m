@@ -52,7 +52,7 @@ static const double STEP = 0.02;
     WFBrowser *p = (WFBrowser *)self.panel.page;
     [self counts];
     a.down = true; a.from = from;
-    [self press_begins:a];
+    self.changed = self.panel.looks;
     [p agent:wf_mouse(NSEventTypeLeftMouseDown, p, from, 1)];
     [self handled:a within:AT_MOST then:^{ wf_ask(p, a.frame, CAME_JS, @{}, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
@@ -66,14 +66,20 @@ static const double STEP = 0.02;
     if (![self lives:a] || [self other_page:a]) return;
     WFBrowser *p = (WFBrowser *)self.panel.page; double k = fmin((double)i / MOVES, 1);
     [p agent:wf_mouse(NSEventTypeLeftMouseDragged, p, NSMakePoint(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k), 1)];
-    [self handled:a within:AT_LEAST then:^{ in_s(STEP, ^{
-        if (i < MOVES + RESTS) [self move:a from:from to:to step:i + 1]; else if ([self lives:a]) [self release:a at:to];
-    }); }];
+    [self handled:a within:AT_LEAST then:^{ in_s(STEP, ^{ if (i < MOVES + RESTS) [self move:a from:from to:to step:i + 1]; else [self arrives:a at:to]; }); }];
+}
+// A busy page gets the last moves late, and a question to it can go past them. So nothing is dropped before it has them all.
+- (void)arrives:(WFAct *)a at:(NSPoint)to {
+    WFBrowser *p = (WFBrowser *)self.panel.page; double since = CACurrentMediaTime();
+    [self until:^bool { return !p.owed || self.panel.first != a.first || CACurrentMediaTime() - since > AT_MOST; } of:a then:^{
+        if ([self other_page:a]) return;
+        if (p.owed) [self end:a how:NOT_READY say:@"the page does not answer"]; else [self release:a at:to];
+    }];
 }
 // The page that had the press is gone.
 - (bool)other_page:(WFAct *)a {
     if (self.panel.first == a.first) return false;
-    [self let_go:a]; [self settle:a];
+    [self end:a how:GONE say:@"another page came before the drop: look again"];
     return true;
 }
 // The page may have brought something else there since the button went down.
@@ -86,6 +92,7 @@ static const double STEP = 0.02;
         if ([r[@"told"] boolValue]) self.panel.looks = MAX(self.panel.looks, look);
         if (r[@"why"]) { [self end:a.to how:[r[@"why"] intValue] say:r[@"say"]]; return; }
         a.down = false;
+        [self press_begins:a];
         [p agent:wf_mouse(NSEventTypeLeftMouseUp, p, to, 1)];
         [self handled:a within:AT_MOST then:^{ [self settle:a]; }];
     });

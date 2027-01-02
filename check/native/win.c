@@ -210,11 +210,11 @@ static DWORD WINAPI answer(void *arg) {
 }
 static DWORD WINAPI serve(void *arg) { for (;;) { SOCKET c = accept((SOCKET)arg, NULL, NULL); if (c != INVALID_SOCKET) CloseHandle(CreateThread(NULL, 0, answer, (void *)c, 0, NULL)); } }
 static DWORD WINAPI hear(void *arg) { char b[2048]; for (;;) if (recv((SOCKET)arg, b, sizeof b, 0) > 0) note("(udp)"); }
-// The port, for TCP and UDP. The one that is free for TCP can be taken for UDP: then another one.
+// The port, for TCP and UDP. UDP chooses, as Windows keeps rows of 100 of its ports for itself.
 static uint32_t listen_once(void) {
     struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; int l = sizeof a;
     SOCKET s = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);
-    if (bind(s, (void *)&a, sizeof a) || getsockname(s, (void *)&a, &l) || listen(s, 64) || bind(u, (void *)&a, sizeof a)) { closesocket(s); closesocket(u); return 0; }
+    if (bind(u, (void *)&a, sizeof a) || getsockname(u, (void *)&a, &l) || bind(s, (void *)&a, sizeof a) || listen(s, 64)) { closesocket(s); closesocket(u); return 0; }
     CreateThread(NULL, 0, serve, (void *)s, 0, NULL); CreateThread(NULL, 0, hear, (void *)u, 0, NULL);
     return ntohs(a.sin_port);
 }

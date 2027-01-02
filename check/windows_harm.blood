@@ -112,6 +112,36 @@ fn browser_ends(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u6
     b.web.close(id)
 }
 
+/// A second copy of the app, started when a proxy was set. What it saw: with the browser of the first copy, and with one of its own after that has gone.
+fn other_proxy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, name: str, port: str) -> str needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.proxy(1)
+    let said = ""
+    for n in 0..2u64 {
+        let id = b.beside(mut r, "http://127.0.0.1:$port/a", webferatu.Panel { store: named("$name $n") })
+        let _ = b.till(mut r) { b => b.web.page(id).title == "page a" || b.web.stopped(id) is .Some(_) }
+        said = "$said${b.web.page(id).title}, ${Probe.past_proxies(window)}. "
+        let _ = Probe.process(window)
+        let browser = Probe.process(0)
+        b.web.close(id)
+        let _ = b.till(mut r) { _ => Probe.alive(browser) == 0 }
+    }
+    said
+}
+
+fn two_copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, port: u32) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let name = "webferatu check two ${ui.WindowHost.now_ns()}"
+    let id = b.beside(mut r, "http://127.0.0.1:$port/gray", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page of the first copy", "gray", id)
+    b.is("  its browser was told that there is no proxy", "1", "${Probe.past_proxies(window)}")
+    b.yes("a second copy starts, and a proxy is set", Probe.again(name, port, "/other-proxy") == 1)
+    let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+    while Probe.on_disk("$name 0") == 0 && ui.WindowHost.now_ns() < end { b.turn(mut r) }
+    b.wait(mut r, 3.0)
+    b.web.close(id)
+    b.is("  its panel opens in that browser, and the next one uses the proxy", "page a, 1. page a, 2. ", b.again_said(mut r))
+}
+
 /// It can stand still at any moment, also between two calls of ours.
 fn still_at_once(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, at: str, times: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let id = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory })
@@ -142,7 +172,11 @@ fn still_at_once(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u
 
 /// It stands still: nothing answers any more.
 fn browser_still(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let at = open_site(mut b)
+    b.page.width = 360.0
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    let at = "http://127.0.0.1:$port"
+    two_copies(mut b, mut r, window, port)
     still_at_once(mut b, mut r, window, at, 6)
     let first = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory })
     b.titled(mut r, "a page", "gray", first)

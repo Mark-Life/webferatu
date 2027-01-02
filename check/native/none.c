@@ -29,7 +29,10 @@ void check_magnify(uint64_t h, float by) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
 void check_plain(const uint8_t *html, size_t len, uint32_t file) {}
 uint32_t check_said(uint8_t *out, size_t len) { return 0; }
+#ifndef _WIN32
 void check_proxy(uint32_t on) {}
+uint32_t check_past_proxies(uint64_t h) { return 0; }
+#endif
 uint32_t check_pages(uint64_t h) { return 0; }
 uint32_t check_processes(uint64_t h) { return 0; }
 uint32_t check_pools(uint64_t h) { return 0; }

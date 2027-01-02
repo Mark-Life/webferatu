@@ -13,32 +13,47 @@ static ULONGLONG since;
 static UINT_PTR timer;
 static void (*after)(void);
 
-static LONG find(void) {
+// What a person or a program has set in Windows. No search.
+static bool has_set(bool *searches) {
     WINHTTP_CURRENT_USER_IE_PROXY_CONFIG set = { 0 };
-    LONG found = AS_ALWAYS;
-    if (!WinHttpGetIEProxyConfigForCurrentUser(&set)) return found;
-    if (set.fAutoDetect && !set.lpszAutoConfigUrl && !set.lpszProxy) {
-        wchar_t *address = NULL;
-        if (!WinHttpDetectAutoProxyConfigUrl(WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A, &address) && GetLastError() == ERROR_WINHTTP_AUTODETECTION_FAILED) found = NONE;
-        GlobalFree(address);
-    }
+    if (!WinHttpGetIEProxyConfigForCurrentUser(&set)) return true;
+    bool some = set.lpszAutoConfigUrl || set.lpszProxy;
+    *searches = set.fAutoDetect;
     GlobalFree(set.lpszAutoConfigUrl); GlobalFree(set.lpszProxy); GlobalFree(set.lpszProxyBypass);
-    return found;
+    return some;
+}
+
+static LONG find(void) {
+    bool searches = false;
+    wchar_t *address = NULL;
+    if (has_set(&searches) || !searches) return AS_ALWAYS;
+    bool none = !WinHttpDetectAutoProxyConfigUrl(WINHTTP_AUTO_DETECT_TYPE_DHCP | WINHTTP_AUTO_DETECT_TYPE_DNS_A, &address) && GetLastError() == ERROR_WINHTTP_AUTODETECTION_FAILED;
+    GlobalFree(address);
+    return none ? NONE : AS_ALWAYS;
 }
 
 static DWORD WINAPI look_for(void *x) { InterlockedExchange(&((Look *)x)->found, find()); return 0; }
 
-// Another network can have a proxy.
-bool wf_network_changed(void) {
+static bool other_network(void) {
     static OVERLAPPED told;
     HANDLE h;
-    bool changed = told.hEvent && WaitForSingleObject(told.hEvent, 0) == WAIT_OBJECT_0;
-    if (!told.hEvent) told.hEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
-    else if (!changed) return false;
+    bool first = !told.hEvent;
+    if (first) told.hEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+    else if (WaitForSingleObject(told.hEvent, 0) != WAIT_OBJECT_0) return false;
     NotifyAddrChange(&h, &told);
-    // Who still looks writes into the old one, which stays.
-    if (changed) look = NULL;
-    return changed;
+    return !first;
+}
+
+uint32_t wf_proxy_turn(void) {
+    static uint32_t turn;
+    bool searches;
+    // A browser that was started without a proxy never looks at the settings again.
+    if (other_network() || (wf_no_proxy() && has_set(&searches))) {
+        // Who still looks writes into the old one, which stays.
+        look = NULL;
+        turn++;
+    }
+    return turn;
 }
 
 // A search that takes longer is not waited for. It counts for the next browser.

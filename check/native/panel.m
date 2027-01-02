@@ -70,6 +70,7 @@ void check_say(const uint8_t *s, size_t len) { write(1, s, len); _exit(0); }
 
 // The folders around the stores go too, as soon as nothing is in them.
 static NSString *folder(void) { return [NSHomeDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Library/WebKit/%@", NSProcessInfo.processInfo.processName]]; }
+uint32_t check_past_proxies(uint64_t h) { return 0; }
 uint32_t check_panel_browser(uint64_t h, uint32_t what) { return 0; }
 uint32_t check_on_disk(const uint8_t *name, size_t len) { @autoreleasepool {
     NSString *at = [folder() stringByAppendingFormat:@"/WebsiteDataStore/%@", wf_store_id(text(name, len)).UUIDString.lowercaseString];
