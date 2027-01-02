@@ -21,6 +21,7 @@ typedef struct Page {
     // helper.c: bytes that it said of late, and those without its secret. How old its last word was when we read it, in ms.
     size_t talked, strays;
     double behind;
+    uint64_t heard;
     // What it said since `since`, for each ms of its own clock. Times `behind` that is about what lies here unread.
     double since, pace;
     // In pixels of the picture. `dots`: how many make a pixel of the page.

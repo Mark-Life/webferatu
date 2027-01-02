@@ -5,7 +5,7 @@
 #include <sys/types.h>
 
 // `check_linux` has the same numbers. `TIME` in hundredths of a second. `DEAD`: ended, and nobody asked how.
-enum { HELPER_MEGABYTES, PAGES, TIME, KNOWS, CLICKS, STOPS, DEAD, MEGABYTES, TIME_OF_OTHERS };
+enum { HELPER_MEGABYTES, PAGES, TIME, KNOWS, CLICKS, STOPS, DEAD, MEGABYTES, TIME_OF_OTHERS, HELPER_OWN };
 uint32_t linux_sum(uint32_t what);
 uint32_t linux_megabytes(pid_t pid);
 uint32_t linux_kill_pages(pid_t helper);

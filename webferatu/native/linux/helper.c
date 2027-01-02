@@ -113,12 +113,11 @@ static Used megabytes(void) {
 // WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is, nor of which page.
 // But a page with much in there is heard late, and was quick to say it. Only one with a good part of it can be the cause. So that one is ended, and one that is heard at once never, however much it says.
 static void look_for_floods(void) {
-    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 256 << 20, STRANGE = 1 << 20, STEP = 256 };
-    static uint64_t halved;
-    static size_t last;
+    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 256 << 20, STRANGE = 1 << 20, NEXT = 300, LONG = 3000, SOME = 128 << 20 };
+    static uint64_t halved, above, ended;
     uint64_t now = wf_now();
-    Page *worst = NULL;
-    double most = 0;
+    Page *worst = NULL, *first = NULL;
+    double most = 0, some = SOME;
     Used used = megabytes();
     size_t painted = 0;
     for (Page *p = pages; p; p = p->next) {
@@ -126,16 +125,22 @@ static void look_for_floods(void) {
         painted += (size_t)p->w * (size_t)p->h * 8 >> 20;
         if (p->dead) continue;
         // No page needs the way that our script takes, so much there is not good.
-        double unread = p->behind > LATE ? p->behind * p->pace : 0, guilt = p->strays > STRANGE ? 1e18 + (double)p->strays : unread > MUCH ? unread : 0;
+        // The pages are read one after the other. One that talked a moment ago and is not heard now has more there with each ms.
+        double late = p->behind + (above && now - p->heard < LONG ? (double)(now - p->heard) : 0), lies = late * p->pace;
+        double unread = late > LATE ? lies : 0, guilt = p->strays > STRANGE ? 1e18 + (double)p->strays : unread > MUCH ? unread : 0;
         if (guilt > most) { most = guilt; worst = p; }
+        if (above && p->heard >= above && lies > some) { some = lies; first = p; }
     }
-    // After a page was ended, what it said is still read and thrown away, and the others are late too. So the next one is ended only when there is even more.
-    if (used.own <= TOO_MUCH + painted) last = 0;
-    if (used.own > TOO_MUCH + painted && (!last || used.own > last + STEP) && worst) {
-        last = used.own;
+    if (used.own <= TOO_MUCH + painted) above = 0;
+    else if (!above) above = now;
+    // Many pages together can fill it, and none of them has so much there that it must be the cause. Then the one with the most goes.
+    bool stays = above && now - above > LONG;
+    if (stays && !worst) worst = first;
+    // After a page was ended, what it said is still read and thrown away. In that time others can fill it further, so the next one goes soon, when it has much there by then.
+    if (above && now - ended > NEXT && worst) {
+        above = ended = now;
         wf_stop_for(worst, CRASHED, "error:webferatu: the page was ended, as it talks faster than it can be read");
         webkit_web_view_terminate_web_process(worst->view);
-        for (Page *p = pages; p; p = p->next) p->talked = p->strays = 0, p->behind = p->pace = p->since = 0;
     } else if (used.own + used.shared > END + 3 * painted) leave_now();
     if (now - halved < 1000) return;
     halved = now;
@@ -151,6 +156,7 @@ bool wf_hears(Page *p, size_t said, double sent) {
     struct timespec t;
     clock_gettime(CLOCK_REALTIME, &t);
     if (sent > 0) {
+        p->heard = wf_now();
         p->behind = (double)t.tv_sec * 1000 + (double)t.tv_nsec / 1e6 - sent;
         if (!p->since || sent < p->since) { p->since = sent; p->talked = 0; }
         if (sent - p->since > WINDOW) { p->since += (sent - p->since) / 2; p->talked /= 2; }

@@ -34,7 +34,7 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "still" => stands_still(mut b, mut r, window)
             "pictures" => pictures_on_linux(mut b, mut r, folder)
             "busy" => { small_things(mut b, mut r); full_line(mut b, mut r); large_and_calm(mut b, mut r) }
-            "floods" => { floods(mut b, mut r); all_talk(mut b, mut r, window) }
+            "floods" => { floods(mut b, mut r); all_talk(mut b, mut r, window); many_talk(mut b, mut r, window) }
             "panels" => panels(mut b, mut r)
             "astray" => astray(mut b, mut r)
             "stores" => { stores(mut b, mut r); keeps_to_itself(mut b, mut r) }

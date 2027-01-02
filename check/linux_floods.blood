@@ -9,8 +9,29 @@ const LOUD: [(str, str, bool); 4] = [
     ("does so in short words", "for(let i=0;i<1000;i++)door.postMessage('x'.repeat(900))", false)
 ]
 
-/// The limit is 1024 MB of the helper's own memory. `Probe.linux` also counts what it shares, 115 to 117 MB here.
-const UNDER_LIMIT: u32 = 1200
+/// The limit, in MB of the helper's own memory. It may be above it for a moment: what was said before a page ended is still read.
+const LIMIT: u32 = 1024
+const MOMENT: u64 = 6000
+const LOUD_PAGE: str = "<p>x<script>const s='x'.repeat(900000),door=webkit.messageHandlers.webferatu;let n=0;setTimeout(()=>setInterval(()=>{const t=Date.now();while(Date.now()-t<40)SCRIPT},0),300)</script>"
+
+struct Flood { most: u32, above: u64, took: u64 }
+
+/// Until all have ended, or for 15 seconds and as long as the helper is above its limit: the most memory, and how long it was above without a break, in ms.
+fn Bench.flood(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, ids: [webferatu.Id]) -> Flood needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let from = ui.WindowHost.now_ns()
+    let (most, above, since) = (0u32, 0u64, from)
+    while ui.WindowHost.now_ns() - from < 40000000000 {
+        b.wait(mut r, 0.1)
+        let (own, now) = (Probe.linux(window, 9, ""), ui.WindowHost.now_ns())
+        most = std.num.max(most, own)
+        if own <= LIMIT { since = now }
+        above = std.num.max(above, (now - since) / 1000000)
+        let left = 0u64
+        for id in ids { if b.web.stopped(id) is .None { left += 1 } }
+        if left == 0 || (now - from > 15000000000 && own <= LIMIT) { break }
+    }
+    Flood { most, above, took: (ui.WindowHost.now_ns() - from) / 1000000 }
+}
 
 /// Says much, but never more than can be read.
 const HONEST: str = "<p>x<script>let n=0;setInterval(()=>{for(let i=0;i<10;i++)webferatu.send({n,s:'x'.repeat(90000)});n++},50)</script>"
@@ -50,14 +71,13 @@ fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
         b.seen.clear()
         let calm = b.web.open("<p>calm", webferatu.Options {})
         let honest = b.web.open(HONEST, webferatu.Options {})
-        let id = b.show(mut r, "<p>x<script>const s='x'.repeat(900000),door=webkit.messageHandlers.webferatu;let n=0;setTimeout(()=>setInterval(()=>{const t=Date.now();while(Date.now()-t<40)$script},0),300)</script>", webferatu.Options {})
+        let id = b.show(mut r, LOUD_PAGE.replace("SCRIPT", script), webferatu.Options {})
         b.page.show = [id, calm, honest]
         r.invalidate(ui.app.MAIN)
         let _ = b.ask(mut r, calm, "return 1")
-        let (most, from) = (0u32, ui.WindowHost.now_ns())
-        while b.web.stopped(id) is .None && ui.WindowHost.now_ns() - from < 15000000000 { b.wait(mut r, 0.1); most = std.num.max(most, Probe.linux(window, 0, "")) }
+        let f = b.flood(mut r, window, [id])
         let ended = b.web.stopped(id) == .Some(.Crashed)
-        b.yes("a page that $name without end: ended $ended after ${(ui.WindowHost.now_ns() - from) / 1000000} ms, its helper had at most $most MB", most > 0 && most < 2500 && (ended || (!around && most < UNDER_LIMIT)))
+        b.yes("a page that $name without end: ended $ended after ${f.took} ms, its helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", f.most > 0 && f.most < 2400 && f.above < MOMENT && (ended || !around))
         b.yes("  the app hears why", !ended || b.count(id, { w => if w is .Console { text, .. } { text.contains("was ended") } else { false } }) == 1)
         b.is("  the calm one beside it goes on", "1", b.ask(mut r, calm, "return 1"))
         let said = b.ask(mut r, honest, "return n>0")
@@ -69,5 +89,29 @@ fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
         r.invalidate(ui.app.MAIN)
         b.wait(mut r, 0.5)
     }
+    b.seen.clear()
+}
+
+/// None of them alone has so much there that it must be the cause.
+fn many_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.seen.clear()
+    let calm = b.web.open("<p>calm", webferatu.Options {})
+    let _ = b.ask(mut r, calm, "return 1")
+    let ids: Vec<webferatu.Id> = []
+    for _ in 0..6u64 { ids.push(b.web.open(LOUD_PAGE.replace("SCRIPT", "webferatu.save(n+++s)"), webferatu.Options {})) }
+    b.page.show = [calm]
+    for id in ids { b.page.show.push(id) }
+    r.invalidate(ui.app.MAIN)
+    let f = b.flood(mut r, window, ids)
+    let ended = 0u64
+    for id in ids { if b.web.stopped(id) is .Some(_) { ended += 1 } }
+    b.yes("six pages that save without end: $ended ended in ${f.took} ms, their helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", f.most > 0 && f.most < 2400 && f.above < MOMENT)
+    b.is("  the calm one beside them goes on", "1, not stopped", "${b.ask(mut r, calm, "return 1")}, ${if b.web.stopped(calm) is .Some(why) { "$why" } else { "not stopped" }}")
+    for id in ids { b.web.close(id) }
+    b.yes("  and the memory comes back", b.until_true(mut r) { Probe.linux(window, 0, "") < 700 })
+    b.web.close(calm)
+    b.page.show = []
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.5)
     b.seen.clear()
 }

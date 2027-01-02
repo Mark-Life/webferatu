@@ -176,7 +176,8 @@ fn browser_still(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u
     let port = Probe.site_port()
     let _ = Probe.site_open()
     let at = "http://127.0.0.1:$port"
-    two_copies(mut b, mut r, window, port)
+    // On Linux each copy has a process of its own for its panels.
+    if Probe.mac() != 3 { two_copies(mut b, mut r, window, port) }
     still_at_once(mut b, mut r, window, at, 6)
     let first = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory })
     b.titled(mut r, "a page", "gray", first)

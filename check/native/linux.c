@@ -205,14 +205,15 @@ static bool is_in(pid_t pid, pid_t top) {
     for (pid_t up = pid; up > 1; up = parent_of(up, other)) if (up == top) return true;
     return false;
 }
-uint32_t linux_megabytes(pid_t pid) {
-    char path[64]; unsigned long all, mine = 0;
+static uint32_t megabytes_of(pid_t pid, bool own) {
+    char path[64]; unsigned long all, mine = 0, shared = 0;
     snprintf(path, sizeof path, "/proc/%d/statm", pid);
     FILE *f = fopen(path, "r");
-    if (f && fscanf(f, "%lu %lu", &all, &mine) != 2) mine = 0;
+    if (f && fscanf(f, "%lu %lu %lu", &all, &mine, &shared) != 3) mine = shared = 0;
     if (f) fclose(f);
-    return (uint32_t)(mine * (unsigned long)sysconf(_SC_PAGESIZE) >> 20);
+    return (uint32_t)((own ? mine - shared : mine) * (unsigned long)sysconf(_SC_PAGESIZE) >> 20);
 }
+uint32_t linux_megabytes(pid_t pid) { return megabytes_of(pid, false); }
 static uint32_t time_of(pid_t pid) {
     char path[64]; unsigned long user = 0, kernel = 0;
     snprintf(path, sizeof path, "/proc/%d/stat", pid);
@@ -272,6 +273,7 @@ uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len)
     Helper *w = wf_helper_now(h, FOR_WIDGETS);
     if (what == CLICKS) { pthread_t t; return !pthread_create(&t, NULL, clicks, NULL) && !pthread_detach(t); }
     if (what == HELPER_MEGABYTES) return w ? linux_megabytes(w->pid) : 0;
+    if (what == HELPER_OWN) return w ? megabytes_of(w->pid, true) : 0;
     if (what == STOPS) return w && !kill(w->pid, SIGSTOP);
     return sum_of(what, text, len);
 }
