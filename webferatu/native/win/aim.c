@@ -191,7 +191,6 @@ void wf_unguard(Job *j, Slot *s) {
     Hands *h = s->panel->hands;
     Frames all = h->guarded;
     h->guarded = (Frames){ 0 };
-    wf_catch_drags(s, false);
     for (int i = 0; i < all.count && wf_goes_on(j); i++) guard_in(j, s, &all.all[i], "''", false, false, false, wf_now() + 1);
     wf_free_frames(all);
 }

@@ -205,6 +205,7 @@ static void work(Job *j, Slot *s, void *with) {
         if (h->guarded.count) { wf_unguard(j, s); continue; }
         if (h->on && h->shown && wf_now() - h->rests < LEAVES) { wf_step(s); close_menus(s); wf_pause(j, EVERY); continue; }
         if (h->shown) leaves(s);
+        wf_catch_drags(s, false);
         if (!h->all && !h->owed) break;
     }
     h->job = NULL;

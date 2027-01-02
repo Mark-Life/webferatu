@@ -12,13 +12,13 @@ static RECT on_screen(const Slot *s) {
     return r;
 }
 
-// The browser has a window for each page too, as large as its panel.
-static bool holds_a_page(HWND w, const RECT *r) {
+// The browser has a window for each page too, of the same kind, and as large as its panel.
+static bool holds_a_page(const RECT *r) {
     for (Slot *s = wf_slots(); s; s = s->next) {
         RECT at = on_screen(s);
         if (labs(at.right - at.left - (r->right - r->left)) <= 2 && labs(at.bottom - at.top - (r->bottom - r->top)) <= 2) return true;
     }
-    return FindWindowExW(w, NULL, L"Chrome_RenderWidgetHostHWND", NULL) != NULL;
+    return false;
 }
 
 static BOOL CALLBACK look_at(HWND w, LPARAM with) {
@@ -33,7 +33,7 @@ static BOOL CALLBACK look_at(HWND w, LPARAM with) {
     if (wcsncmp(kind, L"Chrome_WidgetWin_", 17) || !GetWindowRect(w, &r)) return TRUE;
     for (int i = 0; i < h->known_count; i++) if (h->known[i] == w) return TRUE;
     if (l->marks) { if (h->known_count < KNOWN) h->known[h->known_count++] = w; return TRUE; }
-    if (holds_a_page(w, &r) || !IntersectRect(&both, &r, &l->beside)) return TRUE;
+    if (holds_a_page(&r) || !IntersectRect(&both, &r, &l->beside)) return TRUE;
     l->found = true;
     PostMessageW(w, WM_CLOSE, 0, 0);
     return TRUE;
@@ -47,6 +47,8 @@ void wf_menus_before(Slot *s) {
 
 bool wf_menus_closed(Slot *s) {
     enum { BESIDE = 8 };
+    // The window for a new page has no size yet.
+    for (Slot *o = wf_slots(); o; o = o->next) if (o->panel && !o->dead && !o->panel->open && o->panel->child) return false;
     Look l = { .s = s, .beside = on_screen(s) };
     InflateRect(&l.beside, BESIDE, BESIDE);
     EnumWindows(look_at, (LPARAM)&l);
