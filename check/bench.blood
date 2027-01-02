@@ -38,6 +38,8 @@ pub extern service Probe {
     fn press(window: u64, n: u32, kind: u32) = "check_press"
     /// What the window does with a left button: on top of what stands at this place. kind as for `mouse`. A hidden window gets none.
     fn button(window: u64, x: f32, y: f32, kind: u32) = "check_button"
+    /// The same for a page alone, in the way of a newer WebKit too.
+    fn hand(window: u64, x: f32, y: f32) = "check_hand"
     fn move_to(window: u64, x: f32, y: f32) = "check_move"
     /// The frame that follows the mouse: x, y, w, h in the panel, or -1.
     fn outline(window: u64, what: u32) -> f32 = "check_outline"

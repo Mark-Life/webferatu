@@ -344,6 +344,7 @@ act ──> queue ──> find the name ──> bring into view ──> show the
 ```
 
 - **Events go straight into the web view,** past the window: `mouseDown:`, `mouseUp:`, `keyDown:` of WebKit, not `sendEvent:`. So the pointer of macOS does not move, and the page gets trusted events. A newer WebKit hears a moved mouse only as the owner of its tracking area, so that owner gets it.
+- **The mouse of the person** still moves over the page. A page drops where it last heard of the mouse, so one such move could drop on the wrong thing. While the agent holds the button, `_setIgnoresNonWheelEvents:` is on, and off only for each event of the agent. A press of the person comes to our view before WebKit, and ends the drag.
 - **The keys stay with the person.** A click into a field makes WebKit take the keys of the window. In a test each letter of the person then went into the page. `_setShouldSuppressFirstResponderChanges:` stops that. It is on in each panel from the start, also in a window that a page opens, and off only while the page has the keys: a click or Tab of the person gives them.
 - **Text** goes in with `execCommand('insertText')`, which the page sees as typed. Spell checking is off for that moment: else macOS makes other quotes of it.
 - **Keys** have no window in them: WebKit sends one that the page does not use to the app again, and there it must not reach the field of the person.

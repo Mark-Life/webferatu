@@ -9,6 +9,8 @@
 // Not 0: WebKit still has events of an agent, and what they begin may come yet. `right`: a right button was among them.
 @property (nonatomic) uint64_t owed;
 @property (nonatomic) bool right;
+// The page does not hear the mouse of the person: while they point at something, or while an agent holds the button. `dragged`: the events of the agent still come.
+@property (nonatomic) bool picked, dragged;
 @end
 
 @interface WFPanel : WFPlace <WKNavigationDelegate, WKUIDelegate>
@@ -113,6 +115,8 @@ void wf_shoot(WKWebView *p, NSRect r, void (^then)(NSData *png, NSSize size));
 // A menu or a window came by its act.
 - (void)agent_opened;
 @end
+// act.m: the page hears only the wheel.
+void wf_deaf(WKWebView *p, BOOL on);
 // menus.m
 void wf_watch_menus(WFPanel *s);
 
