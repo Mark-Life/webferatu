@@ -85,7 +85,7 @@ What differs from macOS:
 | A yes to the camera or the place | Holds until the page is left, as WebKit remembers it |
 | A yes to a bad certificate | For that computer, in that store, until the helper ends. An image or script from another computer with a bad one just fails |
 | Letters of a name or password outside ASCII, in a sign-in box | Sent as Latin 1, not as UTF-8. Some servers refuse them |
-| Name of a download | A page that is saved gets the ending `.html`. A sign that turns letters around becomes `_` |
+| Name of a download | A page that is saved gets the ending `.html`. A sign that turns letters around becomes `_`. When the server names another kind than the ending says, newer versions of WebKit change the ending |
 | A file from the web | Has no mark that says so, as the system knows none |
 | Light or dark | That of the system, one for all panels |
 | Menu of the right button, drag and drop in a page | None |

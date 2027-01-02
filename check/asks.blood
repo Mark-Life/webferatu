@@ -206,7 +206,12 @@ fn own_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu
     } else { b.yes("stopped at once", false) }
 
     b.web.go(id, .To { address: "$at/turned" })
-    let _ = b.replies(mut r, "a sign that turns the letters of a name around", .Save { name: if Probe.mac() == 1 { "photogpj.zip" } else if Probe.mac() == 3 { "photo_gpj.zip" } else { "photo_gpj.app" }, address: "$at/turned", size: 2 }, id, .No)
+    // Which of the two endings Linux takes, that of the name or of the kind, depends on the version of WebKit.
+    let turned = "a sign that turns the letters of a name around"
+    if Probe.mac() != 3 { let _ = b.replies(mut r, turned, .Save { name: if Probe.mac() == 1 { "photogpj.zip" } else { "photo_gpj.app" }, address: "$at/turned", size: 2 }, id, .No) } else if b.question(mut r, id) is .Some(a) && a.ask is .Save { name, .. } {
+        b.yes(turned, name == "photo_gpj.zip" || name == "photo_gpj.app")
+        b.web.reply(a.question, .No)
+    } else { b.yes(turned, false) }
     let _ = b.ask(mut r, id, "const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['a,b']));a.download='ü'.repeat(300)+'.csv';document.body.append(a);a.click();return 1")
     if b.question(mut r, id) is .Some(a) && a.ask is .Save { name, .. } {
         b.is("a file that the page made: who asks", at, a.by)
