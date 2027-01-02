@@ -42,6 +42,10 @@ yes "  one that is not finished is an error" "$(has 'SyntaxError')"
 printf '%s' "<meta http-equiv=Content-Security-Policy content=\"script-src 'sha256-dO9ddzRlxtsQa1Dydd/+849Zz3EANgUnRqrrllORllk=' 'nonce-a'\"><script nonce=a>window.add=a=>console.log('sum '+a)</script><script>add([1,2])</script>" >policy.html
 "$program" policy.html >out 2>err
 yes "  one that a policy allows by its exact text runs" "$(has 'sum 1,2')"
+printf '%s' "<p>x<script>class Text {}</script><script>window.add=a=>console.log('sum '+a)
+;let seen=1;</script><script>add([1,2])</script>" >own.html
+"$program" own.html >out 2>err
+yes "  a page with a Text of its own runs" "$(has '"console":["sum 1,2"],"errors":[]')"
 yes "from standard input, cut" "$("$program" - --out in.png --height 100 <page.html >out 2>err; has '"png":"in.png","end":"ready","width":720.0,"height":100.0,"content":150.0,"wide":720.0,"cut":true')"
 awk '/^```html$/ { inside = 1; next } inside && /^```$/ { exit } inside' "$prompt" >prompt.html
 yes "the example in docs/prompt.md" "$(call 0 prompt.html --width 560 --offline)"

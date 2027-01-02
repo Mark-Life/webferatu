@@ -37,7 +37,7 @@
 #else
 #define WF_ERRORS_JS \
     "{const ours=[],see=new MutationObserver(all=>{if(document.querySelector('meta[http-equiv=\"content-security-policy\" i]:not(#webferatu-closed)'))return;for(const a of all)for(const s of a.addedNodes)" \
-    "if(s.localName==='script'&&!s.hasAttribute('src')&&(!s.type||/javascript/i.test(s.type))&&s.text.length<20000&&/^(?=[^]*[(=])[\\s\\w$.,:;()[\\]{}=+-]+$/.test(s.text.replace(/\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'/g,'0'))){const note=new Text('/**/');ours.push(note);s.prepend(note)}});" \
+    "if(s.localName==='script'&&!s.hasAttribute('src')&&(!s.type||/javascript/i.test(s.type))&&s.text.length<20000&&/^(?=[^]*[(=])[\\s\\w$.,:;()[\\]{}=+-]+$/.test(s.text.replace(/\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'/g,'0'))){const note=document.createTextNode('/**/');ours.push(note);s.prepend(note)}});" \
     "see.observe(document,{childList:true,subtree:true});addEventListener('DOMContentLoaded',()=>{see.disconnect();for(const note of ours)note.remove()},{capture:true,once:true})}"
 #endif
 
