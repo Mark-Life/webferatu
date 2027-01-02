@@ -124,7 +124,7 @@ fn other_proxy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, name: str, 
         let _ = Probe.process(window)
         let browser = Probe.process(0)
         b.web.close(id)
-        let _ = b.till(mut r) { b => Probe.alive(browser) == 0 }
+        let _ = b.till(mut r) { _ => Probe.alive(browser) == 0 }
     }
     said
 }
