@@ -46,10 +46,12 @@ bool wf_point_mouse(Slot *s, UINT m, WPARAM wp, float x, float y) {
         return m != WM_MOUSEWHEEL && m != WM_MOUSEHWHEEL;
     }
     if (m == WM_MOUSELEAVE) { o->out = true; if (!o->clicked) wf_mark(s, NULL); return true; }
+    // Windows says too that the mouse moved when only the picture under it has.
+    bool stands = m == WM_MOUSEMOVE && x == o->x && y == o->y && !o->out;
     o->x = x; o->y = y; o->out = false;
     o->down = m == WM_LBUTTONDOWN || (o->down && (m != WM_MOUSEMOVE || wp & MK_LBUTTON));
     if (m == WM_LBUTTONUP) { o->clicked |= o->down; o->down = false; }
-    else o->moved = true;
+    else if (!stands) o->moved = true;
     return m != WM_MOUSEWHEEL && m != WM_MOUSEHWHEEL;
 }
 
@@ -141,6 +143,7 @@ void webferatu_pick(uint64_t window, uint32_t n, uint32_t on) {
     if (!s || !s->panel || (on && wf_points(s))) return;
     if (!on && wf_points(s)) { wf_stop_pointing(s); return; }
     Pointer *o = on && !s->veiled && s->part.w > 0 && s->part.h > 0 ? calloc(1, sizeof *o) : NULL;
+    if (o) o->x = o->y = -1;
     s->panel->pointer = o;
     if (o && wf_job(s, point, o)) { if (s->in->over == s->life) SetCursor(LoadCursorW(NULL, IDC_CROSS)); return; }
     s->panel->pointer = NULL;

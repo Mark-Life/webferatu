@@ -177,9 +177,11 @@ wchar_t *wf_at(Job *j, Slot *s, float x, float y, bool full, Rect4 *at, Frame *i
     return found;
 }
 
-static bool rests(Slot *s, double began) {
+static bool rests(Slot *s, double *begun) {
     Panel *p = s->panel;
-    double waited = wf_now() - began;
+    // Its browser still starts. There is an end to that.
+    if (!p->open && (s->asked_for || p->waits)) { *begun = wf_now(); return false; }
+    double waited = wf_now() - *begun;
     if (p->loading || p->trouble) return waited > LOADS || (p->trouble && !p->loading);
     return waited > AT_MOST || wf_web_rests(s, QUIET);
 }
@@ -187,7 +189,7 @@ static bool rests(Slot *s, double began) {
 static void see(Job *j, Slot *s, void *with) {
     uint32_t ticket = *(uint32_t *)with;
     double began = wf_now();
-    while (!rests(s, began)) if (!wf_pause(j, EVERY)) return;
+    while (!rests(s, &began)) if (!wf_pause(j, EVERY)) return;
     if (s->veiled) { wf_sight(s, SAW, ticket, 0, 0, 0, "", NULL, 0); return; }
     double until = wf_now() + ANSWERS;
     uint32_t look = ++s->panel->looks;
