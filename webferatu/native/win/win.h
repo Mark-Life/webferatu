@@ -142,8 +142,8 @@ void wf_disown(int browser, int how);
 // False: it still looks if there is a proxy to find, and calls `then`.
 bool wf_proxy_known(void (*then)(void));
 bool wf_no_proxy(void);
-// Since the last call.
-bool wf_network_changed(void);
+// Another number when the network or the settings of the proxy are not those of before.
+uint32_t wf_proxy_turn(void);
 
 // keeper.c
 bool wf_keep(int browser, void *environment, HWND parent);

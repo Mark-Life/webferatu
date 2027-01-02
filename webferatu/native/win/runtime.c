@@ -178,6 +178,7 @@ static Come *own(int browser) {
 static bool has_proxy(int browser) { return browser % KINDS == ALL_OF_IT || browser % KINDS == NOT_LOCAL; }
 
 static bool waits[BROWSERS];
+static uint32_t turns[BROWSERS];
 static void start(int browser) {
     static wchar_t arguments[BROWSERS][2000];
     waits[browser] = false;
@@ -203,8 +204,10 @@ static void ask(int browser) {
 
 void wf_environment(Slot *s) {
     int b = wf_browser(s);
+    uint32_t turn = wf_proxy_turn();
     // What is open stays in its browser. The next page gets a new one.
-    if (wf_network_changed()) for (int i = 0; i < BROWSERS; i++) if (has_proxy(i)) wf_environment_gone(i);
+    if (has_proxy(b) && turns[b] != turn) wf_environment_gone(b);
+    if (!asked[b]) turns[b] = turn;
     if (!asked[b] && !environments[b]) ask(b);
     else if (!asked[b]) {
         enum { NOW_AND_THEN = 16 };

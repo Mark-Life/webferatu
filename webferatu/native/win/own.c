@@ -8,12 +8,26 @@
 typedef struct { DWORD program, browser; } Owner;
 static struct { HANDLE name, process; Owner *owner; UINT32 id; } own[BROWSERS];
 
+// Given up, but pages can still be open in them.
+enum { MOST_LEFT = 32 };
+static HANDLE left[MOST_LEFT];
+static void leave(HANDLE p) {
+    for (int i = 0; i < MOST_LEFT; i++) {
+        if (left[i] && WaitForSingleObject(left[i], 0) == WAIT_OBJECT_0) { CloseHandle(left[i]); left[i] = NULL; }
+        if (!left[i]) { left[i] = p; return; }
+    }
+    CloseHandle(p);
+}
+
 // Else a browser that is busy goes on for a minute without its program. Those of the panels end by themselves, as they still write.
-static void end_all(void) { for (int b = 0; b < BROWSERS; b++) if (own[b].name && own[b].process) TerminateProcess(own[b].process, 1); }
+static void end_all(void) {
+    for (int b = 0; b < BROWSERS; b++) if (own[b].name && own[b].process) TerminateProcess(own[b].process, 1);
+    for (int i = 0; i < MOST_LEFT; i++) if (left[i]) TerminateProcess(left[i], 1);
+}
 
 // Of a program that was killed. It still holds the name, so the number is not that of another process.
 static bool end_orphan(Owner o) {
-    enum { ENDS = 2000 };
+    enum { ENDS = 300 };
     wchar_t path[MAX_PATH] = L"";
     DWORD size = MAX_PATH;
     if (!o.program || !o.browser || wf_runs(o.program)) return false;
@@ -57,9 +71,9 @@ void wf_own_browser(Slot *s) {
     int b = wf_browser(s);
     CALL(s->view, VIEW_BROWSER, (void *, UINT32 *), &s->process);
     if (!s->process || wf_owns(b, s->process)) return;
-    HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_DUP_HANDLE, FALSE, s->process), its = NULL;
+    HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_DUP_HANDLE | SYNCHRONIZE, FALSE, s->process), its = NULL;
     if (!p) return;
-    if (own[b].process) CloseHandle(own[b].process);
+    if (own[b].process) { if (own[b].name) leave(own[b].process); else CloseHandle(own[b].process); }
     own[b].id = s->process;
     own[b].process = p;
     if (!own[b].name) return;
@@ -71,7 +85,7 @@ bool wf_owns(int b, uint32_t process) { return own[b].process && own[b].id == pr
 
 void wf_disown(int b, int how) {
     if (own[b].process && how == KILLED) TerminateProcess(own[b].process, 1);
-    if (own[b].process) CloseHandle(own[b].process);
+    if (own[b].process) { if (own[b].name) leave(own[b].process); else CloseHandle(own[b].process); }
     if (own[b].owner) UnmapViewOfFile(own[b].owner);
     // The folder of one that does not answer stays taken.
     if (own[b].name && how != SILENT_ONE) CloseHandle(own[b].name);

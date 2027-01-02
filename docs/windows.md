@@ -53,8 +53,8 @@ what you see
 ## The browser
 
 - It is started with `--disable-background-networking --disable-component-update`: it loads no parts or lists of its own. With that on, 7 of 30 starts took 5 seconds more, without it 0 of 30.
-- Each running program has its own, and ends it when the program ends. That of a program that was killed ends by itself, at the latest at the next start of your program.
-- Windows is set to look for the proxy of a company by itself, and Chromium does so again for each page. Until that ends, nothing that the page asks for comes: with 12 pages at once it took up to 26 seconds on a virtual machine. So your program looks once. If there is no proxy to find and none is set, the browser starts with `--no-proxy-server`. Else Chromium does it as always. When the network changes, the next page gets a new browser, and pages that are open stay as they are.
+- Each running program has its own, and ends it when the program ends. That of a program that was killed ends by itself, or when your program next needs its folder.
+- Windows is set to look for the proxy of a company by itself, and Chromium does so again for each page. Until that ends, nothing that the page asks for comes: with 12 pages at once it took up to 26 seconds on a virtual machine. So your program looks once. If there is no proxy to find and none is set, the browser starts with `--no-proxy-server`. Else Chromium does it as always. When the network changes, or somebody sets a proxy in Windows, the next page gets a new browser. A page that is open stays as it is: if it was started without a proxy, it does not use the new one. `reload` it then. A proxy that a company only announces later, in the same network, is found at the next start of your program.
 - It ends with its last page. In an app it stays 10 seconds longer, so the next widget does not wait for a new one.
 - WebView2 leaves a folder of about 1 MB for each page. The next start of your program removes those of programs that no longer run, also of one that was killed. While an app runs, it removes them now and then.
 
