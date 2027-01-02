@@ -32,12 +32,14 @@ static void put(Slot *s, uint32_t kind, double a, double b, double c, double d, 
     blood_linux_wake_ui();
 }
 
-// Said once for each load. It passes the limits itself.
+void wf_note_line(Slot *s, const char *text, size_t len) { put(s, LINE, 0, 0, 0, 0, text, len); }
+
+// Said once for each load.
 static void drop(Slot *s) {
     if (s->told_drop) return;
     s->told_drop = true;
     static const char WHAT[] = "error:webferatu: the page talks faster than the app reads, so some of it was dropped";
-    put(s, LINE, 0, 0, 0, 0, WHAT, sizeof WHAT - 1);
+    wf_note_line(s, WHAT, sizeof WHAT - 1);
 }
 
 void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text, size_t len) {
@@ -51,7 +53,7 @@ void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, con
     if (kind == ANSWER) { if (!s->owed) return; s->owed--; }
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     if (talk && s->unread >= MOST) { drop(s); return; }
-    if (len > LONGEST) {
+    if (len > LONGEST && kind != PICTURE) {
         if (kind == ANSWER) { b = 0; text = "the answer is longer than 1 MB"; }
         else { kind = LINE; text = "error:webferatu: a text longer than 1 MB was dropped"; }
         len = strlen(text);
@@ -71,6 +73,8 @@ static Note **first_of(uint64_t window) {
 }
 
 uint32_t webferatu_next(uint64_t window, Head *head) {
+    // While no window of `ui` is open nobody else listens for them.
+    if (!*first_of(window)) wf_pump_pictures();
     Note *x = *first_of(window);
     if (!x) return 0;
     *head = x->head;

@@ -127,6 +127,7 @@ static Whose whose(Window *w, const HostEvent *e) {
 // Called with what `ui` is about to read. Gives how many of these are left.
 uint64_t webferatu_hear(uint64_t window, HostEvent *all, size_t room, uint64_t count) {
     enum { LEFT = -16 };
+    wf_pump_pictures();
     Window *w = wf_window(window);
     if (!w) return count;
     wf_pump(w);

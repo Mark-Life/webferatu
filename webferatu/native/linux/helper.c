@@ -2,6 +2,7 @@
 #include "helper.h"
 #include <dirent.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,12 +21,17 @@ static Page *pages;
 static const char *missing;
 static bool pushes;
 
+Page *wf_pages(void) { return pages; }
+
+// The pages go with us, also one in an endless loop: all are in our group.
+_Noreturn static void leave(void) { kill(0, SIGKILL); _exit(0); }
+
 uint64_t wf_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000; }
 
 static int push(int fd, int what, void *data) {
     (void)fd; (void)what; (void)data;
     bool all = wf_flush(&wf_wire);
-    if (wf_wire.over) _exit(0);
+    if (wf_wire.over) leave();
     if (all) pushes = false;
     return !all;
 }
@@ -33,12 +39,21 @@ static int push(int fd, int what, void *data) {
 static void send_it(Head h, const char *text, int fd) {
     wf_send(&wf_wire, h, text, fd);
     bool all = wf_flush(&wf_wire);
-    if (wf_wire.over) _exit(0);
+    if (wf_wire.over) leave();
     if (!all && !pushes && !missing) { pushes = true; g_unix_fd_add(SOCKET, G_OUT, push, NULL); }
 }
 
+void wf_say_bytes(Page *p, uint32_t kind, double a, double b, double c, const void *bytes, size_t len) { send_it((Head){ p->n, kind, len, a, b, c, 0 }, bytes, -1); }
+
+// Of a page that nobody sees the app wants only its height, its end, and the first lines: it keeps 200 of each sort.
+static bool of_use(Page *p, uint32_t kind, const char *text) {
+    enum { LINES = 1000 };
+    if (p->over) return false;
+    return kind == HEIGHT || kind == STOPPED || (kind == LINE && p->lines[!strncmp(text, "error:", 6) || !strncmp(text, "open:", 5)]++ < LINES);
+}
+
 void wf_say(Page *p, uint32_t kind, double a, double b, double c, double d, const char *text) {
-    if (!p) return;
+    if (!p || (p->for_picture && !of_use(p, kind, text))) return;
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     if (talk && wf_wire.out_len > HEAVIEST) return;
     // The app takes no longer one, and says so.
@@ -70,31 +85,53 @@ static size_t megabytes(void) {
     return mine * (size_t)sysconf(_SC_PAGESIZE) >> 20;
 }
 
-bool wf_floods(Page *p, size_t said) {
-    // WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is.
-    enum { LOOK_EACH = 8 << 20, TOO_MUCH = 1024, END = 3072 };
-    static size_t unseen;
-    p->talked += said;
-    if ((unseen += said) < LOOK_EACH) return false;
-    unseen = 0;
-    size_t now = megabytes();
-    if (now > END) _exit(1);
-    Page *loudest = p;
-    for (Page *q = pages; q; q = q->next) { if (!q->dead && q->talked > loudest->talked) loudest = q; }
-    bool over = now > TOO_MUCH;
-    if (over) {
-        wf_line(loudest, "error", "webferatu: the page was ended, as it talks faster than it can be read");
-        wf_stop(loudest, CRASHED);
-        webkit_web_view_terminate_web_process(loudest->view);
+// WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is, nor of which page.
+// But a page with much in there is heard late. So that one is ended, and one that is heard at once never, however much it says.
+static void look_for_floods(void) {
+    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, STRANGE = 8 << 20, REST = 2000 };
+    static uint64_t ended, halved;
+    uint64_t now = wf_now();
+    Page *worst = NULL;
+    double most = 0;
+    size_t used = megabytes(), painted = 0;
+    for (Page *p = pages; p; p = p->next) {
+        // Ours, the one that the app reads, and two of WebKit.
+        painted += (size_t)p->w * (size_t)p->h * 16 >> 20;
+        if (p->dead) continue;
+        // No page needs the way that our script takes, so much there is not good.
+        double guilt = p->strays > STRANGE ? 1e18 + (double)p->strays : p->behind > LATE ? p->behind * (double)p->talked : 0;
+        if (guilt > most) { most = guilt; worst = p; }
     }
-    for (Page *q = pages; q; q = q->next) q->talked = over ? 0 : q->talked / 2;
-    return over && loudest == p;
+    if (used > TOO_MUCH && worst && now - ended > REST) {
+        ended = now;
+        wf_stop_for(worst, CRASHED, "error:webferatu: the page was ended, as it talks faster than it can be read");
+        webkit_web_view_terminate_web_process(worst->view);
+        for (Page *p = pages; p; p = p->next) p->talked = p->strays = 0, p->behind = 0;
+    } else if (used > END + painted) leave();
+    if (now - halved < 1000) return;
+    halved = now;
+    for (Page *p = pages; p; p = p->next) { p->talked /= 2; p->strays /= 2; }
+}
+
+static int look_again(void *data) { (void)data; look_for_floods(); return 1; }
+
+bool wf_hears(Page *p, size_t said, double sent) {
+    enum { LOOK_EACH = 8 << 20, OF_EACH = 500 };
+    static size_t unseen;
+    said += OF_EACH;
+    p->talked += said;
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    if (sent > 0) p->behind = (double)t.tv_sec * 1000 + (double)t.tv_nsec / 1e6 - sent; else p->strays += said;
+    if ((unseen += said) >= LOOK_EACH) { unseen = 0; look_for_floods(); }
+    return !p->dead;
 }
 
 static void close_page(Page *p) {
     for (Page **at = &pages; *at; at = &(*at)->next) if (*at == p) { *at = p->next; break; }
     wf_end(p);
     while (p->waiting) { Script *x = p->waiting; p->waiting = x->next; free(x->text); free(x); }
+    wf_forget_loads(p);
     free(p->html);
     free(p);
 }
@@ -105,9 +142,9 @@ static void open_page(Head h, const char *html) {
     p = calloc(1, sizeof *p);
     if (!p) return;
     int what = (int)h.a;
-    p->n = h.n; p->online = what & NETWORK; p->local = what & LOCALHOST; p->html = strndup(html, h.len);
+    p->n = h.n; p->online = what & NETWORK; p->local = what & LOCALHOST; p->dark = what & DARK; p->for_picture = what & FOR_PICTURE; p->html = strndup(html, h.len);
     p->next = pages; pages = p;
-    if (!missing) { wf_open(p, what & DARK); return; }
+    if (!missing) { wf_open(p); return; }
     char why[300];
     snprintf(why, sizeof why, "webferatu: no WebKitGTK 4.1 that works here: %s", missing);
     wf_line(p, "error", why);
@@ -124,6 +161,7 @@ static void hear(Head h, const char *text) {
     if (p->dead) return;
     switch (h.kind) {
         case STAND: wf_stand(p, (int)h.a, (int)h.b, h.c, h.d != 0); break;
+        case SHOOT: { char *own = strndup(text, h.len); if (own) wf_shoot(p, h.a, h.b, own); free(own); break; }
         case RUN: case TELL: case STYLE: {
             char *own = strndup(text, h.len);
             if (own) wf_script(p, (int)h.kind, (uint32_t)h.a, own);
@@ -156,7 +194,7 @@ static bool listen_once(void) {
 static int arrives(int fd, int what, void *data) {
     (void)fd; (void)what; (void)data;
     // The app has ended.
-    if (!listen_once()) _exit(0);
+    if (!listen_once()) leave();
     return 1;
 }
 
@@ -180,7 +218,7 @@ static bool has_graphics_card(void) {
     return found;
 }
 
-static const char *begin(void) {
+static const char *begin(bool for_pictures) {
     const char *name = wf_load();
     if (name) return name;
     unsetenv("GTK_MODULES");
@@ -190,28 +228,33 @@ static const char *begin(void) {
     setenv("DBUS_SESSION_BUS_ADDRESS", "disabled:", 1);
     // Without one WebKit would paint with a graphics card made of software, which takes 18 MB more for each page.
     if (!has_graphics_card()) setenv("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1", 0);
-    if (!gtk_init_check(NULL, NULL)) return "there is no screen";
+    // On the screen of the person a picture has the letters of the widgets. A page for a picture also does without one.
+    bool screen = (getenv("DISPLAY") || getenv("WAYLAND_DISPLAY")) && gtk_init_check(NULL, NULL);
+    if (!screen && !(for_pictures && wf_no_screen() && gtk_init_check(NULL, NULL))) return "there is no screen";
     no_windows();
-    wf_hear_copies();
+    if (!for_pictures) wf_hear_copies();
     // GTK asks the X server about our windows, which it does not know. One such error would end the program.
     gdk_error_trap_push();
     return NULL;
 }
 
 _Noreturn void wf_help(void) {
+    bool for_pictures = !strcmp(getenv(HELPER), PICTURES);
     unsetenv(HELPER);
     prctl(PR_SET_NAME, "webferatu");
     fcntl(SOCKET, F_SETFD, FD_CLOEXEC);
     int nowhere = open("/dev/null", O_RDWR | O_CLOEXEC);
     dup2(nowhere, 0); dup2(nowhere, 1);
     if (!getenv("WEBFERATU_LOUD")) dup2(nowhere, 2);
-    missing = begin();
+    missing = begin(for_pictures);
     if (missing) {
         fcntl(SOCKET, F_SETFL, fcntl(SOCKET, F_GETFL) & ~O_NONBLOCK);
         for (;;) { fd_set in; FD_ZERO(&in); FD_SET(SOCKET, &in); if (select(SOCKET + 1, &in, NULL, NULL, NULL) < 0 || !listen_once()) _exit(0); }
     }
     g_unix_fd_add(SOCKET, G_IN | G_HUP | G_ERR, arrives, NULL);
     g_timeout_add(5000, watch, NULL);
+    enum { FIRST_OF_ALL = -100 };
+    g_timeout_add_full(FIRST_OF_ALL, 250, look_again, NULL, NULL);
     gtk_main();
     _exit(0);
 }

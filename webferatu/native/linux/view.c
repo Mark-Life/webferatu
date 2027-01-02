@@ -11,10 +11,6 @@
 #include <sys/random.h>
 #include <sys/wait.h>
 
-// As on macOS: sites with videos refuse a page without an address, and scripts expect a store and a secure context.
-#define ADDRESS "http://webferatu.localhost/"
-#define WORLD "webferatu"
-
 enum { ALL_FRAMES, TOP_FRAME };
 enum { AT_START = 0 };
 
@@ -36,12 +32,13 @@ static const char HEARS[] =
 
 static bool starts(const char *s, const char *with) { return !strncasecmp(s, with, strlen(with)); }
 
-void wf_stop(Page *p, int why) {
+void wf_stop_for(Page *p, int why, const char *line) {
     if (p->dead) return;
     p->dead = true;
     if (p->view) gtk_widget_hide(p->view);
-    wf_say(p, STOPPED, why, 0, 0, 0, NULL);
+    wf_say(p, STOPPED, why, 0, 0, 0, line);
 }
+void wf_stop(Page *p, int why) { wf_stop_for(p, why, NULL); }
 
 static void used(Page *p) {
     p->active = wf_now();
@@ -61,7 +58,7 @@ static void link_to(Page *p, const char *address) {
     enum { LONG_AGO = 1000 };
     uint64_t now = wf_now();
     bool person = now - p->touched < LONG_AGO && now - p->clicked < LONG_AGO;
-    bool plain = (starts(address, "http://") || starts(address, "https://") || starts(address, "mailto:")) && !starts(address, ADDRESS);
+    bool plain = (starts(address, "http://") || starts(address, "https://") || starts(address, "mailto:")) && !starts(address, WF_ADDRESS);
     // One for each click.
     if (person && plain) { p->clicked = 0; wf_say(p, LINK, 0, 0, 0, 0, address); }
     else line_with(p, "webferatu: not opened: ", address);
@@ -98,14 +95,23 @@ static void hears_use(Object *m, void *result, Page *p) {
 
 static void hears_page(Object *m, void *result, Page *p) {
     (void)m;
-    char *t = text_of(result), *s = t + 32;
+    // With its length: a text can have a zero in it.
+    size_t len = 0;
+    void *bytes = jsc_value_to_string_as_bytes(webkit_javascript_result_get_js_value(result));
+    const char *from = g_bytes_get_data(bytes, &len);
+    bool own = len > 32 && !strncmp(from, p->secret, 32);
+    char *t = own ? strndup(from + 32, len - 32) : NULL, *s = t;
+    g_bytes_unref(bytes);
     p->active = wf_now();
-    if (wf_floods(p, strlen(t)) || strncmp(t, p->secret, 32)) { g_free(t); return; }
+    double sent = t ? strtod(t, &s) : 0;
+    if (!wf_hears(p, len, sent) || !t) { free(t); return; }
+    s += *s == ' ';
     if (starts(s, "message:")) wf_say(p, MESSAGE, 0, 0, 0, 0, s + 8);
     else if (starts(s, "saved:")) wf_say(p, SAVED, 0, 0, 0, 0, s + 6);
     else if (starts(s, "unsaved:")) { wf_say(p, UNSAVED, 0, 0, 0, 0, NULL); wf_line(p, "error", s + 8); }
+    else if (starts(s, "error:not loaded: ")) wf_missing(p, s + 18);
     else if (starts(s, "log:") || starts(s, "info:") || starts(s, "warn:") || starts(s, "error:") || starts(s, "debug:")) wf_say(p, LINE, 0, 0, 0, 0, s);
-    g_free(t);
+    free(t);
 }
 
 // The page loads once. What the page itself would open is stopped in it before: see HEARS. What comes here is for a frame, or went around that.
@@ -174,21 +180,21 @@ static bool listens(Page *p) {
     ON(m, "script-message-received::size", hears_size, p);
     ON(m, "script-message-received::used", hears_use, p);
     if (!webkit_user_content_manager_register_script_message_handler(m, "webferatu")) return false;
-    if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "size", WORLD)) return false;
-    if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "used", WORLD)) return false;
+    if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "size", WF_WORLD)) return false;
+    if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "used", WF_WORLD)) return false;
     char own[sizeof WF_PAGE_JS + 300];
-    snprintf(own, sizeof own, "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),secret='%s',webkit={messageHandlers:{webferatu:{postMessage:s=>raw(secret+s)}}};%s}", p->secret, WF_PAGE_JS);
+    snprintf(own, sizeof own, "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,secret='%s',webkit={messageHandlers:{webferatu:{postMessage:s=>raw(secret+now()+' '+s)}}};%s}", p->secret, WF_PAGE_JS);
     if (!(p->online && p->local)) add_script(p, WF_GUARD_JS, ALL_FRAMES, NULL);
     add_script(p, WF_NO_QUESTIONS_JS NO_CAMERA_JS, ALL_FRAMES, NULL);
     add_script(p, own, TOP_FRAME, NULL);
-    add_script(p, WF_SIZE_JS, TOP_FRAME, WORLD);
-    add_script(p, HEARS, ALL_FRAMES, WORLD);
+    add_script(p, WF_SIZE_JS, TOP_FRAME, WF_WORLD);
+    add_script(p, HEARS, ALL_FRAMES, WF_WORLD);
     return true;
 }
 
 static void guarded(Page *p, bool good) {
     if (!good) { wf_stop(p, UNGUARDED); return; }
-    webkit_web_view_load_html(p->view, p->html, ADDRESS);
+    webkit_web_view_load_html(p->view, p->html, WF_ADDRESS);
     free(p->html);
     p->html = NULL;
 }
@@ -209,8 +215,8 @@ static Object *context(void) {
     return one;
 }
 
-void wf_open(Page *p, bool dark) {
-    g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", (int)dark, NULL);
+void wf_open(Page *p) {
+    g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", (int)p->dark, NULL);
     p->active = wf_now();
     static bool told;
     if (!rooms() && !told) { told = true; wf_line(p, "warn", "webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit"); }
@@ -220,6 +226,7 @@ void wf_open(Page *p, bool dark) {
     p->view = g_object_new(webkit_web_view_get_type(), "web-context", context(), "is-ephemeral", 1, "user-content-manager", p->manager, "settings", settings, NULL);
     p->window = gtk_offscreen_window_new();
     wf_hold_view(p);
+    if (p->for_picture) wf_follow_loads(p);
     ON(p->view, "draw", wf_draws, p);
     ON(p->view, "decide-policy", decides, p);
     ON(p->view, "load-changed", loads, p);
@@ -237,6 +244,9 @@ void wf_open(Page *p, bool dark) {
 }
 
 void wf_stand(Page *p, int w, int h, double dots, bool shown) {
+    p->near = shown;
+    shown = shown || p->shots;
+    if (w <= 0 && p->shots) { w = 640; h = 480; dots = 1; }
     if (p->dead || w <= 0 || h <= 0 || dots <= 0) return;
     int own = gtk_widget_get_scale_factor(p->view);
     if (dots != p->dots) { p->dots = dots; webkit_web_view_set_zoom_level(p->view, dots / own); }
@@ -280,7 +290,7 @@ static void call(Page *p, const char *script, const char *with, const char *worl
     webkit_web_view_call_async_javascript_function(p->view, script, -1, values, world, NULL, NULL, x ? answers : NULL, x);
 }
 
-void wf_ours(Page *p, const char *script, const char *with) { call(p, script, with, WORLD, 0, false); }
+void wf_ours(Page *p, const char *script, const char *with) { call(p, script, with, WF_WORLD, 0, false); }
 
 static void run_now(Page *p, const Script *x) {
     static const char STYLE_JS[] = "let s=document.getElementById('webferatu-theme');if(!s){s=document.createElement('style');s.id='webferatu-theme';document.head.prepend(s)}s.textContent=v";
@@ -320,7 +330,7 @@ void wf_watch(Page *p) {
     }
     if (now - p->active > QUIET && now - p->last_asked < SELDOM) return;
     p->asked = p->last_asked = now;
-    call(p, "return 1", NULL, WORLD, 0, true);
+    call(p, "return 1", NULL, WF_WORLD, 0, true);
 }
 
 void wf_end(Page *p) {

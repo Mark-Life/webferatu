@@ -27,11 +27,18 @@ if [ "$1" = packages ]; then
 fi
 program="$1" shots="${SHOTS:-$(dirname "$1")/shots}" bad=0
 mkdir -p "$shots"
+rm -f "$shots"/log-*.txt
 export WEB_CHECK_KEY=secret program shots
 # In a few programs, so that a broken one does not hide the others.
-for parts in "first messages heights hand system" "moves files missing copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets"; do
-    echo "widgets: $parts"
-    parts="$parts" timeout 240 xvfb-run -a -s "-screen 0 1280x900x24" sh -c '"$program" "$shots" $parts' 2>&1 | grep -v 'GLib-GIO\|^$' || true
-done | tee "$shots/log.txt"
-[ "$(grep -c ' of .* right$' "$shots/log.txt")" = 4 ] && ! grep -q '^WRONG' "$shots/log.txt" || bad=1
+part() {
+    parts="$1" timeout 240 xvfb-run -a -s "-screen 0 1280x900x24" sh -c '"$program" "$shots" $parts' 2>&1 | grep -v 'GLib-GIO\|^$' >"$shots/log-$2.txt" || true
+    echo "$(date +%T) done: $1"
+}
+# These need the mouse, or time it: one after the other.
+for parts in "first messages heights hand system" "moves files missing copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets"; do part "$parts" "${parts%% *}"; done
+# These mostly wait.
+for parts in pictures still floods; do part "$parts" "$parts" & done
+wait
+cat "$shots"/log-*.txt
+[ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 7 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1
 exit $bad

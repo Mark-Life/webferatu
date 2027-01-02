@@ -8,11 +8,11 @@ pub extern service Probe {
     fn strips(window: u64, what: u32) -> u32 = "check_strips"
     /// For Windows: windows of the system that opened since the last call. They are closed.
     fn windows() -> u32 = "check_windows"
-    /// For Linux. 0: megabytes of the helper, 1: processes with pages, 2: processor time of the app and all that it started, in hundredths of a second, 3: how many of them have `text` in their environment.
+    /// For Linux. 0: megabytes of the helper, 1: processes with pages, 2: processor time of the app and all that it started, in hundredths of a second, 3: how many of them have `text` in their environment, 4: 400 quick clicks, 5: the helper stands still from now on, 6: processes that ended and were not buried.
     fn linux(window: u64, what: u32, text: [u8]) -> u32 = "check_linux"
     /// For Windows: the timers of two windows at once.
     fn ticks(window: u64) = "check_ticks"
-    /// For Windows: the processor time of all browser processes until now, in ms.
+    /// For Windows and Linux: the processor time of all processes with pages until now, in ms.
     fn busy() -> u32 = "check_busy"
     fn listen() -> u32 = "check_listen"
     /// Answers what waits for `/hold`.

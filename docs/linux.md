@@ -24,7 +24,7 @@ To build your app you need nothing more than `ui` needs: no headers of GTK or We
 | Print, a field to choose a file or a color | nothing opens, and for the two fields the console says so |
 | `network`, `localhost` | as on macOS |
 | Crash, hang, `reload`, pages far from the screen end | as on macOS |
-| Pictures: `picture`, `picture_of`, the command | `.Stopped { why: .NotSupported }` |
+| Pictures: `picture`, `picture_of`, the command | as on macOS, also on a server without a screen: see [Pictures](#pictures) |
 | Panels | `.Stopped { why: .NotSupported }` |
 | The text that a person selected, as an event | never comes |
 
@@ -41,13 +41,33 @@ your app                                     helper: your program, started a sec
 - The helper is your own program again. It stops before your `main` and ends with the last widget. So your app itself never loads GTK, and a crash there does not reach it.
 - `ui` has no door for an input that is not for it. So on Linux `Widgets.next` reads the input of the window first, keeps what is for a widget, and gives the rest to `ui` in the same order.
 
+## Pictures
+
+![A picture that the command made on Linux, without a screen: a chart of Chart.js in a card of Tailwind, dark](linux-picture.png)
+
+- **No screen is needed.** GTK does not start without one, so the helper brings a small one that exists only in its memory. An agent on a server needs no `Xvfb`. Where a screen is there, it is used: then a picture has the same letters as the widgets on it. No window is ever opened.
+- A page for a picture has the same guards as a widget, in a helper of its own: one for light pages, one for dark ones.
+- Ready is the same as on macOS: see the [README](../README.md#pictures). But here WebKit tells the end of each request, also of one that the page gave up. So such a page does not take all of `within`.
+- A page that talks, asks the web or counts without end does not take away `within`. The answer comes about 2 seconds after it at the latest, and then the helper and all its pages end.
+- `picture_of` shows the widget on the `background` of its theme. One that lost its page far from the screen gets it again for that.
+- What a guard stops is not always in `missing`: an image is, a `fetch` is not. The script gets its `TypeError`.
+- The first picture needs a folder that it can write to, `$XDG_CACHE_HOME` or `~/.cache`. Without one it ends with `Unguarded`, and `errors` says so.
+
+| One call of the command, 5 each, without a screen | Seconds | MB, all processes |
+|---|---|---|
+| A simple page | 1.3 to 1.4 | 292 to 304 |
+| A chart with Chart.js from the web | 2.4 to 2.6 | 350 to 360 |
+
+Same computer as in [Numbers](#numbers). About 0.5 seconds of it are the time that a page must stand still.
+
 ## Security
 
 - **Without `bwrap` there is no sandbox.** Widgets go on, and the console of the first one gets this line: `webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit`. A page still cannot read files or leave its place. But one that breaks WebKit itself can then do all that the user can. Some systems forbid such sandboxes even when `bwrap` is installed: this is tried once, and the same line comes.
 - The helper gets only the part of your app's environment that GTK, WebKit and the drivers need: the screen, `HOME`, `PATH`, language, fonts, proxy and the like. So an API key there does not reach the pages. An address of a proxy with a password in it does.
 - `localhost: false` also covers the names that `/etc/hosts` gives to this computer, such as `ip6-localhost`, `localhost.localdomain`, and its own name.
-- All widgets share one network process. What a page stores is its own, in memory only.
-- A page that talks faster than it can be read is ended when the helper needs more than 1 GB: `Stopped { why: .Crashed }`, and an error in its console. Above 3 GB the helper ends, and all widgets of the window are told `Crashed`.
+- The widgets of a window share their network processes: WebKit starts two, with any number of widgets. What a page stores is its own, in memory only.
+- A page that talks faster than it can be read is ended when the helper needs more than 1 GB: `Stopped { why: .Crashed }`, and an error in its console. Above 3 GB the helper ends, and all widgets of the window are told `Crashed`. A page that says much, but not more than can be read, goes on beside it.
+- A helper that stands still for 25 seconds is ended too, and its widgets are told `Crashed`, with a line that says why.
 
 ## Numbers
 
@@ -83,7 +103,7 @@ Memory, shared parts counted once:
 | | MB |
 |---|---|
 | The helper | 62 to 92 |
-| The network process, for all widgets | 46 to 54 |
+| The network processes, for all widgets | 46 to 60 |
 | The process of a page | 83 to 145 |
 | 10 pages with text, with the network process | 889 to 934 |
 
@@ -109,7 +129,7 @@ WebKitGTK and GTK are under the LGPL 2.1 or later (parts of WebKit under BSD). T
 
 ```
 webferatu-check FOLDER            all, in a window of an X server, with real mouse and keys. Its pictures go into FOLDER
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets or apart
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures or floods
 ```
 
-`tools/linux.sh PROGRAM` runs all of it with `xvfb-run`, without a screen and without a window manager (`openbox` swallows some quick clicks). The gate on GitHub does so too. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).
+`tools/linux.sh PROGRAM` runs all of it with `xvfb-run`, without a screen and without a window manager (`openbox` swallows some quick clicks). The gate on GitHub does so too. `tools/picture.sh PROGRAM` tries the command, without any screen. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).
