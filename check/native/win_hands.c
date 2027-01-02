@@ -32,8 +32,14 @@ static BOOL CALLBACK see_one(HWND w, LPARAM with) {
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, of);
     if (p) { QueryFullProcessImageNameW(p, 0, file, &size); CloseHandle(p); }
     bool menu = !with && (!wcscmp(kind, L"#32768") || (wcsstr(file, L"msedgewebview2") && wcscmp(kind, L"tooltips_class32") && wcscmp(kind, L"SysDragImage")));
+    // What holds a page is there all the time, and is no popup.
+    LONG style = GetWindowLongW(w, GWL_STYLE), more = GetWindowLongW(w, GWL_EXSTYLE);
+    RECT r = { 0 };
+    GetWindowRect(w, &r);
+    if (menu) { printf("       a window of the browser: %ls %lx %lx, %ld %ld %ld %ld\n", kind, style, more, r.left, r.top, r.right, r.bottom); fflush(stdout); }
+    menu = menu && style & WS_POPUP;
     if (count < MOST) { all[count].w = w; all[count++].at = menu ? GetTickCount64() : 0; }
-    if (menu) { InterlockedIncrement(&opened); printf("       a window of the browser: %ls\n", kind); fflush(stdout); }
+    if (menu) InterlockedIncrement(&opened);
     return TRUE;
 }
 static DWORD WINAPI see_all(void *none) { (void)none; for (;;) { EnumWindows(see_one, 0); Sleep(30); } }
