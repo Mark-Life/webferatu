@@ -120,3 +120,13 @@ fn many_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) 
     }
     b.seen.clear()
 }
+
+/// What a page says to the doors of our scripts can have no text at all. All pages of the window share the helper that reads it.
+fn no_text(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let beside = b.show(mut r, "<p>beside", webferatu.Options {})
+    let odd = b.show(mut r, "<p>odd", webferatu.Options {})
+    let said = b.ask(mut r, odd, "for(const door of ['webferatu','webferatuTurn'])for(const what of [{toString:1,valueOf:1},'\\ud800',null])webkit.messageHandlers[door].postMessage(what);return 1")
+    b.wait(mut r, 1.0)
+    b.is("a page says what is no text: it goes on, and the one beside it", "1, 2, 2", "$said, ${b.ask(mut r, odd, "return 2")}, ${b.ask(mut r, beside, "return 2")}")
+    for id in [beside, odd] { b.end(mut r, id) }
+}
