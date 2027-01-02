@@ -2,6 +2,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef __linux__
+uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) { return 0; }
+#endif
 void check_quiet(void) {}
 void check_ghost(uint64_t h) {}
 uint32_t check_deepest(void) { return 0; }

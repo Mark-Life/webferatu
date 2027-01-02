@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <ctype.h>
+#include <unistd.h>
 
 #define BLOCK(filter) "{\"trigger\":{\"url-filter\":\"" filter "\"},\"action\":{\"type\":\"block\"}}"
 #define HOST(name) BLOCK("^[a-z]+://([^/@]*@)?" name "\\\\.?[:/]")
@@ -12,7 +14,40 @@
 static const char NOTHING[] = "[" BLOCK(".*") "]";
 // No server on this computer is asked for the page itself.
 static const char NOT_ITSELF[] = "[" HOST("webferatu\\\\.localhost") "]";
-static const char NOT_LOCAL[] = "[" HOST("localhost") "," HOST("[^/:]*\\\\.localhost") "," HOST("127\\\\.[0-9.]+") "," HOST("0\\\\.0\\\\.0\\\\.0") "," HOST("\\\\[::1?\\\\]") "," HOST("\\\\[::ffff:7f[0-9a-f:]+\\\\]") "]";
+static const char NOT_LOCAL[] = "[" HOST("localhost") "," HOST("[^/:]*\\\\.localhost") "," HOST("127\\\\.[0-9.]+") "," HOST("0\\\\.[0-9.]+") "," HOST("\\\\[::1?\\\\]") "," HOST("\\\\[::ffff:7f[0-9a-f:]+\\\\]") "," HOST("\\\\[::ffff:0:[0-9a-f]+\\\\]") "," HOST("\\\\[::ffff:[0-9a-f][0-9a-f]?:[0-9a-f]+\\\\]");
+
+// A name as a rule, or nothing when it has an odd letter in it.
+static void add_name(char *rules, size_t room, const char *name) {
+    char plain[600]; size_t at = 0;
+    for (const char *c = name; *c; c++) {
+        if (at > sizeof plain - 8 || !(isalnum((unsigned char)*c) || strchr(".-_", *c))) return;
+        if (*c == '.') at += (size_t)sprintf(plain + at, "\\\\.");
+        else plain[at++] = (char)tolower((unsigned char)*c);
+    }
+    plain[at] = 0;
+    size_t have = strlen(rules);
+    if (at) snprintf(rules + have, room - have, "," BLOCK("^[a-z]+://([^/@]*@)?%s\\\\.?[:/]"), plain);
+}
+
+// Debian gives ::1 the name ip6-localhost too, and this computer its own name at 127.0.1.1: /etc/hosts tells.
+static const char *not_local(void) {
+    static char rules[65536];
+    if (*rules) return rules;
+    snprintf(rules, sizeof rules, "%s", NOT_LOCAL);
+    char own[256] = "";
+    if (!gethostname(own, sizeof own - 1)) add_name(rules, sizeof rules - 600, own);
+    FILE *hosts = fopen("/etc/hosts", "re");
+    char line[4096];
+    while (hosts && fgets(line, sizeof line, hosts)) {
+        line[strcspn(line, "#")] = 0;
+        char *rest = NULL, *address = strtok_r(line, " \t\r\n", &rest);
+        if (!address || (strncmp(address, "127.", 4) && strcmp(address, "::1") && strcmp(address, "0.0.0.0"))) continue;
+        for (char *name; (name = strtok_r(NULL, " \t\r\n", &rest));) if (strlen(rules) < sizeof rules - 1400) add_name(rules, sizeof rules, name);
+    }
+    if (hosts) fclose(hosts);
+    strcat(rules, "]");
+    return rules;
+}
 
 typedef struct { uint32_t n; Page *p; void (*then)(Page *, bool); int kind; } Waits;
 static void *made[3];
@@ -56,7 +91,7 @@ static void leave_out(Object *settings, bool way_out) {
 
 void wf_guard(Page *p, Object *settings, void (*then)(Page *, bool)) {
     int kind = !p->online ? 0 : p->local ? 1 : 2;
-    const char *rules = (const char *[]){ NOTHING, NOT_ITSELF, NOT_LOCAL }[kind];
+    const char *rules = (const char *[]){ NOTHING, NOT_ITSELF, kind == 2 ? not_local() : NULL }[kind];
     leave_out(settings, kind == 1);
     if (!p->online) {
         enum { CUSTOM = 2 };

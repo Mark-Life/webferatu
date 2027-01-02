@@ -7,8 +7,6 @@
 static Object *seat(void) { return gdk_display_get_default_seat(gdk_display_get_default()); }
 
 static uint32_t held;
-// The page of the last click or key.
-static uint32_t last;
 
 // `ui` has its own bits for the keys that are down.
 static uint32_t keys_down(uint32_t mods) {
@@ -16,7 +14,7 @@ static uint32_t keys_down(uint32_t mods) {
     return (mods & UI_CONTROL ? CONTROL : 0) | (mods & UI_SHIFT ? SHIFT : 0) | (mods & UI_ALT ? ALT : 0) | (mods & UI_SUPER ? SUPER : 0);
 }
 
-static void touched(Page *p) { p->touched = wf_now(); last = p->n; }
+static void touched(Page *p) { p->touched = wf_now(); }
 
 static void *event(Page *p, int type, bool of_keys) {
     Motion *e = gdk_event_new(type);
@@ -136,22 +134,31 @@ void wf_paste(Page *p, const char *text) { touched(p); webkit_web_view_execute_e
 typedef int Keeps(Object *board, const void *kinds, unsigned count, void *give, void *clear, void *data, int owned);
 static Keeps *keeps;
 
-static void has_copied(Object *board, const char *text, void *data) {
-    (void)board; (void)data;
-    Page *p = wf_page(last);
-    if (text && p) wf_say(p, COPIED, 0, 0, 0, 0, text);
+typedef void Clears(Object *board, void *data);
+static Clears *clears;
+static bool wayland;
+
+static void has_copied(Object *board, const char *text, void *data) { (void)board; (void)data; if (text) wf_copied(text, !wayland); }
+
+// Another program has copied something, or a page here has.
+static void is_cleared(Object *board, void *data) {
+    wf_copied(NULL, true);
+    if (clears) clears(board, data);
 }
 
 static int keeps_and_tells(Object *board, const void *kinds, unsigned count, void *give, void *clear, void *data, int owned) {
-    int good = keeps(board, kinds, count, give, clear, data, owned);
-    if (board == gtk_clipboard_get(NULL)) gtk_clipboard_request_text(board, has_copied, NULL);
+    if (board != gtk_clipboard_get(NULL)) return keeps(board, kinds, count, give, clear, data, owned);
+    // The clipboard calls the one before first.
+    int good = keeps(board, kinds, count, give, is_cleared, data, owned);
+    clears = (Clears *)clear;
+    if (good) gtk_clipboard_request_text(board, has_copied, NULL);
     return good;
 }
 
-// Wayland takes a copy only from the program that has the keys, which is the app. GTK has no signal for what its own program copies, so we stand in the class of its clipboard, where it puts a copy.
+// Wayland takes a copy only from the program that has the keys, which is the app. And X11 forgets it when the helper ends. GTK has no signal for what its own program copies, so we stand in the class of its clipboard, where it puts a copy.
 void wf_hear_copies(void) {
     enum { SET_CONTENTS = 136 };
-    if (strcmp(g_type_name_from_instance(gdk_display_get_default()), "GdkWaylandDisplay")) return;
+    wayland = !strcmp(g_type_name_from_instance(gdk_display_get_default()), "GdkWaylandDisplay");
     uint8_t *type = *(uint8_t **)gtk_clipboard_get(NULL);
     Keeps *ours = keeps_and_tells;
     memcpy(&keeps, type + SET_CONTENTS, sizeof keeps);

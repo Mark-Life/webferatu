@@ -14,6 +14,8 @@ typedef struct Page {
     char *html;
     bool online, local, began, loaded, ready, sized, hung, dead, used, shown, inside, keys;
     Script *waiting;
+    // Bytes that it said of late.
+    size_t talked;
     // In pixels of the picture. `dots`: how many make a pixel of the page.
     int w, h;
     double dots;
@@ -37,8 +39,12 @@ typedef struct Page {
 extern Wire wf_wire;
 uint64_t wf_now(void);
 void wf_say(Page *p, uint32_t kind, double a, double b, double c, double d, const char *text);
+// For the clipboard: see `COPIED`.
+void wf_copied(const char *text, bool keep);
 void wf_line(Page *p, const char *level, const char *text);
 Page *wf_page(uint32_t n);
+// A page that talks faster than we read fills this process, which all pages need. True when that was this one: it has been ended.
+bool wf_floods(Page *p, size_t said);
 // A page that is gone answers nothing any more, so what comes late looks here.
 bool wf_lives(Page *p);
 

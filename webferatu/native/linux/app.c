@@ -28,6 +28,15 @@ Slot *wf_living(uint64_t life) { Slot *s = slots; while (s && (s->life != life |
 static Slot *find(uint64_t window, uint32_t n) { Slot *s = slots; while (s && (s->window != window || s->n != n)) s = s->next; return s; }
 static Slot *alive(uint64_t window, uint32_t n) { Slot *s = find(window, n); return s && !s->dead && !s->ended && s->in ? s : NULL; }
 
+// The app may hold keys and passwords in its environment. A page that breaks out of WebKit finds only these there.
+static bool is_for_helper(const char *v) {
+    static const char *const BEGINS[] = { "LC_", "XDG_", "GDK_", "GTK_", "GIO_", "GSETTINGS_", "GST_", "WEBKIT_", "WEBFERATU_", "FONTCONFIG_", "FREETYPE_", "LIBGL_", "MESA_", "GALLIUM_", "LP_", "EGL_", "__EGL_", "__GLX_", "__NV_", "VK_", "LIBVA_", "PULSE_", "PIPEWIRE_" };
+    static const char *const NAMES[] = { "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "HOME", "USER", "LOGNAME", "PATH", "LANG", "LANGUAGE", "TZ", "TZDIR", "TMPDIR", "LD_LIBRARY_PATH", "LD_PRELOAD", "DRI_PRIME", "ICU_DATA", "SSL_CERT_FILE", "SSL_CERT_DIR", "SNAP", "SNAP_NAME", "SNAP_INSTANCE_NAME", "FLATPAK_ID", "http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY" };
+    for (size_t i = 0; i < sizeof BEGINS / sizeof *BEGINS; i++) if (!strncmp(v, BEGINS[i], strlen(BEGINS[i]))) return true;
+    for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++) { size_t n = strlen(NAMES[i]); if (!strncmp(v, NAMES[i], n) && v[n] == '=') return true; }
+    return false;
+}
+
 // The helper is this same program, so it must not get as far as its `main`.
 __attribute__((constructor)) static void maybe_help(void) { if (getenv(HELPER)) wf_help(); }
 
@@ -41,8 +50,9 @@ static pid_t start(int line) {
     while (environ[count]) count++;
     char **env = calloc(count + 2, sizeof *env);
     if (!env) return -1;
-    memcpy(env, environ, count * sizeof *env);
-    env[count] = HELPER "=1";
+    size_t at = 0;
+    for (size_t i = 0; i < count; i++) if (is_for_helper(environ[i])) env[at++] = environ[i];
+    env[at] = HELPER "=1";
     posix_spawn_file_actions_t files;
     posix_spawnattr_t how;
     sigset_t none, all;
@@ -122,6 +132,8 @@ static void window_ends(Window *w) {
     if (w->watch) blood_ui_unwatch_fd(w->watch);
     if (w->timer_watch) blood_ui_unwatch_fd(w->timer_watch);
     for (Slot *s = slots; s; s = s->next) if (s->in == w) { stop(s, CRASHED); s->in = NULL; }
+    if (w->copied) blood_ui_clipboard_write(w->id, (const uint8_t *)w->copied, strlen(w->copied));
+    free(w->copied);
     close(w->timer);
     close(w->wire.fd);
     free(w->wire.in); free(w->wire.out);
@@ -149,7 +161,9 @@ static void painted(Slot *s, Head h) {
         free(s->tiles);
         s->tiles = tiles; s->tile_count = count; s->drawn_w = w; s->drawn_h = high;
     }
-    wf_tell(s, TAKEN, 0, 0, 0, 0);
+    // The next picture comes only after that: one out of sight waits with the one that it has.
+    s->late = s->part.w <= 0 || s->part.h <= 0;
+    if (!s->late) wf_tell(s, TAKEN, 0, 0, 0, 0);
     if (!tiles) return;
     if (!other) { wf_note(s, REDRAWN, 0, 0, 0, 0, NULL, 0); return; }
     char *names = malloc((size_t)count * 21 + 1);
@@ -167,7 +181,15 @@ static void buffer(Slot *s, Head h, int fd) {
     if (at != MAP_FAILED) { s->shared = at; s->shared_room = room; }
 }
 
+static void copied(Window *w, Head h, const char *text) {
+    free(w->copied);
+    w->copied = NULL;
+    if (h.a && h.len) w->copied = strndup(text, h.len);
+    else if (h.len) blood_ui_clipboard_write(w->id, (const uint8_t *)text, h.len);
+}
+
 static void hear(Window *w, Head h, const char *text) {
+    if (h.kind == COPIED) { copied(w, h, text); return; }
     Slot *s = slots;
     while (s && ((uint32_t)s->life != h.n || s->in != w)) s = s->next;
     if (h.kind == BUFFER) { int fd = wf_take_fd(&w->wire); if (s && !s->dead) buffer(s, h, fd); else if (fd >= 0) close(fd); return; }
@@ -176,7 +198,6 @@ static void hear(Window *w, Head h, const char *text) {
         case PAINTED: painted(s, h); return;
         case CURSOR: w->cursor = (uint32_t)h.a; if (w->over == s->life) blood_ui_set_cursor(w->id, w->cursor); return;
         case LEAVES: if (w->keys == s->life) wf_let_go(w); return;
-        case COPIED: blood_ui_clipboard_write(w->id, (const uint8_t *)text, h.len); return;
         case STOPPED: stop(s, (int)h.a); return;
         case DROPPED: lets_go(s); s->ended = true; break;
         case HEIGHT: s->sized = true; s->wide = h.b; break;
@@ -214,7 +235,9 @@ static void stand(Slot *s) {
     if (h > HIGHEST) h = HIGHEST;
     // A hidden page does not measure itself. One near the screen stays awake, so it has its picture when it comes in.
     bool some = s->part.w > 0 && s->part.h > 0, awake = !s->sized || some || (s->page.y + s->page.h > -NEAR && s->page.y < 2 * NEAR);
-    if (w == s->w && h == s->h && dots == s->dots && awake == s->seen) return;
+    bool same = w == s->w && h == s->h && dots == s->dots;
+    if (s->late && (some || !same)) { s->late = false; wf_tell(s, TAKEN, 0, 0, 0, 0); }
+    if (same && awake == s->seen) return;
     s->w = w; s->h = h; s->dots = dots; s->scale = scale; s->seen = awake;
     wf_tell(s, STAND, w, h, dots, awake);
 }

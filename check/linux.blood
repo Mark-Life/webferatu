@@ -1,11 +1,11 @@
 /// On Linux, in a window of an X server: `webferatu-check [FOLDER [PART...]]`. What is the same as on Windows is in windows.blood.
 namespace webferatu.check
 
-const ON_LINUX: [str; 11] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing"]
+const ON_LINUX: [str; 18] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets"]
 
 const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
 
-fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let window = r.window_handle(ui.app.MAIN)
     Probe.front(window)
     if !b.warm(mut r) { return }
@@ -22,6 +22,13 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "network" => { by_network(mut b, mut r); frames_speak_for_themselves(mut b, mut r) }
             "localhost" => { localhost(mut b, mut r); dots(mut b, mut r) }
             "breaks" => breaks(mut b, mut r, window)
+            "spellings" => spellings(mut b, mut r)
+            "ends" => loops_end(mut b, mut r, window)
+            "clicks" => one_link(mut b, mut r, window)
+            "copies" => copies(mut b, mut r, window)
+            "unseen" => unseen(mut b, mut r, window)
+            "heavy" => heavy(mut b, mut r, window)
+            "secrets" => secrets(mut b, mut r, window)
             _ => not_yet(mut b, mut r)
         }
     }

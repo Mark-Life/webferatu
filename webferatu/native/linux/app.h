@@ -21,6 +21,8 @@ typedef struct Window {
     // Where the pointer is, as `ui` counts.
     int32_t x, y;
     uint32_t buttons, cursor;
+    // What the helper has in the clipboard.
+    char *copied;
     // `ui` must hear that the pointer has left, or that the keys are back.
     bool tell_left, tell_keys;
 } Window;
@@ -32,7 +34,7 @@ typedef struct Slot {
     uint64_t window;
     uint32_t n;
     Window *in;
-    bool sized, dead, ended, seen, touched, told_drop;
+    bool sized, dead, ended, seen, touched, told_drop, late;
     Rect4 page, part;
     float radius, zoom;
     // In pixels, and how many of them make one of the page.

@@ -7,7 +7,7 @@
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
 // From the helper: what Blood reads, and below 100 what only app.c reads.
 enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, DRAWN = 29, REDRAWN = 30 };
-// `BUFFER`: a file descriptor comes with it. `PAINTED`: `a` and `b` pixels in it are new, in the rows from `c` to `d`. `LEAVES`: Tab went past the end.
+// `BUFFER`: a file descriptor comes with it. `PAINTED`: `a` and `b` pixels in it are new, in the rows from `c` to `d`. `LEAVES`: Tab went past the end. `COPIED`: a text for the clipboard, with `a` only for when the helper ends, as it has it there itself. Without a text: forget that.
 enum { BUFFER = 64, PAINTED, CURSOR, LEAVES, COPIED, GO_ON };
 enum { CRASHED = 0, HUNG, UNGUARDED, NO_ENGINE };
 // To the helper. `END` is a `CLOSE` with an answer: `DROPPED`, after all that the page said before.

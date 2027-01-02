@@ -190,6 +190,52 @@ static pid_t parent_of(pid_t pid, char *name) {
     fclose(f);
     return up;
 }
+// The app, or a process that it started in some way. One that lost its parent still has the group of its helper.
+static bool is_in(pid_t pid, pid_t top) {
+    char other[64];
+    for (pid_t up = pid; up > 1; up = parent_of(up, other)) if (up == top) return true;
+    return false;
+}
+static uint32_t megabytes(pid_t pid) {
+    char path[64]; unsigned long all, mine = 0;
+    snprintf(path, sizeof path, "/proc/%d/statm", pid);
+    FILE *f = fopen(path, "r");
+    if (f && fscanf(f, "%lu %lu", &all, &mine) != 2) mine = 0;
+    if (f) fclose(f);
+    return (uint32_t)(mine * (unsigned long)sysconf(_SC_PAGESIZE) >> 20);
+}
+static uint32_t time_of(pid_t pid) {
+    char path[64]; unsigned long user = 0, kernel = 0;
+    snprintf(path, sizeof path, "/proc/%d/stat", pid);
+    FILE *f = fopen(path, "r");
+    if (f && fscanf(f, "%*d (%*[^)]) %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &user, &kernel) != 2) user = kernel = 0;
+    if (f) fclose(f);
+    return (uint32_t)((user + kernel) * 100 / (unsigned long)sysconf(_SC_CLK_TCK));
+}
+static bool knows(pid_t pid, const uint8_t *text, size_t len) {
+    static char all[1 << 20];
+    char path[64];
+    snprintf(path, sizeof path, "/proc/%d/environ", pid);
+    FILE *f = fopen(path, "r");
+    size_t n = f ? fread(all, 1, sizeof all, f) : 0;
+    if (f) fclose(f);
+    return n && memmem(all, n, text, len);
+}
+uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) {
+    Window *w = wf_window(h);
+    if (what == 0) return w ? megabytes(w->pid) : 0;
+    DIR *all = opendir("/proc");
+    uint32_t sum = 0;
+    for (struct dirent *e; all && (e = readdir(all));) {
+        pid_t pid = atoi(e->d_name); char name[64] = "";
+        if (pid <= 0 || !parent_of(pid, name) || !is_in(pid, getpid())) continue;
+        if (what == 1) sum += !strncmp(name, "WebKitWebProces", 15);
+        if (what == 2) sum += time_of(pid);
+        if (what == 3) sum += pid != getpid() && knows(pid, text, len);
+    }
+    if (all) closedir(all);
+    return sum;
+}
 // Each process of a page that our helper has.
 uint32_t check_kill(uint64_t h) {
     Window *w = wf_window(h);

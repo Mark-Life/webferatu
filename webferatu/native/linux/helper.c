@@ -11,7 +11,7 @@
 
 enum { G_IN = 1, G_OUT = 4, G_ERR = 8, G_HUP = 16 };
 // What waits for an app that does not read: more than this, and only what it must know still goes.
-enum { HEAVIEST = 16 << 20, AT_ONCE = 1 << 20 };
+enum { HEAVIEST = 16 << 20, AT_ONCE = 1 << 20, LONGEST = 1 << 20 };
 
 Wire wf_wire = { .fd = SOCKET, .give = -1 };
 static Page *pages;
@@ -40,8 +40,13 @@ void wf_say(Page *p, uint32_t kind, double a, double b, double c, double d, cons
     if (!p) return;
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     if (talk && wf_wire.out_len > HEAVIEST) return;
-    send_it((Head){ p->n, kind, text ? strlen(text) : 0, a, b, c, d }, text, kind == BUFFER ? (int)a : -1);
+    // The app takes no longer one, and says so.
+    size_t len = text ? strlen(text) : 0;
+    if (len > LONGEST) len = LONGEST + 1;
+    send_it((Head){ p->n, kind, len, a, b, c, d }, text, kind == BUFFER ? (int)a : -1);
 }
+
+void wf_copied(const char *text, bool keep) { send_it((Head){ 0, COPIED, text ? strlen(text) : 0, keep, 0, 0, 0 }, text, -1); }
 
 void wf_line(Page *p, const char *level, const char *text) {
     size_t size = strlen(level) + strlen(text) + 2;
@@ -54,6 +59,35 @@ void wf_line(Page *p, const char *level, const char *text) {
 
 Page *wf_page(uint32_t n) { for (Page *p = pages; p; p = p->next) if (p->n == n) return p; return NULL; }
 bool wf_lives(Page *p) { for (Page *q = pages; q; q = q->next) if (q == p) return !p->dead; return false; }
+
+static size_t megabytes(void) {
+    unsigned long all = 0, mine = 0;
+    FILE *f = fopen("/proc/self/statm", "re");
+    if (f && fscanf(f, "%lu %lu", &all, &mine) != 2) mine = 0;
+    if (f) fclose(f);
+    return mine * (size_t)sysconf(_SC_PAGESIZE) >> 20;
+}
+
+bool wf_floods(Page *p, size_t said) {
+    // WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is.
+    enum { LOOK_EACH = 8 << 20, TOO_MUCH = 1024, END = 3072 };
+    static size_t unseen;
+    p->talked += said;
+    if ((unseen += said) < LOOK_EACH) return false;
+    unseen = 0;
+    size_t now = megabytes();
+    if (now > END) _exit(1);
+    Page *loudest = p;
+    for (Page *q = pages; q; q = q->next) { if (!q->dead && q->talked > loudest->talked) loudest = q; }
+    bool over = now > TOO_MUCH;
+    if (over) {
+        wf_line(loudest, "error", "webferatu: the page was ended, as it talks faster than it can be read");
+        wf_stop(loudest, CRASHED);
+        webkit_web_view_terminate_web_process(loudest->view);
+    }
+    for (Page *q = pages; q; q = q->next) q->talked = over ? 0 : q->talked / 2;
+    return over && loudest == p;
+}
 
 static void close_page(Page *p) {
     for (Page **at = &pages; *at; at = &(*at)->next) if (*at == p) { *at = p->next; break; }
@@ -108,7 +142,7 @@ static void hear(Head h, const char *text) {
 static bool listen_once(void) {
     wf_receive(&wf_wire, AT_ONCE);
     size_t at = 0; Head h; const char *text;
-    bool some = false;
+    bool some = wf_wire.in_len > 0;
     // What is asked can close a page or call us again, but never moves what was read.
     while (wf_first(&wf_wire, &h, &text, &at)) { hear(h, text); some = true; }
     wf_done(&wf_wire, at);

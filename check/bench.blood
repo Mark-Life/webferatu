@@ -8,6 +8,8 @@ pub extern service Probe {
     fn strips(window: u64, what: u32) -> u32 = "check_strips"
     /// For Windows: windows of the system that opened since the last call. They are closed.
     fn windows() -> u32 = "check_windows"
+    /// For Linux. 0: megabytes of the helper, 1: processes with pages, 2: processor time of the app and all that it started, in hundredths of a second, 3: how many of them have `text` in their environment.
+    fn linux(window: u64, what: u32, text: [u8]) -> u32 = "check_linux"
     /// For Windows: the timers of two windows at once.
     fn ticks(window: u64) = "check_ticks"
     fn listen() -> u32 = "check_listen"

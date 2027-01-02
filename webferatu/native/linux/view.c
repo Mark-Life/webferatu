@@ -62,7 +62,8 @@ static void link_to(Page *p, const char *address) {
     uint64_t now = wf_now();
     bool person = now - p->touched < LONG_AGO && now - p->clicked < LONG_AGO;
     bool plain = (starts(address, "http://") || starts(address, "https://") || starts(address, "mailto:")) && !starts(address, ADDRESS);
-    if (person && plain) wf_say(p, LINK, 0, 0, 0, 0, address);
+    // One for each click.
+    if (person && plain) { p->clicked = 0; wf_say(p, LINK, 0, 0, 0, 0, address); }
     else line_with(p, "webferatu: not opened: ", address);
 }
 
@@ -99,7 +100,7 @@ static void hears_page(Object *m, void *result, Page *p) {
     (void)m;
     char *t = text_of(result), *s = t + 32;
     p->active = wf_now();
-    if (strncmp(t, p->secret, 32)) { g_free(t); return; }
+    if (wf_floods(p, strlen(t)) || strncmp(t, p->secret, 32)) { g_free(t); return; }
     if (starts(s, "message:")) wf_say(p, MESSAGE, 0, 0, 0, 0, s + 8);
     else if (starts(s, "saved:")) wf_say(p, SAVED, 0, 0, 0, 0, s + 6);
     else if (starts(s, "unsaved:")) { wf_say(p, UNSAVED, 0, 0, 0, 0, NULL); wf_line(p, "error", s + 8); }
@@ -147,14 +148,14 @@ static int no_login(Object *view, Object *request, void *p) { (void)view; (void)
 static int no_color(Object *view, Object *request, Page *p) { (void)view; webkit_color_chooser_request_cancel(request); wf_line(p, "warn", "webferatu: there is no list of colors here"); return 1; }
 static void no_download(Object *context, Object *download, Page *p) { (void)context; webkit_download_cancel(download); wf_line(p, "warn", "webferatu: downloads are not possible"); }
 
-// WebKit puts each page into a closed room of `bwrap`, and ends the program if that fails. Some systems forbid such rooms.
+// WebKit puts each page into a closed room of `bwrap`, which it takes from this path, and ends the program if that fails. Some systems forbid such rooms.
 static bool rooms(void) {
     static int known;
     if (known) return known > 0;
     known = -1;
     pid_t child; int how = 1;
-    char *const args[] = { "bwrap", "--ro-bind", "/", "/", "--unshare-all", "--proc", "/proc", "--dev", "/dev", "true", NULL };
-    if (!posix_spawnp(&child, "bwrap", NULL, NULL, args, environ) && waitpid(child, &how, 0) == child && !how) known = 1;
+    char *const args[] = { "/usr/bin/bwrap", "--ro-bind", "/", "/", "--unshare-all", "--proc", "/proc", "--dev", "/dev", "true", NULL };
+    if (!posix_spawn(&child, args[0], NULL, NULL, args, environ) && waitpid(child, &how, 0) == child && !how) known = 1;
     return known > 0;
 }
 
@@ -318,8 +319,8 @@ void wf_end(Page *p) {
     if (p->view) g_signal_handlers_disconnect_matched(p->view, BY_DATA, 0, 0, NULL, NULL, p);
     if (p->manager) g_signal_handlers_disconnect_matched(p->manager, BY_DATA, 0, 0, NULL, NULL, p);
     if (p->context) g_signal_handlers_disconnect_matched(p->context, BY_DATA, 0, 0, NULL, NULL, p);
-    // One that hangs does not end by itself.
-    if (p->view && p->hung) webkit_web_view_terminate_web_process(p->view);
+    // One in an endless loop does not end by itself.
+    if (p->view) webkit_web_view_terminate_web_process(p->view);
     if (p->window) gtk_widget_destroy(p->window);
     if (p->manager) g_object_unref(p->manager);
     if (p->context) g_object_unref(p->context);
