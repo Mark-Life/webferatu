@@ -1,6 +1,6 @@
 // The mouse and the keys: what `ui` heard above the widget, as GTK would have told it.
 #define _GNU_SOURCE
-#include "helper.h"
+#include "panel.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +15,8 @@ static uint32_t keys_down(uint32_t mods) {
 }
 
 static void touched(Page *p) { p->touched = wf_now(); }
+// A button that comes up, or a click that goes on, is not one more.
+static void begins(Page *p) { touched(p); if (p->panel) p->panel->spent = false; }
 
 static void *event(Page *p, int type, bool of_keys) {
     Motion *e = gdk_event_new(type);
@@ -47,7 +49,7 @@ void wf_mouse(Page *p, int kind, double x, double y, uint32_t button, uint32_t m
         return;
     }
     uint32_t bit = (uint32_t)BUTTON_1 << (button - 1);
-    touched(p);
+    if (kind == PRESS) begins(p); else touched(p);
     // WebKit counts the clicks itself.
     Button *e = event(p, kind == PRESS ? EV_PRESS : EV_RELEASE, false);
     e->time = (uint32_t)wf_now(); e->x = x; e->y = y; e->x_root = x; e->y_root = y; e->button = button; e->state = state | held;
@@ -56,12 +58,14 @@ void wf_mouse(Page *p, int kind, double x, double y, uint32_t button, uint32_t m
 }
 
 // Where the last move was.
-void wf_wheel(Page *p, double right, uint32_t mods) {
+void wf_wheel(Page *p, double right, double down, uint32_t mods) {
     if (!gtk_widget_get_window(p->view)) return;
     Scroll *e = event(p, EV_SCROLL, false);
     e->time = (uint32_t)wf_now(); e->x = p->x; e->y = p->y; e->x_root = e->x; e->y_root = e->y; e->direction = SMOOTH;
-    e->dx = right; e->state = keys_down(mods) & ~(uint32_t)SHIFT;
-    touched(p);
+    bool aside = mods & 2 && !right;
+    e->dx = aside ? down : right; e->dy = aside ? 0 : down; e->state = keys_down(mods) & ~(uint32_t)SHIFT;
+    // For a browser the wheel is no click.
+    if (!p->panel) touched(p);
     give(p, e);
 }
 
@@ -76,9 +80,9 @@ static uint32_t name_of(uint32_t code) {
     }
 }
 
-static void key(Page *p, int type, uint32_t name, uint32_t state) {
+static void key(Page *p, int type, uint32_t name, uint32_t state, uint32_t time) {
     Key *e = event(p, type, true);
-    e->time = (uint32_t)wf_now(); e->keyval = name; e->state = state;
+    e->time = time; e->keyval = name; e->state = state;
     KeymapKey *all = NULL; int count = 0;
     if (gdk_keymap_get_entries_for_keyval(gdk_keymap_get_for_display(gdk_display_get_default()), name, &all, &count) && count) {
         e->keycode = (uint16_t)all[0].keycode; e->group = (uint8_t)all[0].group;
@@ -88,14 +92,19 @@ static void key(Page *p, int type, uint32_t name, uint32_t state) {
 }
 
 // `ui` does not tell when a key comes up, so each one does so at once.
-void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods) {
+void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods, double own) {
     if (!gtk_widget_get_window(p->view)) return;
     uint32_t name = letter ? gdk_unicode_to_keyval(letter) : name_of(code), state = keys_down(mods);
-    touched(p);
+    begins(p);
     // Shift and Tab have a name of their own together.
     if (name == 0xff09 && state & SHIFT) name = 0xfe20;
-    key(p, EV_KEY_DOWN, name, state);
-    if (wf_lives(p)) key(p, EV_KEY_UP, name, state);
+    // No two keys have the same time, so one that the page leaves is known by it.
+    static uint32_t last;
+    uint32_t time = (uint32_t)wf_now();
+    last = time > last ? time : last + 1;
+    if (p->panel && code) { unsigned at = p->panel->keys++ % 64; p->panel->given[at].time = last; p->panel->given[at].a = code; p->panel->given[at].b = own; p->panel->given[at].c = mods; }
+    key(p, EV_KEY_DOWN, name, state, last);
+    if (wf_lives(p)) key(p, EV_KEY_UP, name, state, last);
 }
 
 static void focus(Object *widget, bool in) {
@@ -106,7 +115,8 @@ static void focus(Object *widget, bool in) {
 }
 
 void wf_keys(Page *p, bool on) {
-    if (!gtk_widget_get_window(p->window) || p->keys == on) return;
+    p->wants_keys = on;
+    if (!gtk_widget_get_window(p->view) || p->keys == on) return;
     p->keys = on;
     if (on) gtk_widget_grab_focus(p->view);
     focus(p->window, on);

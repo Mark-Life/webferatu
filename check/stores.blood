@@ -84,7 +84,7 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
     // Windows keeps the empty folder.
-    if !mac { return }
+    if Probe.mac() == 2 { return }
     b.yes("it is still a folder on the disk", Probe.on_disk(mine) == 1)
     b.web.forget(mine)
     b.yes("closed and forgotten, that goes too", b.until_true(mut r) { Probe.on_disk(mine) == 0 })

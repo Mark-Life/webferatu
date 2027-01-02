@@ -9,7 +9,7 @@ pub fn main() -> u8 {
         let args = std.os.args()
         let mac = Probe.mac() == 1
         let windows = Probe.mac() == 2
-        if (mac || windows) && args.len() == 4 && args[0] == "--stored" { stored(args[1], args[2], args[3]); return 1 }
+        if args.len() == 4 && args[0] == "--stored" { stored(args[1], args[2], args[3]); return 1 }
         // Without a screen there is nothing to look at.
         let linux = Probe.mac() == 3 && (std.os.env("DISPLAY") ?? "") != ""
         let folder = if args.len() > 0 { args[0].clone() } else { "." }

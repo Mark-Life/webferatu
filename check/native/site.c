@@ -9,6 +9,10 @@
 #include <pthread.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <signal.h>
+#define SO_NOSIGPIPE SO_KEEPALIVE
+#endif
 static void wf_patient(int s) { struct timeval t = { 2, 0 }; int yes = 1; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes); }
 #endif
 
@@ -16,6 +20,8 @@ static int site;
 static struct sockaddr_in place;
 static _Atomic int times, go_on;
 void check_site_go_on(void) { go_on = 1; }
+// Linux hears this way what the page of a camera says: see linux_panel.c.
+_Atomic uint32_t wf_site_said;
 
 // A crypto key that no script can read, kept in a store: WebKit wants a secret of the app for that.
 #define STORES_KEY "async()=>{const d=await new Promise((y,n)=>{const r=indexedDB.open('k',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>y(r.result);r.onerror=n}),q=f=>new Promise((y,n)=>{const r=f(d.transaction('k','readwrite').objectStore('k'));r.onsuccess=()=>y(r.result);r.onerror=n}),way={name:'AES-GCM',iv:new Uint8Array(12)};let have=await q(s=>s.get('all'));if(!have){const key=await crypto.subtle.generateKey({name:'AES-GCM',length:128},false,['encrypt','decrypt']);have={key,text:await crypto.subtle.encrypt(way,key,new TextEncoder().encode('words'))};await q(s=>s.put(have,'all'));return 'made'}else return 'read '+new TextDecoder().decode(await crypto.subtle.decrypt(way,have.key,have.text))}"
@@ -75,11 +81,13 @@ static void *answer(void *arg) {
     while (n < sizeof b - 1 && (got = read(c, b + n, sizeof b - 1 - n)) > 0) { n += (size_t)got; b[n] = 0; if (strstr(b, "\r\n\r\n")) break; }
     if (n) sscanf(b, "%*s %255s", path);
     path[strcspn(path, "?")] = 0;
+    if (!strncmp(path, "/camera", 7)) wf_site_said = (uint32_t)(path[7] - '0');
     if (!strcmp(path, "/held")) for (int i = 0; i < 3000 && !go_on; i++) usleep(10000);
     const char *state = "404 Not Found", *more = "", *body = "<title>not there</title>"; char own[64];
     for (size_t i = 0; i < sizeof PAGES / sizeof *PAGES; i++) if (!strcmp(path, PAGES[i].path)) state = "200 OK", more = PAGES[i].more, body = PAGES[i].body;
     if (!strcmp(path, "/count")) { snprintf(own, sizeof own, "<title>count %d</title>", ++times); state = "200 OK"; body = own; }
-    bool knows = strstr(b, "Basic YW5uOnfDtnJk");
+    // WebKitGTK sends the letter as Latin 1, the others as UTF-8.
+    bool knows = strstr(b, "Basic YW5uOnfDtnJk") || strstr(b, "Basic YW5uOnf2cmQ=");
     if (!strcmp(path, "/secret") && knows) { state = "200 OK"; body = "<title>open</title>"; }
     else if (!strcmp(path, "/secret")) { state = "401 Unauthorized"; more = "WWW-Authenticate: Basic realm=\"check\"\r\n"; body = "<title>secret</title>"; }
     if (!strcmp(path, "/held")) { state = "200 OK"; body = "<title>held</title>"; }

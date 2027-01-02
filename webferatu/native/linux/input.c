@@ -11,7 +11,7 @@ static bool in(Rect4 r, double x, double y) { return x >= r.x && x < r.x + r.w &
 
 static Slot *under(Window *w, double x, double y) {
     for (uint32_t i = 0; i < w->cover_count; i++) if (in(w->covers[i], (float)x, (float)y)) return NULL;
-    for (Slot *s = wf_slots(); s; s = s->next) if (s->in == w && s->sized && !s->dead && !s->ended && in(s->part, (float)x, (float)y)) return s;
+    for (Slot *s = wf_slots(); s; s = s->next) if (s->window == w->id && s->by && !s->fixed_scale && s->sized && !s->dead && !s->ended && !(s->tab && s->tab->veiled) && in(s->part, (float)x, (float)y)) return s;
     return NULL;
 }
 
@@ -20,6 +20,16 @@ void wf_let_go(Window *w) {
     w->keys = 0;
     if (s) wf_tell(s, KEYS, 0, 0, 0, 0);
     w->tell_keys = true;
+    blood_linux_wake_ui();
+}
+
+// The page had it first and did not take it. Escape gives the keys back, a shortcut is for the app.
+void wf_key_left(Slot *s, Head h) {
+    enum { ESCAPE = 27, MOST = sizeof((Window *)0)->left / sizeof(HostEvent) };
+    Window *w = wf_window(s->window);
+    if (!w) return;
+    if ((int32_t)h.a == ESCAPE) { if (w->keys == s->life) wf_let_go(w); return; }
+    if (w->left_count < MOST) w->left[w->left_count++] = (HostEvent){ .kind = UI_KEY, .mods = (uint32_t)h.c, .a = (int32_t)h.a, .b = (int32_t)h.b };
     blood_linux_wake_ui();
 }
 
@@ -78,10 +88,11 @@ static Whose mouse(Window *w, const HostEvent *e) {
     return had ? OURS : GIVES_KEYS;
 }
 
-// Up and down scrolls the page of Blood. Sideways goes to the widget if it is wider than its place.
+// Up and down scrolls the page of Blood. Sideways goes to the widget if it is wider than its place. A panel gets all.
 static Whose wheel(Window *w, const HostEvent *e) {
     enum { A_NOTCH = 120 * 16 };
     Slot *s = wf_living(w->over);
+    if (s && s->tab) { wf_tell(s, WHEEL, -(double)e->a / A_NOTCH, e->mods & 15, -(double)e->b / A_NOTCH, 0); return OURS; }
     double by = e->a ? e->a : e->mods & SHIFT_DOWN ? e->b : 0;
     if (!s || !by || s->wide * s->dots <= s->w + 1) return THEIRS;
     used(s);
@@ -93,7 +104,7 @@ static void paste(Window *w, Slot *s) {
     enum { MOST = 1 << 20 };
     uint8_t *text = malloc(MOST);
     uint64_t len = text ? blood_ui_clipboard_read(w->id, text, MOST) : 0;
-    if (len && len <= MOST) { wf_send(&w->wire, (Head){ (uint32_t)s->life, PASTE, len, 0, 0, 0, 0 }, text, -1); wf_flush(&w->wire); }
+    if (len && len <= MOST) { wf_send_text(s, (Head){ 0, PASTE, len, 0, 0, 0, 0 }, text); }
     free(text);
 }
 
@@ -104,7 +115,9 @@ static Whose key(Window *w, const HostEvent *e) {
     if (!s) return THEIRS;
     bool control = e->mods & CONTROL_DOWN && !(e->mods & ALT_DOWN);
     int32_t c = e->kind == UI_KEY ? e->a : e->b;
-    if (e->kind == UI_KEY && c == ESCAPE) { s->in = w; wf_tell(s, TYPE, ESCAPE, 0, 0, 0); wf_let_go(w); w->tell_keys = false; return TAKES_KEYS; }
+    // A panel gets each key, and says what its page left: see `wf_key_left`.
+    if (s->tab && !(control && (c | 32) == 'v' && getenv("WAYLAND_DISPLAY"))) { used(s); wf_tell(s, TYPE, e->kind == UI_KEY ? c : 0, e->kind == UI_TEXT ? c : 0, e->mods & 15, e->b); return OURS; }
+    if (e->kind == UI_KEY && c == ESCAPE) { wf_tell(s, TYPE, ESCAPE, 0, 0, 0); wf_let_go(w); w->tell_keys = false; return TAKES_KEYS; }
     if (control && c > ' ' && c < 127 && !strchr("zxcvay", c | 32)) return THEIRS;
     used(s);
     if (control && (c | 32) == 'v' && getenv("WAYLAND_DISPLAY")) { paste(w, s); return OURS; }
@@ -127,17 +140,14 @@ static Whose whose(Window *w, const HostEvent *e) {
 // Called with what `ui` is about to read. Gives how many of these are left.
 uint64_t webferatu_hear(uint64_t window, HostEvent *all, size_t room, uint64_t count) {
     enum { LEFT = -16 };
-    wf_pump_pictures();
+    wf_pump(window);
     Window *w = wf_window(window);
-    if (!w) return count;
-    wf_pump(w);
-    w = wf_window(window);
-    if (!w) return count;
     uint64_t to = 0;
     for (uint64_t i = 0; i < count; i++) {
         HostEvent e = all[i];
         // Our own line has woken `ui`.
-        if (!e.kind && (e.a == w->wire.fd || e.a == w->timer)) continue;
+        if (!e.kind && wf_is_ours(e.a)) continue;
+        if (!w) { all[to++] = e; continue; }
         Whose is = whose(w, &e);
         HostEvent said = { .mods = e.mods & 15, .t_ns = e.t_ns };
         if (is == GIVES_KEYS) { said.kind = UI_BLUR; all[to++] = said; continue; }
@@ -153,6 +163,12 @@ uint64_t webferatu_hear(uint64_t window, HostEvent *all, size_t room, uint64_t c
         }
         if (is == THEIRS || is == TAKES_KEYS) all[to++] = e;
     }
+    if (!w) return to;
+    int told = 0;
+    while (told < w->left_count && to < room) all[to++] = w->left[told++];
+    w->left_count -= told;
+    memmove(w->left, w->left + told, (size_t)w->left_count * sizeof *w->left);
+    if (w->left_count) blood_linux_wake_ui();
     if (w->tell_keys && to < room) { w->tell_keys = false; all[to++] = (HostEvent){ .kind = UI_FOCUS }; }
     return to;
 }

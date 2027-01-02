@@ -3,7 +3,7 @@ namespace webferatu
 
 @derive(Eq, Show)
 pub enum Store {
-    /// On disk, for all panels of this app with the same name. What a person signed in to is still there after the app starts again. Needs macOS 14 or Windows.
+    /// On disk, for all panels of this app with the same name. What a person signed in to is still there after the app starts again. Needs macOS 14, Windows or Linux.
     Named { name: str }
     /// For this panel and the windows that it opens, until they are closed.
     Memory
@@ -13,7 +13,7 @@ pub struct Panel {
     pub store: Store = .Named { name: "panels" }
     pub zoom: f32 = 1.0
     pub radius: f32 = 0.0
-    /// What the page sees as the name of the browser, after that of the engine. `None`: that of Safari, on Windows of Edge, as some sites refuse a name they do not know.
+    /// What the page sees as the name of the browser, after that of the engine. `None`: that of Safari, on Windows that of Edge, as some sites refuse a name they do not know.
     pub browser: Option<str> = .None
     /// For `Widgets.act`.
     pub hands: Hands = .Free
@@ -76,7 +76,7 @@ pub enum Do { Go { how: Go }, See { ticket: u32 }, Pick { on: bool }, Reply { n:
 /// The engine counts the panels that a page opens from here. Ours begin at 1.
 const OPENED: u32 = 0x4000_0000
 
-struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, shown: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [], acts: Vec<(u32, Act)> = [], begun: u32 = 0, taken: bool = false, finds: Vec<u32> = [], looked: u32 = 0, read: u32 = 0 }
+struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, shown: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [], acts: Vec<(u32, Act)> = [], begun: u32 = 0, taken: bool = false, finds: Vec<u32> = [], looked: u32 = 0, read: u32 = 0, picture: Drawn = Drawn {} }
 
 fn Widgets.tab(w: Widgets, id: Id) -> Option<u64> {
     for i in 0..w.tabs.len() { if w.tabs[i].id == id { return .Some(i) } }
@@ -97,6 +97,14 @@ pub fn Widgets.browse(mut w: Widgets, address: str, move panel: Panel) -> Id {
 pub fn Widgets.fill<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
     let .Some(i) = w.tab(id) else { return }
     let round = v.style(ui.Style { radius: w.tabs[i].panel.radius })
+    if DRAWN && w.tabs[i].shown && !w.tabs[i].picture.images.is_empty() {
+        let cut = v.style(ui.Style { radius: w.tabs[i].panel.radius, clip_children: true })
+        v.stack(key, ui.Box { w: .Fill, h: .Fill, style: cut }) { mut v =>
+            v.surface_styled("page", SURFACES + id.n, .Fill, .Fill, round)
+            v.col("picture", ui.Box { w: .Fill, h: .Fill }) { mut v => show(w.tabs[i].picture, mut v) }
+        }
+        return
+    }
     if !UNDER { v.surface_styled(key, SURFACES + id.n, .Fill, .Fill, round); return }
     let ground = if w.tabs[i].shown { v.style(ui.Style { radius: w.tabs[i].panel.radius, vibrancy: true }) } else { round }
     v.col(key, ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, .Fill, round) }
@@ -209,6 +217,7 @@ fn Widgets.leave_window(mut w: Widgets) {
         w.closes.push(Spot { window: w.window, n: w.tabs[i].id.n })
         w.tabs[i].live = false
         w.tabs[i].shown = false
+        w.tabs[i].picture = Drawn {}
         w.tabs[i].looked = 0
         w.tabs[i].stopped = .None
         w.no_runs(i, "the window was closed")
@@ -246,6 +255,8 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
         .Wants { ticket, secret, on, site, frame } => w.wants(i, ticket, secret, move on, move site, move frame)
         .Pressed { ticket } => w.tabs[i].begun = ticket
         .Taken => w.taken_over(i)
+        .Drawn { picture } => { w.tabs[i].picture = move picture; w.stale = true }
+        .Redrawn => w.redrawn = true
         .Shown { on } => { w.tabs[i].shown = on; w.stale = true }
         .Closed => { w.close_tab(i); w.told.push(Event { id, what: .Closed }) }
         .Told { what } => match move what {

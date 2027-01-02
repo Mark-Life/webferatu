@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "helper.h"
+#include "panel.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <math.h>
@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -20,19 +21,35 @@ Wire wf_wire = { .fd = SOCKET };
 static Page *pages;
 // Why there is no engine, or nothing.
 static const char *missing;
-static bool pushes;
+static bool pushes, for_panels;
+static mode_t old_umask;
+int wf_old_umask(void) { return (int)old_umask; }
 
 Page *wf_pages(void) { return pages; }
 
 // The pages go with us, also one in an endless loop: all are in our group.
-_Noreturn static void leave(void) { kill(0, SIGKILL); _exit(0); }
+_Noreturn static void leave_now(void) { kill(0, SIGKILL); _exit(0); }
+
+// The pages of panels too, but the process that writes what they stored ends by itself, when the line to us does.
+static int is_over(void *data) { (void)data; _exit(0); }
+static void leave(void) {
+    // WebKit writes the values of a page half a second later.
+    enum { LAST_WORDS = 800 };
+    static bool leaves;
+    if (!for_panels || missing) leave_now();
+    if (leaves) return;
+    leaves = true;
+    wf_hold_stores();
+    for (Page *p = pages; p; p = p->next) if (p->view) { wf_end_files(p); webkit_web_view_terminate_web_process(p->view); }
+    g_timeout_add(LAST_WORDS, is_over, NULL);
+}
 
 uint64_t wf_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000; }
 
 static int push(int fd, int what, void *data) {
     (void)fd; (void)what; (void)data;
     bool all = wf_flush(&wf_wire);
-    if (wf_wire.over) leave();
+    if (wf_wire.over) { leave(); return 0; }
     if (all) pushes = false;
     return !all;
 }
@@ -40,7 +57,7 @@ static int push(int fd, int what, void *data) {
 static void send_it(Head h, const char *text, int fd) {
     wf_send(&wf_wire, h, text, fd);
     bool all = wf_flush(&wf_wire);
-    if (wf_wire.over) leave();
+    if (wf_wire.over) { leave(); return; }
     if (!all && !pushes && !missing) { pushes = true; g_unix_fd_add(SOCKET, G_OUT, push, NULL); }
 }
 
@@ -119,7 +136,7 @@ static void look_for_floods(void) {
         wf_stop_for(worst, CRASHED, "error:webferatu: the page was ended, as it talks faster than it can be read");
         webkit_web_view_terminate_web_process(worst->view);
         for (Page *p = pages; p; p = p->next) p->talked = p->strays = 0, p->behind = p->pace = p->since = 0;
-    } else if (used.own + used.shared > END + 3 * painted) leave();
+    } else if (used.own + used.shared > END + 3 * painted) leave_now();
     if (now - halved < 1000) return;
     halved = now;
     for (Page *p = pages; p; p = p->next) p->strays /= 2;
@@ -153,24 +170,58 @@ static void close_page(Page *p) {
     free(p);
 }
 
-static void open_page(Head h, const char *html) {
-    Page *p = wf_page(h.n);
-    if (p) close_page(p);
-    p = calloc(1, sizeof *p);
-    if (!p) return;
-    int what = (int)h.a;
-    p->n = h.n; p->online = what & NETWORK; p->local = what & LOCALHOST; p->dark = what & DARK; p->for_picture = what & FOR_PICTURE; p->html = strndup(html, h.len);
-    p->next = pages; pages = p;
-    if (!missing) { wf_open(p); return; }
+Page *wf_new_page(uint32_t n) {
+    Page *p = calloc(1, sizeof *p);
+    if (p) { p->n = n; p->next = pages; pages = p; }
+    return p;
+}
+
+static bool no_engine(Page *p) {
+    if (!missing) return false;
     char why[300];
     snprintf(why, sizeof why, "webferatu: no WebKitGTK 4.1 that works here: %s", missing);
     wf_line(p, "error", why);
     wf_say(p, STOPPED, NO_ENGINE, 0, 0, 0, NULL);
     close_page(p);
+    return true;
+}
+
+static void open_page(Head h, const char *html) {
+    Page *p = wf_page(h.n);
+    if (p) close_page(p);
+    if (!(p = wf_new_page(h.n))) return;
+    int what = (int)h.a;
+    p->online = what & NETWORK; p->local = what & LOCALHOST; p->dark = what & DARK; p->for_picture = what & FOR_PICTURE; p->html = strndup(html, h.len);
+    if (!no_engine(p)) wf_open(p);
+}
+
+// Nothing that only this process knows is lost then.
+static int rests(void *data) { (void)data; if (!pages && !wf_keeps_signs()) leave(); return 0; }
+
+static void for_panel(Head h, const char *text) {
+    enum { RESTS_AFTER = 10000 };
+    Page *p = wf_page(h.n);
+    char *own = malloc(h.len + 1);
+    if (!own) return;
+    memcpy(own, text, h.len); own[h.len] = 0;
+    if (h.kind == FORGET) { if (!missing) wf_forget_store(own); }
+    else if (h.kind == BROWSE) {
+        const char *browser = own + strlen(own) + 1;
+        if ((p = wf_new_page(h.n)) && !no_engine(p)) wf_browse(p, own, browser, browser + strlen(browser) + 1);
+    } else if (p && p->panel && !p->dead) switch (h.kind) {
+        case GO: wf_go(p, (int)h.a, own); break;
+        case REPLY: wf_reply(p, (uint32_t)h.a, (int)h.b, own, h.len); break;
+        case STOP_FILE: wf_stop_file(p, (uint32_t)h.a); break;
+        case WAITS: wf_waits(p, (uint32_t)h.a, h.b); break;
+        default: break;
+    }
+    if (h.kind == CLOSE) { if (p) close_page(p); if (!missing) g_timeout_add(RESTS_AFTER, rests, NULL); }
+    free(own);
 }
 
 static void hear(Head h, const char *text) {
     if (h.kind == OPEN) { open_page(h, text); return; }
+    if (h.kind >= BROWSE || (h.kind == CLOSE && for_panels)) { for_panel(h, text); return; }
     Page *p = wf_page(h.n);
     if (!p) return;
     if (h.kind == END) wf_say(p, DROPPED, 1, 0, 0, 0, NULL);
@@ -188,8 +239,8 @@ static void hear(Head h, const char *text) {
         }
         case GROUND: p->ground = (Rgba){ h.a, h.b, h.c, h.d }; gtk_widget_queue_draw(p->view); break;
         case MOVE: case PRESS: case RELEASE: case LEAVE: wf_mouse(p, (int)h.kind, h.a, h.b, (uint32_t)h.c, (uint32_t)h.d); break;
-        case WHEEL: wf_wheel(p, h.a, (uint32_t)h.b); break;
-        case TYPE: wf_type(p, (uint32_t)h.a, (uint32_t)h.b, (uint32_t)h.c); break;
+        case WHEEL: wf_wheel(p, h.a, h.c, (uint32_t)h.b); break;
+        case TYPE: wf_type(p, (uint32_t)h.a, (uint32_t)h.b, (uint32_t)h.c, h.d); break;
         case KEYS: wf_keys(p, h.a != 0); break;
         case PASTE: { char *own = strndup(text, h.len); if (own) wf_paste(p, own); free(own); break; }
         case TAKEN: p->taken_by_app = false; if (p->dirty.w > 0) gtk_widget_queue_draw(p->view); break;
@@ -212,8 +263,9 @@ static bool listen_once(void) {
 static int arrives(int fd, int what, void *data) {
     (void)fd; (void)what; (void)data;
     // The app has ended.
-    if (!listen_once()) leave();
-    return 1;
+    if (listen_once()) return 1;
+    leave();
+    return 0;
 }
 
 static int watch(void *data) { (void)data; for (Page *p = pages; p; p = p->next) wf_watch(p); return 1; }
@@ -258,6 +310,8 @@ static const char *begin(bool for_pictures) {
 
 _Noreturn void wf_help(void) {
     bool for_pictures = !strcmp(getenv(HELPER), PICTURES);
+    for_panels = !strcmp(getenv(HELPER), TABS);
+    if (for_panels) old_umask = umask(077);
     unsetenv(HELPER);
     prctl(PR_SET_NAME, "webferatu");
     fcntl(SOCKET, F_SETFD, FD_CLOEXEC);

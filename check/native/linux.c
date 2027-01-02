@@ -69,7 +69,7 @@ void check_front(uint64_t h) {
 uint32_t check_visible(uint64_t h) { XWindow w = 0; int how; if (!begin()) return 0; CALL(int, XGetInputFocus, (Display *, XWindow *, int *), x, &w, &how); return w == window(); }
 // A widget has the keys.
 uint32_t check_focused(uint64_t h) { Window *w = wf_window(h); return w && w->keys; }
-static Slot *last_slot(uint64_t h) { Slot *found = NULL; for (Slot *s = wf_slots(); s; s = s->next) if (s->window == h) found = s; return found; }
+static Slot *last_slot(uint64_t h) { Slot *found = NULL; for (Slot *s = wf_slots(); s; s = s->next) if (s->window == h && !s->tab) found = s; return found; }
 float check_where(uint64_t h, uint32_t what) {
     Slot *s = last_slot(h);
     return s ? (const float[]){ s->page.x, s->page.y, s->page.w, s->page.h }[what & 3] : -1;
@@ -221,6 +221,21 @@ static uint32_t time_of(pid_t pid) {
     if (f) fclose(f);
     return (uint32_t)((user + kernel) * 100 / (unsigned long)sysconf(_SC_CLK_TCK));
 }
+// Of the pages of this helper the one that has worked most: WebKit keeps another one ready.
+pid_t linux_page(pid_t helper) {
+    DIR *all = opendir("/proc");
+    pid_t best = 0;
+    uint32_t most = 0;
+    for (struct dirent *e; all && (e = readdir(all));) {
+        pid_t pid = atoi(e->d_name); char name[64] = "";
+        if (pid <= 0 || !parent_of(pid, name) || strncmp(name, "WebKitWebProces", 15) || !is_in(pid, helper)) continue;
+        uint32_t worked = time_of(pid) + 1;
+        if (worked > most) { most = worked; best = pid; }
+    }
+    if (all) closedir(all);
+    return best;
+}
+bool linux_alive(pid_t pid) { return pid > 0 && !kill(pid, 0) && !is_dead(pid); }
 static bool knows(pid_t pid, const uint8_t *text, size_t len) {
     static char all[1 << 20];
     char path[64];
@@ -253,7 +268,7 @@ static uint32_t sum_of(uint32_t what, const uint8_t *text, size_t len) {
 }
 uint32_t linux_sum(uint32_t what) { return sum_of(what, NULL, 0); }
 uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) {
-    Window *w = wf_window(h);
+    Helper *w = wf_helper_now(h, FOR_WIDGETS);
     if (what == CLICKS) { pthread_t t; return !pthread_create(&t, NULL, clicks, NULL) && !pthread_detach(t); }
     if (what == HELPER_MEGABYTES) return w ? linux_megabytes(w->pid) : 0;
     if (what == STOPS) return w && !kill(w->pid, SIGSTOP);
@@ -275,4 +290,9 @@ uint32_t linux_kill_pages(pid_t helper) {
     if (all) closedir(all);
     return killed;
 }
-uint32_t check_kill(uint64_t h) { Window *w = wf_window(h); return w ? linux_kill_pages(w->pid) : 0; }
+uint32_t check_kill(uint64_t h) {
+    Helper *w = NULL;
+    for (Slot *s = wf_slots(); s && !w; s = s->next) if (s->window == h && s->tab) w = s->by;
+    if (!w) w = wf_helper_now(h, FOR_WIDGETS);
+    return w && linux_kill_pages(w->pid);
+}

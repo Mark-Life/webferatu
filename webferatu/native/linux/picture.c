@@ -14,8 +14,7 @@ void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t 
 void webferatu_wait(double seconds) {
     enum { MOST = 64 };
     struct pollfd all[MOST];
-    nfds_t n = 0;
-    for (Window *w = wf_windows(); w && n < MOST; w = w->next) all[n++] = (struct pollfd){ w->wire.fd, (short)(POLLIN | (w->wire.out_len ? POLLOUT : 0)), 0 };
+    nfds_t n = (nfds_t)wf_lines(all, MOST);
     poll(all, n, (int)(seconds * 1000));
-    wf_pump_pictures();
+    wf_pump(0);
 }

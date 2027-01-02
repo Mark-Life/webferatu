@@ -22,27 +22,38 @@ static bool is_for_helper(const char *v) {
 __attribute__((constructor)) static void maybe_help(void) { if (getenv(HELPER)) wf_help(); }
 
 // Waits for its end, so that nothing of it stays. One that does not end by itself is ended, with its pages.
+// The one with the panels leaves first, and WebKit then writes what sites have stored.
+typedef struct { pid_t pid; bool slow; } Ends;
 static void *bury(void *data) {
     enum { PATIENCE = 50, EACH = 100000 };
-    pid_t pid = (pid_t)(intptr_t)data;
-    for (int i = 0; i < PATIENCE; i++) { if (waitpid(pid, NULL, WNOHANG)) return NULL; usleep(EACH); }
-    kill(-pid, SIGKILL);
-    waitpid(pid, NULL, 0);
+    Ends e = *(Ends *)data;
+    free(data);
+    bool gone = false;
+    for (int i = 0; i < PATIENCE; i++) {
+        gone = gone || waitpid(e.pid, NULL, WNOHANG);
+        if (gone && (!e.slow || kill(-e.pid, 0))) return NULL;
+        usleep(EACH);
+    }
+    kill(-e.pid, SIGKILL);
+    if (!gone) waitpid(e.pid, NULL, 0);
     return NULL;
 }
-void wf_helper_ends(pid_t pid) {
+void wf_helper_ends(pid_t pid, bool slow) {
     pthread_t t;
-    if (!pthread_create(&t, NULL, bury, (void *)(intptr_t)pid)) pthread_detach(t);
+    Ends *e = malloc(sizeof *e);
+    if (!e) return;
+    *e = (Ends){ pid, slow };
+    if (!pthread_create(&t, NULL, bury, e)) pthread_detach(t);
 }
 
-pid_t wf_start_helper(int line, bool for_pictures) {
+pid_t wf_start_helper(int line, int kind) {
     size_t count = 0;
     while (environ[count]) count++;
     char **env = calloc(count + 2, sizeof *env);
     if (!env) return -1;
     size_t at = 0;
     for (size_t i = 0; i < count; i++) if (is_for_helper(environ[i])) env[at++] = environ[i];
-    env[at] = for_pictures ? HELPER "=" PICTURES : HELPER "=1";
+    env[at] = (char *[]){ HELPER "=1", HELPER "=" PICTURES, HELPER "=" TABS }[kind];
     posix_spawn_file_actions_t files;
     posix_spawnattr_t how;
     sigset_t none, all;
