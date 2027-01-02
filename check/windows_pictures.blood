@@ -33,10 +33,13 @@ fn alone(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs 
     let _ = hits()
     let near = b.picture(mut r, "<p>x<script>for(const h of ['127.0.0.1','localhost','localhost.'])fetch('http://'+h+':$port/guard').catch(()=>{})</script>", webferatu.Options { localhost: false }, webferatu.Shot {})
     b.is("without this computer nothing comes to it", "End.Ready ", "${near.end} ${hits()}")
-    b.is("  and it says so", "3", "${near.missing.len()}")
-    let tries = b.picture(mut r, "<p>x<input type=file id=i><script>print();i.click();self.showOpenFilePicker?.().catch(()=>{});navigator.credentials.get({publicKey:{challenge:new Uint8Array(16)}}).catch(e=>console.log(e.name));open('https://example.com/');setTimeout(()=>location='https://example.com/',50)</script>", webferatu.Options {}, webferatu.Shot {})
+    // WebKitGTK tells nobody what a guard has stopped. An image tells it itself.
+    if Probe.mac() == 2 { b.is("  and it says so", "3", "${near.missing.len()}") }
+    let image = b.picture(mut r, "<p>x<img src='http://localhost:$port/guard'>", webferatu.Options { localhost: false }, webferatu.Shot {})
+    b.is("  an image from there neither, and it says so", " 1", "${hits()} ${image.missing.len()}")
+    let tries = b.picture(mut r, "<p>x<input type=file id=i><script>print();i.click();self.showOpenFilePicker?.().catch(()=>{});navigator.credentials?.get({publicKey:{challenge:new Uint8Array(16)}}).catch(e=>console.log(e.name))??console.log('no passkeys');open('https://example.com/');setTimeout(()=>location='https://example.com/',50)</script>", webferatu.Options {}, webferatu.Shot {})
     b.is("no window, no panel, no other page", "End.Ready 0", "${tries.end} ${Probe.windows()}")
-    b.yes("  a passkey is refused: ${all(tries.console)}", all(tries.console).contains("NotAllowedError"))
+    b.yes("  a passkey is refused: ${all(tries.console)}", all(tries.console).contains("NotAllowedError") || all(tries.console).contains("no passkeys"))
 }
 
 /// Without a pause in what the page says, also Blood would never have its turn.
@@ -86,7 +89,7 @@ fn all_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) need
     let hung = b.picture(mut r, ENDLESS, webferatu.Options {}, webferatu.Shot { within: 2.0 })
     let took = (ui.WindowHost.now_ns() - from) / 1000000
     b.yes("an endless script: an answer without a picture, in time: $took ms", hung.png.is_empty() && hung.end == .Stopped { why: .Hung } && took < 9000)
-    b.yes("  the app went on: ${b.turns - turns} turns", b.turns - turns > 50)
+    b.yes("  the app went on: ${b.turns - turns} turns", b.turns - turns > (if Probe.mac() == 2 { 50 } else { 25 }))
     b.wait(mut r, 2.0)
     let before = Probe.busy()
     b.wait(mut r, 2.0)

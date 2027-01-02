@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 30] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "floods"]
+const PARTS: [str; 32] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "drags", "leftovers", "floods"]
 
 /// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | ask | act | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
 /// On Windows `webferatu-check [FOLDER [demo | PART...]]`, with pictures in the folder. On Linux too, without `demo`.
@@ -80,6 +80,8 @@ pub fn main() -> u8 {
                     "act" => act(mut b, mut r)
                     "hands" => hands(mut b, mut r)
                     "rows" => rows(mut b, mut r)
+                    "drags" => drags(mut b, mut r)
+                    "leftovers" => leftovers(mut b, mut r)
                     "floods" => floods(mut b, mut r)
                     "asks" => asks(mut b, mut r)
                     "aim" => aim(mut b, mut r)

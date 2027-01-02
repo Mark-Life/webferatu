@@ -6,6 +6,9 @@
 @interface WFBrowser : WKWebView
 @property (nonatomic, weak) WFPanel *panel;
 @property (nonatomic) NSEvent *given;
+// Not 0: WebKit still has events of an agent, and what they begin may come yet. `right`: a right button was among them.
+@property (nonatomic) uint64_t owed;
+@property (nonatomic) bool right;
 @end
 
 @interface WFPanel : WFPlace <WKNavigationDelegate, WKUIDelegate>
@@ -29,6 +32,8 @@
 @property (nonatomic) uint32_t looks, first;
 @property (nonatomic) WFPointer *pointer;
 @property (nonatomic) WFHands *hands;
+// The person has looked for words. `strayed`: since the last click of the agent, so its keys would go to these.
+@property (nonatomic) bool sought, strayed;
 // When a person last used the page.
 @property (nonatomic) double person;
 // What the page waits for, by number. `waiting`: who else waits for the same. `refused`: what got a no.
@@ -103,7 +108,9 @@ void wf_shoot(WKWebView *p, NSRect r, void (^then)(NSData *png, NSSize size));
 @interface WFPanel (Acts)
 - (void)used_by_person;
 - (void)ends_acting;
+// Also until WebKit has handled the last event of an act that is over.
 - (bool)agent_works;
+- (void)agent_handled;
 // A menu or a window came by its act.
 - (void)agent_opened;
 @end

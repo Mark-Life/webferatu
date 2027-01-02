@@ -1,0 +1,73 @@
+/// On Linux: pages that say more than their helper can read. What is not read yet lies in its memory, and all pages need it.
+namespace webferatu.check
+
+/// `true`: always reaches the limit of the helper. A quick machine can keep up with the others: `webferatu.save` has a brake, and short words take the page long too.
+const LOUD: [(str, str, bool); 4] = [
+    ("saves", "webferatu.save(n+++s)", false)
+    ("speaks to the door itself", "door.postMessage(n+++s)", true)
+    ("does so in text that begins with a zero", "door.postMessage('\\0'+n+++s)", true)
+    ("does so in short words", "for(let i=0;i<1000;i++)door.postMessage('x'.repeat(900))", false)
+]
+
+/// The limit is 1024 MB of the helper's own memory. `Probe.linux` also counts what it shares, 115 to 117 MB here.
+const UNDER_LIMIT: u32 = 1200
+
+/// Says much, but never more than can be read.
+const HONEST: str = "<p>x<script>let n=0;setInterval(()=>{for(let i=0;i<10;i++)webferatu.send({n,s:'x'.repeat(90000)});n++},50)</script>"
+
+/// The line to the app is full, and three more pages have their first picture, each in a file that goes over that line.
+fn full_line(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let loud = b.show(mut r, "<p>x<script>setInterval(()=>{for(let i=0;i<5;i++)webferatu.send('x'.repeat(90000))},10)</script>", webferatu.Options {})
+    let ids: Vec<webferatu.Id> = [loud]
+    for n in 0..3u64 { ids.push(b.web.open("<p id=p>$n", webferatu.Options {})) }
+    for id in ids { if id != loud { b.page.show.push(id) } }
+    r.invalidate(ui.app.MAIN)
+    for _ in 0..20u64 { b.turn(mut r) }
+    sleeps(3.0)
+    for id in ids { b.is("the app read nothing for 3 seconds, and the widget goes on", "1", b.ask(mut r, id, "return 1")) }
+    for id in ids { b.web.close(id) }
+    b.page.show = []
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+    b.seen.clear()
+}
+
+/// Large pictures take more memory than pages may fill with talk, and all is late then.
+fn large_and_calm(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let ids: Vec<webferatu.Id> = []
+    for _ in 0..5u64 { ids.push(b.web.picture("<div style='height:6200px;background:linear-gradient(red,blue)'><b id=a>x</b></div><script>let n=0;setInterval(()=>{a.textContent=n++;console.log('hello '+n)},100)</script>", webferatu.Options { height: .Fit { most: 16000.0 } }, webferatu.Shot { width: 4000.0, within: 8.0 })) }
+    let ended: u64 = 0
+    for id in ids {
+        let p = b.picture_from(mut r, id) ?? nothing()
+        b.say("${p.end}, ${p.png.len()} bytes, ${all(p.errors)}")
+        if all(p.errors).contains("webferatu") || p.end == (webferatu.End.Stopped { why: .Crashed }) { ended += 1 }
+    }
+    b.is("five pictures of 25 million pixels at once: no page is ended for its talk", "0", "$ended")
+}
+
+fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for (name, script, around) in LOUD {
+        b.seen.clear()
+        let calm = b.web.open("<p>calm", webferatu.Options {})
+        let honest = b.web.open(HONEST, webferatu.Options {})
+        let id = b.show(mut r, "<p>x<script>const s='x'.repeat(900000),door=webkit.messageHandlers.webferatu;let n=0;setTimeout(()=>setInterval(()=>{const t=Date.now();while(Date.now()-t<40)$script},0),300)</script>", webferatu.Options {})
+        b.page.show = [id, calm, honest]
+        r.invalidate(ui.app.MAIN)
+        let _ = b.ask(mut r, calm, "return 1")
+        let (most, from) = (0u32, ui.WindowHost.now_ns())
+        while b.web.stopped(id) is .None && ui.WindowHost.now_ns() - from < 15000000000 { b.wait(mut r, 0.1); most = std.num.max(most, Probe.linux(window, 0, "")) }
+        let ended = b.web.stopped(id) == .Some(.Crashed)
+        b.yes("a page that $name without end: ended $ended after ${(ui.WindowHost.now_ns() - from) / 1000000} ms, its helper had at most $most MB", most > 0 && most < 2500 && (ended || (!around && most < UNDER_LIMIT)))
+        b.yes("  the app hears why", !ended || b.count(id, { w => if w is .Console { text, .. } { text.contains("was ended") } else { false } }) == 1)
+        b.is("  the calm one beside it goes on", "1", b.ask(mut r, calm, "return 1"))
+        let said = b.ask(mut r, honest, "return n>0")
+        b.is("  so does one that says much", "true, not stopped", "$said, ${if b.web.stopped(honest) is .Some(why) { "$why" } else { "not stopped" }}")
+        b.web.close(id)
+        b.yes("  and the memory comes back", b.until_true(mut r) { Probe.linux(window, 0, "") < 700 })
+        for one in [calm, honest] { b.web.close(one) }
+        b.page.show = []
+        r.invalidate(ui.app.MAIN)
+        b.wait(mut r, 0.5)
+    }
+    b.seen.clear()
+}

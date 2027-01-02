@@ -49,6 +49,8 @@ pub enum Note {
     /// The page has this act now, so it is done, whatever comes.
     Pressed { ticket: u32 }
     Taken
+    /// 0: no, 1: yes, 2: nobody knows, and `why`.
+    Found { ticket: u32, how: u32, why: str }
     /// No bytes: the page gave none.
     Picture { png: Vec<u8>, width: f32, height: f32, end: End }
 }
@@ -130,6 +132,9 @@ pub extern service Native {
     fn text(window: u64, mut out: [u8]) = "webferatu_text"
 }
 
+/// Behind the kinds of `order`. A system that cannot find answers it as an act that it cannot do.
+const FIND: u32 = 10
+
 fn bit(b: bool) -> u32 { if b { 1 } else { 0 } }
 fn rgb(c: ui.Color) -> i64 { (ui.linear_to_srgb_u8(c.r).to_i64() << 16) | (ui.linear_to_srgb_u8(c.g).to_i64() << 8) | ui.linear_to_srgb_u8(c.b).to_i64() }
 fn box4(r: ui.Rect) -> Box4 { Box4 { x: r.x, y: r.y, w: r.w, h: r.h } }
@@ -149,7 +154,7 @@ pub layer Engine.System: Engine needs { Native } {
         Native.browse(at.window, at.n, match panel.store { .Named { name } => name.clone(), .Memory => "" }, panel.browser ?? "", address) == 1
     }
     fn ask(at: Spot, what: Do) -> () {
-        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Reply { n, with } => { let (how, text) = coded(with); Native.reply(at.window, at.n, n, how, text) }, .StopFile { n } => Native.stop_file(at.window, at.n, n), .Act { ticket, act, read, asks } => { let o = order(act); Native.act(at.window, at.n, ticket, read, bit(asks), o.kind, o.x, o.y, o.a, o.b, o.text) }, .Allow { ticket, yes } => Native.allow(at.window, at.n, ticket, bit(yes)), .Hands { how } => Native.hands(at.window, at.n, match how { .Free => 0, .Asks => 1, .Off => 2 }), .Go { how } => match how {
+        match what { .See { ticket } => Native.see(at.window, at.n, ticket), .Pick { on } => Native.pick(at.window, at.n, bit(on)), .Reply { n, with } => { let (how, text) = coded(with); Native.reply(at.window, at.n, n, how, text) }, .StopFile { n } => Native.stop_file(at.window, at.n, n), .Act { ticket, act, read, asks } => { let o = order(act); Native.act(at.window, at.n, ticket, read, bit(asks), o.kind, o.x, o.y, o.a, o.b, o.text) }, .Find { ticket, text, back } => Native.act(at.window, at.n, ticket, 0, 0, FIND, -1.0, -1.0, if back { 1.0 } else { 0.0 }, 0.0, "\u{1f}${plain(text)}"), .Allow { ticket, yes } => Native.allow(at.window, at.n, ticket, bit(yes)), .Hands { how } => Native.hands(at.window, at.n, match how { .Free => 0, .Asks => 1, .Off => 2 }), .Go { how } => match how {
             .To { address } => Native.go(at.window, at.n, 0, address)
             .Back => Native.go(at.window, at.n, 1, "")
             .Forward => Native.go(at.window, at.n, 2, "")
@@ -223,8 +228,9 @@ fn note(h: Head, move text: str) -> Note {
         27 => { let p = text.split("\u{1f}"); for _ in p.len()..3 { p.push("") }; .Wants { ticket: h.a.to_u32(), secret: h.b == 1.0, on: p[0].clone(), site: p[1].clone(), frame: p[2].clone() } }
         28 => .Pressed { ticket: h.a.to_u32() }
         26 => .Taken
-        29 => .Drawn { picture: drawn_of(h.a, h.b, h.c, text) }
-        30 => .Redrawn
+        29 => .Found { ticket: h.a.to_u32(), how: h.b.to_u32(), why: move text }
+        30 => .Drawn { picture: drawn_of(h.a, h.b, h.c, text) }
+        31 => .Redrawn
         24 => .File { n: h.a.to_u32(), load: load_of(h.b.to_u64(), h.c, h.d, move text) }
         _ => .Told { what: line(move text) }
     }

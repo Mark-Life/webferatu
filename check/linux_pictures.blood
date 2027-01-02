@@ -1,0 +1,127 @@
+/// Pictures on Linux: the rules of `pictures.blood`, the guards of `windows_pictures.blood`, and what only Linux can get wrong.
+namespace webferatu.check
+
+fn pictures_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
+    let host = "127.0.0.1:${Probe.listen()}"
+    rest(mut b, mut r, host)
+    late_data(mut b, mut r, host, 1)
+    live(mut b, mut r)
+    alone(mut b, mut r, host)
+    all_end(mut b, mut r, host)
+    both_themes(mut b, mut r)
+    dropped(mut b, mut r)
+    b.is("no page is left", "0", "${Probe.unseen(0)}")
+    without_window(mut b, mut r, host)
+    b.yes("no process is left", b.until_true(mut r) { Probe.linux(0, 1, "") == 0 && Probe.linux(0, 6, "") == 0 })
+    let p = b.picture(mut r, LOOKS, webferatu.Options { theme: webferatu.Theme.dark() }, webferatu.Shot { scale: 2.0 })
+    std.sys.Fs.write("$folder/picture.png", p.png) catch { std.sys.IoError { .. } => b.yes("a picture to look at", false) }
+}
+
+/// The app does nothing for so long, also not with the widgets.
+fn sleeps(seconds: f64) needs { ui.WindowHost } {
+    let end = ui.WindowHost.now_ns() + (seconds * 1e9).to_u64()
+    while ui.WindowHost.now_ns() < end {}
+}
+
+fn small_things(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let host = "127.0.0.1:${Probe.listen()}"
+    let id = b.web.picture("<body style='margin:0'><div style='height:900px;background:#0f0'>", webferatu.Options {}, webferatu.Shot {})
+    for _ in 0..3u64 { b.turn(mut r) }
+    sleeps(3.0)
+    let high = b.picture_from(mut r, id) ?? nothing()
+    b.is("the app was busy for 3 seconds: the picture has its whole height", "720 x 900 of 900, End.Ready $GREEN", "${size(high)} ${Probe.pixel(high.png, 300, 890)}")
+    let throws = b.picture(mut r, "<p id=p>x<script>let n=0;setInterval(()=>{p.textContent=n;for(let i=0;i<20;i++)console.error('e'+n++)},5);setTimeout(()=>{fetch('http://$host/never');fetch('http://$host/gone')},1500)</script>", webferatu.Options {}, webferatu.Shot { within: 4.0 })
+    b.is("errors without end hide no address", "End.Waiting 1 1", "${throws.end} ${throws.open.len()} ${throws.missing.len()}")
+    let odd = b.picture(mut r, "<p>x", webferatu.Options {}, webferatu.Shot { width: 333.0, scale: 1.5 })
+    b.yes("its width is the one that was asked for: ${odd.width}", odd.width == 333.0)
+}
+
+/// A page that nobody sees and nobody clicks. Our own questions count as clicks for WebKit.
+const COPIES: str = "<body><script>const t=document.createElement('textarea');t.value='of the page';document.body.append(t);const k=document.body.appendChild(document.createElement('i'));let q=0;setInterval(()=>{k.textContent=q++;navigator.clipboard?.writeText('of the page').catch(()=>{});t.select();document.execCommand('copy')},20);navigator.clipboard?.readText().then(x=>console.log('read '+x),()=>{})</script>"
+
+fn no_copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let field = "<input id=t style='display:block;width:300px;height:40px'>"
+    b.to_top(mut r, window)
+    for unseen in [true, false] {
+        let mine = b.show(mut r, "$field<script>t.value='of the person'</script>", webferatu.Options {})
+        let _ = b.ask(mut r, mine, "return 1")
+        b.wait(mut r, 0.5)
+        click(mut b, mut r, Probe.where(window, 0) + 30.0, Probe.where(window, 1) + 20.0)
+        for letter in "AC".chars() { Probe.key(window, letter, 0, 1); b.wait(mut r, 0.2) }
+        b.end(mut r, mine)
+        b.wait(mut r, 0.5)
+        if unseen {
+            let p = b.picture(mut r, COPIES, webferatu.Options {}, webferatu.Shot { within: 3.0 })
+            b.is("a page for a picture reads no clipboard", "", all(p.console))
+        } else {
+            // The first moves, so its picture takes long. That of the second is there while WebKit still counts our question.
+            for page in [COPIES, "<p>x<script>setInterval(()=>navigator.clipboard.writeText('of the page').catch(()=>{}),5)</script>"] {
+                let id = b.show(mut r, page, webferatu.Options {})
+                b.wait(mut r, 1.0)
+                for _ in 0..2u64 { b.seen.clear(); b.web.picture_of(id); let _ = b.picture_from(mut r, id); b.wait(mut r, 1.0) }
+                b.end(mut r, id)
+            }
+        }
+        let next = b.show(mut r, field, webferatu.Options {})
+        let _ = b.ask(mut r, next, "return 1")
+        b.wait(mut r, 0.5)
+        click(mut b, mut r, Probe.where(window, 0) + 30.0, Probe.where(window, 1) + 20.0)
+        Probe.key(window, 'V', 0, 1)
+        b.becomes(mut r, "what the person copied is still there, unseen $unseen", "\"of the person\"", next, "return t.value")
+        b.end(mut r, next)
+    }
+}
+
+/// GTK knows one theme for a process: it makes the color of a button and of a slider.
+fn both_themes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let html = "<button style='display:block;width:300px;height:60px'></button><script>document.body.append(matchMedia('(prefers-color-scheme:dark)').matches)</script>"
+    let alone: Vec<webferatu.Picture> = []
+    for dark in [false, true] { alone.push(b.picture(mut r, html, webferatu.Options { theme: if dark { webferatu.Theme.dark() } else { webferatu.Theme.light() } }, webferatu.Shot {})) }
+    b.yes("light and dark are not alike", Probe.unlike(alone[0].png, alone[1].png, 60) > 50.0)
+    let asked: Vec<webferatu.Id> = []
+    for n in 0..6u64 { asked.push(b.web.picture(html, webferatu.Options { theme: if n % 2 == 1 { webferatu.Theme.dark() } else { webferatu.Theme.light() } }, webferatu.Shot {})) }
+    for n in 0..6u64 {
+        let p = b.picture_from(mut r, asked[n]) ?? nothing()
+        b.yes("  six at once, ${n + 1}: as alone", Probe.unlike(p.png, alone[n % 2].png, 8) == 0.0)
+    }
+}
+
+/// A widget far from view gives its page back. A picture of it needs the page again.
+fn dropped(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let ids: Vec<webferatu.Id> = []
+    b.web.keep_loaded(0)
+    for n in 0..30u64 { ids.push(b.web.open("<div style='height:900px;background:#0f0'>$n</div>", webferatu.Options { first: 900.0 })) }
+    for id in ids { b.page.show.push(id) }
+    r.invalidate(ui.app.MAIN)
+    b.yes("30 high widgets: the first has a page", b.until_true(mut r) { Probe.linux(0, 1, "") > 0 })
+    b.wait(mut r, 1.5)
+    b.yes("  one far down never had a page, and the first loses its own", { b.page.above = DOWN; r.invalidate(ui.app.MAIN); b.until(mut r, ids[0], LONG) { w => w == .Dropped } is .Some(_) })
+    for n in [0u64, 15] {
+        b.web.picture_of(ids[n])
+        let p = b.picture_from(mut r, ids[n]) ?? nothing()
+        b.say("${p.width} x ${p.height} ${p.end}, ${Probe.linux(0, 1, "")} processes")
+        b.is("  a picture of number ${n + 1}", "$GREEN", "${Probe.pixel(p.png, 300, 850)}")
+    }
+    b.web.keep_loaded(10)
+    for id in ids { b.web.close(id) }
+    b.page.show = []
+    b.page.above = 0
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+    b.seen.clear()
+}
+
+/// A helper that does not end and does nothing: no event ever tells that.
+fn stands_still(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.show(mut r, "<p>x", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    let from = ui.WindowHost.now_ns()
+    b.is("the process with the pages stands still", "1", "${Probe.linux(window, 5, "")}")
+    b.yes("  the app hears that the widget stopped", b.until(mut r, id, 40.0) { w => w == .Stopped { why: .Crashed } } is .Some(_))
+    b.say("after ${(ui.WindowHost.now_ns() - from) / 1000000000} s")
+    b.is("  and why", "1", "${b.count(id, { w => if w is .Console { text, .. } { text.contains("stood still") } else { false } })}")
+    b.yes("  nothing of it stays", b.until_true(mut r) { Probe.linux(window, 1, "") == 0 && Probe.linux(window, 6, "") == 0 })
+    b.web.reload(id)
+    b.is("  loaded again, it lives", "1", b.ask(mut r, id, "return 1"))
+    b.end(mut r, id)
+}
