@@ -105,7 +105,7 @@ Early. It works with the stock `ui` of Blood 0.0.28.
 | Pictures, also as a command | yes | yes | yes, also without a screen |
 | The text that a person selected, as an event | yes | not yet | not yet |
 | Panels | yes | [yes](docs/windows.md#panels) | [yes](docs/linux.md#panels) |
-| An agent in a panel: `see`, `pick`, `act`, and `find` | yes | not yet | not yet |
+| An agent in a panel: `see`, `pick`, `act`, and `find` | yes | [all but `act`](docs/windows.md#see-pick-and-find) | not yet |
 
 What is not there yet does not break your app. On Windows an act in a panel says `Cannot`. On Linux pointing finds nothing either.
 
