@@ -92,3 +92,5 @@ float check_outline(uint64_t h, uint32_t what) {
     }
     return -1;
 }
+uint32_t check_part(const uint8_t *folder, size_t len, const uint8_t *name, size_t name_len) { return 0; }
+uint32_t check_part_ended(void) { return 2; }

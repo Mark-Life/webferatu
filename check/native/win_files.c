@@ -149,3 +149,34 @@ uint32_t check_on_disk(const uint8_t *name, size_t len) {
     free(at);
     return there;
 }
+
+// One part of this program in a second one, which writes into a file of the folder.
+static HANDLE part, part_out;
+static wchar_t part_file[MAX_PATH];
+uint32_t check_part(const uint8_t *folder, size_t len, const uint8_t *name, size_t name_len) {
+    wchar_t me[MAX_PATH], line[3 * MAX_PATH], *f = wf_wide((const char *)folder, len), *n = wf_wide((const char *)name, name_len);
+    SECURITY_ATTRIBUTES given = { sizeof given, NULL, TRUE };
+    PROCESS_INFORMATION p = { 0 };
+    GetModuleFileNameW(NULL, me, MAX_PATH);
+    swprintf(line, 3 * MAX_PATH, L"\"%ls\" \"%ls\" %ls", me, f, n);
+    swprintf(part_file, MAX_PATH, L"%ls\\%ls.txt", f, n);
+    free(f); free(n);
+    part_out = CreateFileW(part_file, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &given, CREATE_ALWAYS, 0, NULL);
+    STARTUPINFOW s = { .cb = sizeof s, .dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW, .wShowWindow = SW_SHOWNOACTIVATE, .hStdOutput = part_out, .hStdError = part_out };
+    if (part_out == INVALID_HANDLE_VALUE || !CreateProcessW(NULL, line, NULL, NULL, TRUE, 0, NULL, NULL, &s, &p)) return 0;
+    CloseHandle(p.hThread);
+    part = p.hProcess;
+    return 1;
+}
+// 0 while it runs, 1 when all was right, 2 when not.
+uint32_t check_part_ended(void) {
+    DWORD how = 1;
+    if (!part || !WaitForSingleObject(part, 0)) {
+        if (part) GetExitCodeProcess(part, &how);
+        FILE *f = _wfopen(part_file, L"rb");
+        for (int c; f && (c = fgetc(f)) != EOF;) fputc(c, stderr);
+        if (f) fclose(f);
+        return how ? 2 : 1;
+    }
+    return 0;
+}

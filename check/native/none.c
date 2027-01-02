@@ -69,6 +69,8 @@ uint32_t check_menu_bar(uint32_t on) { return 0; }
 uint32_t check_drags(void) { return 0; }
 uint32_t check_drag_ways(uint64_t h) { return 0; }
 #ifndef _WIN32
+uint32_t check_part(const uint8_t *folder, size_t len, const uint8_t *name, size_t name_len) { return 0; }
+uint32_t check_part_ended(void) { return 2; }
 uint32_t check_pointers(uint64_t h) { return 0; }
 void check_magnify(uint64_t h, float by) {}
 void check_move(uint64_t h, float x, float y) {}

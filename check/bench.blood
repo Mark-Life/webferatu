@@ -145,6 +145,9 @@ pub extern service Probe {
     fn again(name: [u8], port: u32, path: [u8]) -> u32 = "check_again"
     fn again_said(mut out: [u8]) -> u32 = "check_again_said"
     fn say(text: [u8]) = "check_say"
+    /// Windows: one part in a second program, which has no need of the mouse. 0: it runs, 1: all was right.
+    fn part(folder: [u8], name: [u8]) -> u32 = "check_part"
+    fn part_ended() -> u32 = "check_part_ended"
     fn on_disk(name: [u8]) -> u32 = "check_on_disk"
     fn remove_store(name: [u8]) = "check_remove_store"
     fn lag(window: u64, part: [u8], late: u32, beside: u32) = "check_lag"

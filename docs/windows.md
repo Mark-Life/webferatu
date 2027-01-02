@@ -16,7 +16,8 @@ The widgets and the panels run in WebView2, the browser part that Windows 11 has
 | Crash, hang, `reload`, pages far from the screen end | as on macOS, but the place is gray until the page is back |
 | Pictures: `picture`, `picture_of`, the command | as on macOS, see [below](#pictures) |
 | Panels: pages, `go`, `zoom`, stores, `forget`, all questions, downloads | as on macOS, but for [these](#panels) |
-| `see`, `pick`, `act` and `find` on a panel | `Saw` and `Picked` without anything in them and a console line, `Did` with `Cannot`, `Found` with an error |
+| `see`, `pick` and `find` on a panel | as on macOS, see [below](#see-pick-and-find) |
+| `act` on a panel | `Did` with `Cannot` |
 | The text that a person selected, as an event | never comes |
 
 Without WebView2, or when `ui` cannot draw with DirectComposition, a widget says `NotSupported`.
@@ -94,6 +95,18 @@ These would open a window of Windows or Edge that your app could not answer, so 
 - When your app starts and finds a browser of a former run that stands still, it cannot know it. Each panel says `Stopped` after 20 seconds, until somebody ends that process.
 - Not tried: a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
 
+### See, pick and find
+
+![A panel on Windows with a blue frame around a green button, where the mouse of the person is](windows-point.png)
+
+- The scripts that read a page are those of macOS, in a world of their own. Its name is a new random number at each start of your app, and Chromium tells the engine which worlds are ours. So a page, a frame or a worker cannot stand in for it.
+- The frame around what the person points at is a picture above the page, in the color that Windows has for what is selected. The page does not hear the mouse, and the picture in `Picked` does not show the frame.
+- A page in which a frame gives no answer for 4 seconds is `silent`, as on macOS.
+- What a worker asks the web for is not waited for by `see`.
+- The icon of a site is asked for by the browser, not by the page, so it is not in `missing`.
+- `find` goes through the page and then through each frame in it, and then begins again. It starts at the last place that it found.
+- Not tried: a page that is made larger with two fingers by a person, other scales than 100 %.
+
 ## Limits
 
 - The widget and the picture of `ui` are sent one after the other, and nothing ties the two. So in a scroll a widget can stand beside its place for a moment. On a virtual machine without a graphics card: in about 1 of 4 pictures of the screen, by at most 46 pixels. Not tried on a real one. Two cures were tried there, 3 runs each. To wait for the screen first (`DwmFlush`): 5 of 203 pictures, but each frame takes 47 ms in place of 32. To send just before the screen refreshes: 36 of 193 against 66 of 248 without, too little to keep.
@@ -109,8 +122,8 @@ These would open a window of Windows or Edge that your app could not answer, so 
 ## Test
 
 ```
-webferatu-check FOLDER            all, in a window on the screen, with real mouse and keys. Its pictures go into FOLDER
+webferatu-check FOLDER            all, in a window on the screen, with real mouse and keys. Its pictures go into FOLDER. The part `pictures` runs beside it in a second program
 webferatu-check FOLDER demo       pictures of the demo. Needs the web
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks, pictures, panels, astray, stores, questions, panel-keys or beside
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks, pictures, panels, astray, stores, questions, panel-keys, beside, point, aim, find, harm, ends or still
 webferatu-check FOLDER demo-panel pictures of the demo with a panel. Needs the web
 ```
