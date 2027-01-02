@@ -56,7 +56,7 @@ static void keep_from_app(void) {
 - (void)focus:(WFAct *)a in:(NSArray *)f of:(NSArray *)all again:(bool)again then:(void (^)(NSDictionary *, NSArray *))then {
     if (![self lives:a]) return;
     a.frame = f[0] == NSNull.null ? nil : f[0];
-    wf_ask(self.panel.page, a.frame, FOCUS_JS, @{ @"from": @0, @"key": [a.key isEqual:@"Space"] ? @" " : a.key, @"again": @(again), @"strayed": @(self.panel.strayed), @"must": a.must ?: NSNull.null }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, a.frame, @(FOCUS_JS), @{ @"from": @0, @"key": [a.key isEqual:@"Space"] ? @" " : a.key, @"again": @(again), @"strayed": @(self.panel.strayed), @"must": a.must ?: NSNull.null }, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
         if (!r || r[@"why"]) { [self end:a how:r ? [r[@"why"] intValue] : NOT_READY say:r ? r[@"say"] : @"the page does not answer"]; return; }
         if (!r[@"inner"]) { [self numbers:r of:a]; then(r, f); return; }
