@@ -19,8 +19,10 @@
 
 // Who has the element: `why` 0 is somebody else, 1 is gone.
 static NSString *const HAS_JS = @BASE_JS MINE "return {}";
+// What the end of a drag said during one before, as its answer told: `look` is the number of that answer.
+#define DURING "const during=globalThis[Symbol.for('webferatu.during')]??=new WeakMap;"
 // Where to click. It is moved into view first.
-static NSString *const PLAN_JS = @BASE_JS SAYS_JS MINE HIT OPENS AS
+static NSString *const PLAN_JS = @BASE_JS SAYS_JS DURING MINE HIT OPENS AS
     // A list can use its rows again: then a name stands for the same element, but for something else to who read it. `read`: the last look that the agent had when it asked.
     // A number may have changed by itself, if the agent did nothing since (`loose`) and no other element said just this.
     "if(read>=0){const now=says(e),mine=said.get(id),was=words_at(id,read),from=Math.min(read,mine?.seen??read),unknown=from<=(said.lost??-1),d=was?differ(was,now):mine&&unknown?2:0;"
@@ -29,7 +31,7 @@ static NSString *const PLAN_JS = @BASE_JS SAYS_JS MINE HIT OPENS AS
     "const what_it_is=judge(it(e));if(what_it_is.why||kind==='scroll')return what_it_is;"
     "if(P(Element,'matches')(e,':disabled')||attr(e,'aria-disabled')==='true')return {why:5,say:'it is disabled'};"
     "const l=near(e,'label'),what=opener(near(e,'select')??e)||(l&&!near(e,'a[href],button,input,select,textarea')?opener(P(HTMLLabelElement,'control')(l)):'');"
-    "const press=['click','right','drag'].includes(kind);if(what&&(kind==='click'||kind==='drag')||what==='menu'&&kind==='type')return {why:5,say:WHY[what]};const more={...what_it_is,own:!!what};if(fixed)return more;"
+    "const press=['click','right','drag'].includes(kind);if(what&&(kind==='click'||kind==='drag')||what==='menu'&&kind==='type')return {why:5,say:WHY[what]};const more={...what_it_is,own:!!what},told=kind==='drop'&&during.get(e);if(told&&told.look<=seen)more.during=told;if(fixed)return more;"
     "const BOTH='both ends are not in sight at once',boxes=()=>[...P(Element,'getClientRects')(e)].filter(b=>b.width>0&&b.height>0);let b=boxes()[0];if(!b)return {why:3,say:'it has no size'};"
     "const away=b=>b.x+b.width/2<0||b.y+b.height/2<0||b.x+b.width/2>W||b.y+b.height/2>H;if(still&&away(b))return {why:3,say:BOTH};if(!still&&(away(b)||b.bottom>H&&b.height<H)){P(Element,'scrollIntoView')(e,{block:'center',inline:'center',behavior:'instant'});b=boxes()[0]??b}"
     "let by='';for(const [i,j] of [[.5,.5],[.25,.5],[.75,.5],[.5,.25],[.5,.75],[.05,.1],[.95,.1],[.05,.9],[.95,.9]]){const x=b.x+b.width*i,y=b.y+b.height*j;if(x<0||y<0||x>=W||y>=H)continue;const h=deep(x,y),use=press&&inner_use(h,e);if(use){by||=say(use);continue}if(over(h,e))return {x:(x-dx)*z,y:(y-dy)*z,box:[(b.x-x)*z,(b.y-y)*z,b.width*z,b.height*z],...more};by||=say(h)}"
@@ -86,10 +88,10 @@ static NSString *const GUARD_JS = @BASE_JS HIT OPENS
     "const moved=ev=>{if(drags&&ev.type==='pointerdown')g.down??=[ev.clientX,ev.clientY];const back=drags&&ev.type==='mouseup'&&g.down&&Math.hypot(ev.clientX-g.down[0],ev.clientY-g.down[1])<1;if(back)g.dropped=true;if(!g.drag&&!(ev.type==='click'&&g.dropped))return;ev.stopImmediatePropagation();if(ev.type==='click'){ev.preventDefault();g.dropped=false}if(ev.type==='mousemove')above(ev);if(ev.type==='mouseup'){if(!back)above(ev);const d=g.drag;g.dropped=true;if(!back&&d.takes){fire('drop',d.h,ev);d.h=null}else g.nodrop=true;leave(ev)}};"
     "for(const k of ['pointerdown','pointermove','mousemove','pointerup','mouseup','click'])listen(k,moved,true);"
     "document.addEventListener('webferatu:shut',shut);g.end=()=>{if(g.drag)leave({});for(const f of ends)f();document.removeEventListener('webferatu:shut',shut)};return {}";
-// Does the end of a drag still stand there, and say the same? What is dragged may lie on it, also as a copy, and may have made room for itself in a list.
-static NSString *const END_JS = @BASE_JS SAYS_JS HIT
+// Does the end of a drag still stand there, and say the same, or just what the agent was `told` that it says during a drag? What is dragged may lie on it, also as a copy, and may have made room for itself in a list.
+static NSString *const END_JS = @BASE_JS SAYS_JS DURING HIT
     "const g=globalThis[Symbol.for('webferatu.guard')],a=back.get(id)?.deref(),e=back.get(to)?.deref();if(!g?.down)return {why:5,say:'the page hides where the button went down'};if(!e||!P(Node,'isConnected')(e))return {why:1,say:''};"
-    "const own=a?words(a,300):'',less=s=>own?clean(s.replaceAll(own,()=>' '),300):s,now=says(e);if(differ(must.map(less),now.map(less))===2)return {why:1,say:'it says '+with_row(q(label(e,role(e))),now[1])+' now'};"
+    "const own=a?words(a,300):'',less=s=>own?clean(s.replaceAll(own,()=>' '),300):s,now=says(e),bare_now=now.map(less);if(differ(must.map(less),bare_now)===2&&!(told&&!differ(told,bare_now))){const say=with_row(q(label(e,role(e))),now[1]);during.set(e,{now:bare_now,say,look});return {why:1,told:true,say:'it says '+say+' during the drag. If that is right, drag again'}}"
     "const copy=h=>{for(let n=h;n&&!over(e,n)&&!over(a,n);n=up(n))if(type(n)===1&&own&&words(n,300)===own)return true;return false},x=g.down[0]+right/z,y=g.down[1]+down/z;"
     "for(const h of [deep(x,y),...P(Document,'elementsFromPoint')(document,x,y)]){if(!h||over(h,e)||over(e,h))return {};if(a&&(over(h,a)||copy(h)))continue;return a&&over(a,h)?{}:{why:2,say:say(h)}}return {}";
 static NSString *const CAME_JS = @"const g=globalThis[Symbol.for('webferatu.guard')];return g?{shut:g.shut,hit:g.hit,heard:!!g.heard,unused:!!g.unused,nodrop:!!g.nodrop}:{}";

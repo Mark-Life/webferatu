@@ -23,6 +23,8 @@ static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET =
 @property (nonatomic) uint64_t page;
 // The last look that the agent had when it asked.
 @property (nonatomic) uint32_t read, first;
+// What the end of a drag may say when it is above it.
+@property (nonatomic) NSArray *during;
 // Of a drag. `to`: where it ends. `of`: the drag that this is the end of. `down`: the button is pressed, since `from`. `still`: nothing is brought into view now.
 @property (nonatomic) WFAct *to;
 @property (nonatomic, weak) WFAct *of;

@@ -40,8 +40,9 @@ static const double STEP = 0.02;
             [self plan:a then:^(NSDictionary *r, NSPoint from, NSRect box) {
                 a.still = false;
                 NSMutableDictionary *all = [r mutableCopy];
-                all[@"as"] = [NSString stringWithFormat:@"%@ to %@", r[@"as"], to[@"as"]];
+                all[@"as"] = [NSString stringWithFormat:to[@"during"] ? @"%@ to %@, which then says %@" : @"%@ to %@", r[@"as"], to[@"as"], to[@"during"][@"say"]];
                 all[@"to"] = to[@"must"];
+                a.to.during = to[@"during"][@"now"];
                 then(all, from, box, end, end_box);
             }];
         });
@@ -77,11 +78,12 @@ static const double STEP = 0.02;
 }
 // The page may have brought something else there since the button went down.
 - (void)release:(WFAct *)a at:(NSPoint)to {
-    WFBrowser *p = (WFBrowser *)self.panel.page; double zoom = p.pageZoom;
-    wf_ask(p, a.frame, END_JS, @{ @"from": @0, @"id": a.on, @"to": a.to.on, @"must": a.to.must, @"right": @((to.x - a.from.x) / zoom), @"down": @((to.y - a.from.y) / zoom), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
+    WFBrowser *p = (WFBrowser *)self.panel.page; double zoom = p.pageZoom; uint32_t look = self.panel.looks + 1;
+    wf_ask(p, a.frame, END_JS, @{ @"from": @0, @"id": a.on, @"to": a.to.on, @"must": a.to.must, @"told": a.to.during ?: NSNull.null, @"look": @(look), @"right": @((to.x - a.from.x) / zoom), @"down": @((to.y - a.from.y) / zoom), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
         if ([self other_page:a]) return;
         if (!r) { [self end:a how:NOT_READY say:@"the page does not answer"]; return; }
+        if ([r[@"told"] boolValue]) self.panel.looks = MAX(self.panel.looks, look);
         if (r[@"why"]) { [self end:a.to how:[r[@"why"] intValue] say:r[@"say"]]; return; }
         a.down = false;
         [p agent:wf_mouse(NSEventTypeLeftMouseUp, p, to, 1)];

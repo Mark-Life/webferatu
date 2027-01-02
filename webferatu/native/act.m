@@ -196,7 +196,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
 - (void)ask_plan:(WFAct *)a then:(void (^)(NSDictionary *))then {
     NSString *kind = a.of ? @"drop" : @[@"click", @"click", @"hover", @"type", @"", @"choose", @"scroll", @"", @"right", @"drag"][a.kind];
     uint32_t look = self.panel.looks + 1;
-    wf_ask(self.panel.page, a.frame, PLAN_JS, @{ @"id": a.on, @"from": @0, @"kind": kind, @"fixed": @(a.fixed), @"read": a.fixed ? @(-1) : @(a.read), @"look": @(look), @"must": a.must ?: NSNull.null, @"loose": @(a.read > self.changed), @"still": @(a.still), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, a.frame, PLAN_JS, @{ @"id": a.on, @"from": @0, @"kind": kind, @"fixed": @(a.fixed), @"read": a.fixed ? @(-1) : @(a.read), @"look": @(look), @"must": a.must ?: NSNull.null, @"loose": @(a.read > self.changed), @"still": @(a.still), @"seen": @(a.read), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
         // What `Gone` says counts as read.
         if ([r[@"told"] boolValue]) self.panel.looks = MAX(self.panel.looks, look);
         [self numbers:r of:a];

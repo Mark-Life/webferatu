@@ -21,6 +21,7 @@ fn leftovers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.s
     late_menus(mut b, mut r, id, window)
     half_way(mut b, mut r, id, window)
     at_the_end(mut b, mut r, id)
+    other_words(mut b, mut r, id)
     other_field(mut b, mut r, id)
     let t = b.put(mut r, id, LINKS)
     let _ = b.ask(mut r, id, "a.onmousedown=()=>{location='/a'};return 1")
@@ -114,16 +115,16 @@ fn half_way(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.
 
 fn at_the_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let show = "self.held=false;onmousemove=onmouseup=onmousedown=null;self.show=()=>{const d=document.createElement('div');d.id='bin';d.textContent='Delete for ever';d.style='position:absolute;left:150px;top:200px;width:120px;height:80px;background:red';d.ondragover=e=>e.preventDefault();d.ondrop=()=>hit='dropped on bin';document.body.append(d)};z.ondragover=e=>e.preventDefault();z.ondrop=()=>hit='dropped on Zone';"
-    let mouse = "a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>{held=true;begun()};onmouseup=e=>{if(held)hit='dropped on '+document.elementsFromPoint(e.clientX,e.clientY).find(h=>h.id&&h.id!=='copy').id;held=false};"
+    let mouse = "a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>{held=true;begun()};onmouseup=e=>{const i=document.elementsFromPoint(e.clientX,e.clientY).find(h=>h.id&&h.id!=='copy').id;if(held&&i!=='a')hit='dropped on '+i;held=false};"
     for (name, script) in [("that the browser drags", "a.ondragstart=e=>{e.dataTransfer.setData('text/plain','x');setTimeout(show,0)};"), ("that the page drags", "self.begun=show;$mouse")] {
         let t = b.put(mut r, id, LINKS)
         let _ = b.ask(mut r, id, "$show$script;return 1")
         b.acts(mut r, "a card $name, and a bin comes up over the end", "${webferatu.Obstacle.Covered { by: "div \"Delete for ever\"" }}", id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
-        b.is("  nothing was dropped", "\"none\"", b.ask(mut r, id, "return hit"))
+        b.becomes(mut r, "  nothing was dropped", "\"none false\"", id, "return hit+' '+held")
     }
     let t = b.put(mut r, id, LINKS)
     let _ = b.ask(mut r, id, "$show;$mouse;self.begun=()=>z.textContent='Delete for ever';return 1")
-    b.acts(mut r, "the end says something else meanwhile", gone("where it goes: it says \"Delete for ever\" now"), id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+    b.acts(mut r, "the end says something else meanwhile", gone("where it goes: it says \"Delete for ever\" during the drag. If that is right, drag again"), id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
     let t2 = b.put(mut r, id, LINKS)
     let _ = b.ask(mut r, id, "$show;$mouse;self.begun=()=>{const c=a.cloneNode(true);c.id='copy';c.draggable=false;c.ondragstart=e=>e.preventDefault();document.body.append(c);addEventListener('mouseup',()=>c.remove(),{once:true});onmousemove=e=>{c.style.left=e.clientX-20+'px';c.style.top=e.clientY-20+'px'}};self.seen=[];self.ends='';for(const k of ['pointerdown','mousedown','pointerup','mouseup'])addEventListener(k,e=>ends+=e.buttons,true);onpointermove=e=>{if(held)seen.push(e.buttons)};return 1")
     b.acts(mut r, "a copy of the card that goes with the mouse is no obstacle", "done", id, .Drag { on: on(t2, "\"Card\""), to: on(t2, "\"Zone\"") })
@@ -158,3 +159,40 @@ fn other_field(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfera
     let _ = b.finds(mut r, id, "", .Next)
     b.becomes(mut r, "  and not any more after an empty search", "\"\"", id, marked)
 }
+
+/// A zone with other words while something is above it. They count once the agent has read them.
+fn other_words(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let (release, trash) = (during("\"Release to drop\" in \"Inbox\""), during("\"Delete for ever\" in \"Inbox\""))
+    let table = "<table style='position:absolute;top:200px'><tr><td id=x>Inbox<td><button id=z style='width:120px;height:80px'>Zone</button></table>"
+    let native = "z.ondragenter=()=>z.textContent=above;z.ondragover=e=>e.preventDefault();z.ondrop=()=>{hit='dropped '+z.textContent;z.textContent='Zone'};a.ondragend=()=>z.textContent='Zone';"
+    let mouse = "a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>held=true;onmousemove=e=>{if(held)z.textContent=e.target===z?above:'Zone'};onmouseup=e=>{if(held&&e.target===z)hit='dropped '+z.textContent;held=false;z.textContent='Zone'};"
+    for (name, script) in [("that the browser drags", native), ("that the page drags", mouse)] {
+        let t = b.put(mut r, id, "$LINKS$table".replace("<button id=z style='position:absolute;left:150px;top:200px;width:120px;height:80px'>Zone</button>", ""))
+        let _ = b.ask(mut r, id, "self.held=false;onmousemove=onmouseup=null;self.above='Release to drop';$script;return 1")
+        let (card, zone) = (on(t, "\"Card\""), on(t, "\"Zone\""))
+        let one = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+        let two = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+        b.is("a card $name, to a zone with other words during the drag", release, b.came(mut r, id, one))
+        b.is("  a second one from before the agent read that", release, b.came(mut r, id, two))
+        b.becomes(mut r, "  nothing was dropped", "\"none false\"", id, "return hit+' '+held")
+        let _ = b.ask(mut r, id, "above='Delete for ever';return 1")
+        b.acts(mut r, "  then others", trash, id, .Drag { on: card.clone(), to: zone.clone() })
+        b.becomes(mut r, "  nothing was dropped there too", "\"none false\"", id, "return hit+' '+held")
+        let _ = b.ask(mut r, id, "above='Release to drop';return 1")
+        b.acts(mut r, "  only the last ones count", release, id, .Drag { on: card.clone(), to: zone.clone() })
+        b.web.hands(id, .Asks)
+        let three = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+        b.is("  the person sees them too", "link \"Card\" to button \"Zone\" in \"Inbox\", which then says \"Release to drop\" in \"Inbox\" //127.0.0.1", b.wants(mut r, id, three))
+        b.web.allow(three, true)
+        b.yes("  and now it goes", b.came(mut r, id, three).starts_with("done"))
+        b.is("  into the zone", "\"dropped Release to drop\"", b.ask(mut r, id, "return hit"))
+        b.web.hands(id, .Free)
+        let _ = b.ask(mut r, id, "hit='none';x.textContent='Trash';return 1")
+        let _ = b.sight(mut r, id)
+        b.acts(mut r, "  the same words in another row", during("\"Release to drop\" in \"Trash\""), id, .Drag { on: card.clone(), to: zone.clone() })
+        b.acts(mut r, "  read, without a question", "done", id, .Drag { on: card, to: zone })
+        b.is("  dropped", "\"dropped Release to drop\"", b.ask(mut r, id, "return hit"))
+    }
+}
+
+fn during(say: str) -> str { gone("where it goes: it says $say during the drag. If that is right, drag again") }
