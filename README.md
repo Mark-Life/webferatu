@@ -104,10 +104,10 @@ Early. It works with the stock `ui` of Blood 0.0.28.
 | Widgets | yes | yes | yes |
 | Pictures, also as a command | yes | yes | yes, also without a screen |
 | The text that a person selected, as an event | yes | not yet | not yet |
-| Panels | yes | not yet | not yet |
-| An agent in a panel | yes | not yet | not yet |
+| Panels | yes | [yes](docs/windows.md#panels) | not yet |
+| An agent in a panel: `see`, `pick`, `act`, and `find` | yes | not yet | not yet |
 
-What is not there yet does not break your app: a panel answers `Stopped { why: .NotSupported }`.
+What is not there yet does not break your app. On Linux a panel answers `Stopped { why: .NotSupported }`. On Windows a panel shows the page, but pointing finds nothing and an act says `Cannot`.
 
 ## Limits that matter most
 

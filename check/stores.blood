@@ -11,6 +11,7 @@ fn stored(name: str, port: str, path: str) needs { std.sys.Host, ui.WindowHost, 
     r.set_idle_wait_ms(10)
     Probe.quiet()
     b.turn(mut r)
+    if path == "/other-proxy" { Probe.say(other_proxy(mut b, mut r, name, port)) }
     let id = b.beside(mut r, "127.0.0.1:$port$path", webferatu.Panel { store: named(name) })
     let _ = b.till(mut r) { b => !b.web.page(id).loading && (b.web.page(id).title.len() > 4 || b.web.page(id).trouble is .Some(_)) }
     Probe.say(if b.web.page(id).trouble is .Some(t) { "$t" } else { b.web.page(id).title })
@@ -18,6 +19,10 @@ fn stored(name: str, port: str, path: str) needs { std.sys.Host, ui.WindowHost, 
 
 fn Bench.again(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, name: str, port: u32, path: str) -> str needs { ui.WindowHost, webferatu.Engine, Probe } {
     if Probe.again(name, port, path) == 0 { return "no second program" }
+    b.again_said(mut r)
+}
+
+fn Bench.again_said(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) -> str needs { ui.WindowHost, webferatu.Engine, Probe } {
     let bytes: Vec<u8> = Vec.filled(256, 0)
     let n: u32 = 0
     let end = ui.WindowHost.now_ns() + (3.0 * LONG * 1e9).to_u64()
@@ -41,6 +46,8 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.page.width = 360.0
     b.sees(mut r, "a page stores a cookie and a value", "set", "$at/set", named(mine))
     b.sees(mut r, "another panel with the same store sees them", "kept=yes|yes", "$at/get", named(mine))
+    // On Windows about one in fifteen had no cookies, as the browser was still writing them.
+    for n in 1..11u64 { b.sees(mut r, "  and one that opens when it has just closed, $n", "kept=yes|yes", "$at/get", named(mine)) }
     b.sees(mut r, "one with another store does not", "|undefined", "$at/get", named(other))
     b.sees(mut r, "nor one in memory", "|undefined", "$at/get", .Memory)
     b.yes("they are on disk", Probe.on_disk(mine) == 1)
@@ -58,8 +65,9 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
 
     let id = b.beside(mut r, "$at/a", webferatu.Panel { store: named(mine) })
     b.titled(mut r, "a page", "page a", id)
-    let safe = Probe.answers_for_keychain(window) == 1
-    b.yes("nothing of a page goes into the keychain: the library answers", safe)
+    let mac = Probe.mac() == 1
+    let safe = !mac || Probe.answers_for_keychain(window) == 1
+    if mac { b.yes("nothing of a page goes into the keychain: the library answers", safe) }
     b.web.close(id)
     if safe { b.sees(mut r, "so a page can store a crypto key", "made", "$at/crypto", named(mine)) }
 
@@ -80,6 +88,8 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.sees(mut r, "forgotten: nothing is left", "|undefined", "$at/get", named(mine))
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
+    // Windows keeps the empty folder.
+    if !mac { return }
     b.yes("it is still a folder on the disk", Probe.on_disk(mine) == 1)
     b.web.forget(mine)
     b.yes("closed and forgotten, that goes too", b.until_true(mut r) { Probe.on_disk(mine) == 0 })

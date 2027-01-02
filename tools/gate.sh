@@ -15,6 +15,9 @@ awk '/^```blood$/ { inside = 1; next } inside && /^```$/ { exit } inside' README
 # On a computer of GitHub the widgets run in a window too. Elsewhere, also on a runner of your own, nothing is installed: call tools/linux.sh yourself.
 window=; if [ "$(uname)" = Linux ] && [ -n "${GITHUB_ACTIONS:-}" ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then window=yes; sh tools/linux.sh packages; fi
 
+# A service of Windows scans the disk at any time. A page that starts just then can wait for 7 seconds, with the processor at rest.
+if [ "${RUNNER_OS:-}" = Windows ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then powershell -Command 'Set-Service StorSvc -StartupType Disabled; Stop-Service StorSvc -Force' || echo "the storage service stays on"; fi
+
 blood check
 blood lint
 blood test webferatu

@@ -11,7 +11,12 @@ static HWND window(uint64_t h) { return blood_win_hwnd_for_host(h); }
 static float dots(uint64_t h) { return GetDpiForWindow(window(h)) / 96.0f; }
 static Slot *last_slot(uint64_t h) { Slot *found = NULL; for (Slot *s = wf_slots(); s; s = s->next) if (s->window == h) found = s; return found; }
 
-uint32_t check_mac(void) { return 2; }
+extern const wchar_t *wf_more_arguments;
+uint32_t check_mac(void) {
+    // A computer without a camera says no before a page can be asked. This one is made up.
+    wf_more_arguments = L" --use-fake-device-for-media-stream";
+    return 2;
+}
 
 void check_front(uint64_t h) {
     HWND w = window(h);
@@ -43,6 +48,7 @@ static void send_mouse(uint64_t h, float x, float y, DWORD flags, DWORD data) {
 }
 // kind: 0 down, 1 moved, 2 up.
 void check_mouse(uint64_t h, float x, float y, uint32_t kind) { send_mouse(h, x, y, kind == 0 ? MOUSEEVENTF_LEFTDOWN : kind == 2 ? MOUSEEVENTF_LEFTUP : 0, 0); }
+void check_button(uint64_t h, float x, float y, uint32_t kind) { check_mouse(h, x, y, kind); }
 // 120 is one notch.
 void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase) {
     (void)phase;
@@ -54,6 +60,7 @@ void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint
 void check_key(uint64_t h, uint32_t letter, uint32_t code, uint32_t command) {
     (void)h; (void)code;
     INPUT all[4]; UINT n = 0;
+    if (letter >= 'a' && letter <= 'z') letter -= 'a' - 'A';
     WORD scan = (WORD)MapVirtualKeyW(letter, MAPVK_VK_TO_VSC);
     if (command) all[n++] = (INPUT){ .type = INPUT_KEYBOARD, .ki.wVk = VK_CONTROL };
     all[n++] = (INPUT){ .type = INPUT_KEYBOARD, .ki = { .wVk = (WORD)letter, .wScan = scan } };
@@ -163,7 +170,9 @@ uint32_t check_windows(void) {
 void check_ticks(uint64_t h) { for (int i = 0; i < 2; i++) SendMessageW(window(h), WM_TIMER, WATCH, 0); }
 
 uint32_t check_kill(uint64_t h) {
+    // A panel stands first, as on macOS.
     Slot *s = last_slot(h);
+    for (Slot *p = wf_slots(); p; p = p->next) if (p->window == h && p->panel) { s = p; break; }
     return s && s->view && SUCCEEDED(CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Page.crash", L"{}", NULL));
 }
 
@@ -201,13 +210,19 @@ static DWORD WINAPI answer(void *arg) {
 }
 static DWORD WINAPI serve(void *arg) { for (;;) { SOCKET c = accept((SOCKET)arg, NULL, NULL); if (c != INVALID_SOCKET) CloseHandle(CreateThread(NULL, 0, answer, (void *)c, 0, NULL)); } }
 static DWORD WINAPI hear(void *arg) { char b[2048]; for (;;) if (recv((SOCKET)arg, b, sizeof b, 0) > 0) note("(udp)"); }
-uint32_t check_listen(void) {
-    WSADATA d; struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; int l = sizeof a;
-    WSAStartup(MAKEWORD(2, 2), &d);
+// The port, for TCP and UDP. UDP chooses, as Windows keeps rows of 100 of its ports for itself.
+static uint32_t listen_once(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; int l = sizeof a;
     SOCKET s = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);
-    if (bind(s, (void *)&a, sizeof a) || getsockname(s, (void *)&a, &l) || listen(s, 64) || bind(u, (void *)&a, sizeof a)) return 0;
+    if (bind(u, (void *)&a, sizeof a) || getsockname(u, (void *)&a, &l) || bind(s, (void *)&a, sizeof a) || listen(s, 64)) { closesocket(s); closesocket(u); return 0; }
     CreateThread(NULL, 0, serve, (void *)s, 0, NULL); CreateThread(NULL, 0, hear, (void *)u, 0, NULL);
     return ntohs(a.sin_port);
+}
+uint32_t check_listen(void) {
+    WSADATA d; uint32_t port = 0;
+    WSAStartup(MAKEWORD(2, 2), &d);
+    for (int i = 0; i < 50 && !port; i++) port = listen_once();
+    return port;
 }
 uint32_t check_hits(uint8_t *out, size_t len) {
     AcquireSRWLockExclusive(&lock);
