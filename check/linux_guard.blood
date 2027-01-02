@@ -3,7 +3,7 @@ namespace webferatu.check
 
 const ENDLESS: str = "<p>x<script>setTimeout(()=>{for(;;);},300)</script>"
 /// A box that is another color in each picture.
-const BLINKS: str = "<style>body{margin:0}canvas{display:block}</style><canvas id=c width=300 height=150></canvas><script>const x=c.getContext('2d');let n=0;const f=()=>{n++;x.fillStyle=`hsl(\${n*37%360} 90% 50%)`;x.fillRect(0,0,300,150);requestAnimationFrame(f)};f()</script>"
+const BLINKS: str = "<style>body{margin:0}canvas{display:block}</style><canvas id=c width=300 height=150></canvas><script>const x=c.getContext('2d');let n=0;const f=()=>{n++;x.fillStyle='hsl('+n*37%360+' 90% 50%)';x.fillRect(0,0,300,150);requestAnimationFrame(f)};f()</script>"
 
 /// Of one processor, in percent: the app and all that it started.
 fn Bench.busy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, seconds: f64) -> u64 needs { ui.WindowHost, webferatu.Engine, Probe } {
