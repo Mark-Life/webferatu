@@ -66,7 +66,8 @@ fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     b.web.pick(id, true)
     b.wait(mut r, 0.1)
     b.seen.clear()
-    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<7000);")
+    // On Windows each page is asked only every 5 seconds.
+    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<${if Probe.mac() == 2 { 14000 } else { 7000 }});")
     if b.sight(mut r, id) is .Some(s) { b.yes("a page that does not answer: that is said", s.silent && s.text.is_empty()) } else { b.yes("an answer for it", false) }
     b.yes("  it hangs, and the picker goes", b.until(mut r, id, LONG) { w => w == .Stopped { why: .Hung } } is .Some(_) && b.until_true(mut r) { Probe.pointers(window) == 0 })
     b.is("  which is told once", "1", "${b.count(id) { w => w is .Picked { .. } }}")

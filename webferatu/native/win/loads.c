@@ -74,6 +74,14 @@ static bool from_web(const wchar_t *address) {
     return address && _wcsnicmp(address, L"data:", 5) && _wcsnicmp(address, L"blob:", 5) && wcscmp(address, ours[0]) && wcscmp(address, ours[1]);
 }
 
+// What the browser asks for by itself, as the icon of the site.
+static bool for_browser(Slot *s, const wchar_t *json) {
+    wchar_t *type = s->panel ? wf_string(wf_member(json, L"type")) : NULL, *by = type ? wf_string(wf_member(wf_member(json, L"initiator"), L"type")) : NULL;
+    bool yes = by && !wcscmp(type, L"Other") && !wcscmp(by, L"other");
+    free(type); free(by);
+    return yes;
+}
+
 // A panel can stay open for days, and not each load tells its end.
 static void drop_old(Slot *s) {
     enum { LONG_AGO = 300000 };
@@ -93,7 +101,7 @@ static void sent(Slot *s, void *sender, void *args, uint32_t data) {
     (void)sender; (void)data;
     Told t = told(args);
     wchar_t *id = wf_string(wf_member(t.json, L"requestId")), *address = wf_string(wf_member(wf_member(t.json, L"request"), L"url"));
-    Load **at = find(s, id), *x = id && !*at && from_web(address) ? calloc(1, sizeof *x) : NULL;
+    Load **at = find(s, id), *x = id && !*at && from_web(address) && !for_browser(s, t.json) ? calloc(1, sizeof *x) : NULL;
     if (x) {
         char *a = wf_narrow(address);
         *x = (Load){ NULL, id, wf_string(wf_member(t.json, L"frameId")), _wcsdup(t.session ? t.session : L""), cut(a ? a : ""), .began = GetTickCount64() };

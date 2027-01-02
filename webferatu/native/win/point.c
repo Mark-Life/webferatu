@@ -51,7 +51,7 @@ bool wf_point_mouse(Slot *s, UINT m, WPARAM wp, float x, float y) {
     o->x = x; o->y = y; o->out = false;
     o->down = m == WM_LBUTTONDOWN || (o->down && (m != WM_MOUSEMOVE || wp & MK_LBUTTON));
     if (m == WM_LBUTTONUP) { o->clicked |= o->down; o->down = false; }
-    else if (!stands) o->moved = true;
+    o->moved |= !stands && m != WM_LBUTTONDOWN && m != WM_LBUTTONUP;
     return m != WM_MOUSEWHEEL && m != WM_MOUSEHWHEEL;
 }
 

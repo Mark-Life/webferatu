@@ -34,7 +34,7 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "panel-keys" => panel_keys(mut b, mut r)
             "point" => point(mut b, mut r)
             "aim" => aim(mut b, mut r)
-            "find" => finds_on_windows(mut b, mut r)
+            "find" => finds_on_windows(mut b, mut r, window, folder)
             "harm" => harm(mut b, mut r)
             "ends" => browser_ends(mut b, mut r, window)
             "still" => browser_still(mut b, mut r, window)
