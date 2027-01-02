@@ -107,7 +107,10 @@ static void called(Slot *s, const wchar_t *session, const wchar_t *json) {
 
 static void failed(Slot *s, const wchar_t *session, const wchar_t *json) {
     wchar_t *kind = *session ? NULL : wf_string(wf_member(json, L"type"));
-    if (kind && !wcscmp(kind, L"Document")) { free(s->panel->cause); s->panel->cause = wf_string(wf_member(json, L"errorText")); }
+    const wchar_t *given = wf_member(json, L"canceled");
+    // What has failed can be given up too: the first says why.
+    bool known = given && *given == 't' && s->panel->cause;
+    if (kind && !wcscmp(kind, L"Document") && !known) { free(s->panel->cause); s->panel->cause = wf_string(wf_member(json, L"errorText")); }
     free(kind);
 }
 

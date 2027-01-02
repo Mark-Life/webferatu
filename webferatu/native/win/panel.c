@@ -170,8 +170,9 @@ static void starts(Slot *s, void *sender, void *args, uint32_t data) {
     CALL(args, REDIRECTED, (void *, BOOL *), &redirected);
     CALL(args, NUMBER, (void *, uint64_t *), &number);
     bool page = to && wf_for_pages(to);
-    // A page that is hidden behind a trouble may not come back by itself.
-    if (!page || (p->trouble && !p->led && !p->expects)) {
+    // A page that is hidden behind a trouble may not come back by itself. The page of an error tries that, also before its load has ended.
+    bool itself = !p->expects && !p->led && (p->trouble || (p->failing && p->loading));
+    if (!page || itself) {
         CALL(args, NAVIGATION_CANCEL, (void *, BOOL), TRUE);
         if (!page && to) wf_leads_out(s, to, person);
         free(to);
@@ -245,8 +246,6 @@ static void ends(Slot *s, void *sender, void *args, uint32_t data) {
     if (more) CALL(more, HTTP, (void *, int *), &http);
     RELEASE(more);
     if (number != p->now) return;
-    // An abort shows no page of an error, so that is of the load before.
-    if (p->failing && p->cause && wcsstr(p->cause, L"ERR_ABORTED")) set(&p->cause, NULL);
     // Another load of the app has ended this one.
     if (!good && !p->failing && p->expects) return;
     p->loading = p->leaving = false; p->expects = 0;
