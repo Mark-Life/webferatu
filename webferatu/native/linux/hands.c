@@ -146,17 +146,16 @@ static void is_cleared(Object *board, void *data) {
     if (clears) clears(board, data);
 }
 
-// For WebKit a question of ours is a click, and then a page may copy. A page that nobody sees has no click at all.
+// For WebKit a question of ours is a click, also for a time after it. So a page may copy only soon after a person touched one.
 static int refuses(Object *board, const void *kinds, unsigned count, void *give, void *clear, void *data, int owned) { (void)board; (void)kinds; (void)count; (void)give; (void)clear; (void)data; (void)owned; return 0; }
-static bool only_we_asked(void) {
+static bool nobody_touched(void) {
     enum { LONG_AGO = 5000 };
-    bool asked = false;
-    for (Page *p = wf_pages(); p; p = p->next) { if (wf_now() - p->touched < LONG_AGO) return false; asked = asked || p->shots; }
-    return asked;
+    for (Page *p = wf_pages(); p; p = p->next) if (p->touched && wf_now() - p->touched < LONG_AGO) return false;
+    return true;
 }
 
 static int keeps_and_tells(Object *board, const void *kinds, unsigned count, void *give, void *clear, void *data, int owned) {
-    if (only_we_asked()) return 0;
+    if (nobody_touched()) return 0;
     if (board != gtk_clipboard_get(NULL)) return keeps(board, kinds, count, give, clear, data, owned);
     // The clipboard calls the one before first.
     int good = keeps(board, kinds, count, give, is_cleared, data, owned);

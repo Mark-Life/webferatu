@@ -50,7 +50,7 @@ your app                                     helper: your program, started a sec
 - Ready is the same as on macOS: see the [README](../README.md#pictures). But here WebKit tells the end of each request, also of one that the page gave up. So such a page does not take all of `within`.
 - A page that talks, asks the web or counts without end does not take away `within`. The answer comes about 2 seconds after it. A picture of a very large page can take up to 15 seconds more, and a page that does not even start is given up after 60.
 - `picture_of` shows the widget on the `background` of its theme. One that lost its page far from the screen gets it again for that.
-- A page for a picture cannot touch the clipboard, and `picture_of` gives a widget no way to it.
+- A page for a picture cannot touch the clipboard. A widget can copy only within 5 seconds after a click or a key in a widget of that window: a script or a picture of the app gives it no way.
 - Large pictures take memory while they are made: five at once of 4000 x 6200 points, the most there is, took 1.5 GB in the helper.
 - What a guard stops is not always in `missing`: an image is, a `fetch` is not. The script gets its `TypeError`.
 - The first picture needs a folder that it can write to, `$XDG_CACHE_HOME` or `~/.cache`. Without one it ends with `Unguarded`, and `errors` says so.

@@ -54,10 +54,13 @@ fn no_copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) 
             let p = b.picture(mut r, COPIES, webferatu.Options {}, webferatu.Shot { within: 3.0 })
             b.is("a page for a picture reads no clipboard", "", all(p.console))
         } else {
-            let id = b.show(mut r, COPIES, webferatu.Options {})
-            b.wait(mut r, 1.0)
-            for _ in 0..4u64 { b.seen.clear(); b.web.picture_of(id); let _ = b.picture_from(mut r, id) }
-            b.end(mut r, id)
+            // The first moves, so its picture takes long. That of the second is there while WebKit still counts our question.
+            for page in [COPIES, "<p>x<script>setInterval(()=>navigator.clipboard.writeText('of the page').catch(()=>{}),5)</script>"] {
+                let id = b.show(mut r, page, webferatu.Options {})
+                b.wait(mut r, 1.0)
+                for _ in 0..2u64 { b.seen.clear(); b.web.picture_of(id); let _ = b.picture_from(mut r, id); b.wait(mut r, 1.0) }
+                b.end(mut r, id)
+            }
         }
         let next = b.show(mut r, field, webferatu.Options {})
         let _ = b.ask(mut r, next, "return 1")
