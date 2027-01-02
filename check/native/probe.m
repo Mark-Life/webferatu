@@ -93,7 +93,10 @@ float check_where(uint64_t h, uint32_t what) {
     return (float)all[what & 3];
 }
 
+// `ui` asks the keyboard layout of this Mac for the letter of a key, also of a made one. In Russian that is another one, so here each key keeps its own.
+static NSString *own_letter(NSEvent *e, SEL s, NSEventModifierFlags f) { return e.characters; }
 void check_key(uint64_t h, uint32_t letter, uint32_t code, uint32_t command) {
+    method_setImplementation(class_getInstanceMethod(NSEvent.class, @selector(charactersByApplyingModifiers:)), (IMP)own_letter);
     NSString *s = [NSString stringWithFormat:@"%C", (unichar)letter];
     NSEventModifierFlags f = (command & 1 ? NSEventModifierFlagCommand : 0) | (command & 2 ? NSEventModifierFlagShift : 0);
     for (int up = 0; up < 2; up++)

@@ -158,6 +158,7 @@ The text is what the page gives, cut at 100000 letters. It can hold text that th
 - After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
 - A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
+- On macOS with a Cyrillic keyboard layout, a shortcut of your app with Command does not work while `ui` has the keys: `ui` 0.0.28 takes K for `л`. While a widget has them, it works.
 - Tab reaches only what is on the screen, as in all of `ui`: a widget far down comes after a scroll. `ui` does not scroll to the field that Tab goes to in a tall widget. A letter that comes in the same instant as the Tab before it, as from a program, is lost.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - With `localhost` or `network` off a page has no WebRTC, no WebTransport and no `SharedWorker`. WebKit does not tell a shared worker that WebTransport is off, so there is none.
