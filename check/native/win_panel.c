@@ -133,3 +133,16 @@ uint32_t check_camera(uint64_t h) {
     turns(1000, has_said, 0);
     return said;
 }
+
+uint32_t check_browser(uint64_t h, uint32_t what) {
+    enum { BROWSER = 37, ENDS = 0 };
+    uint32_t id = 0;
+    Slot *s = panel(h);
+    if (!s || !s->view) return 0;
+    CALL(s->view, BROWSER, (void *, uint32_t *), &id);
+    HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_SUSPEND_RESUME, FALSE, id);
+    LONG (NTAPI *still)(HANDLE) = (void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSuspendProcess");
+    bool good = p && (what == ENDS ? TerminateProcess(p, 1) : still && still(p) >= 0);
+    if (p) CloseHandle(p);
+    return good;
+}

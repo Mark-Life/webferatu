@@ -111,13 +111,13 @@ static bool stand_ready(Slot *s) {
 
 static LONG px(float points, double scale) { return lround(points * scale); }
 
+static void owe(Slot *s, int what) { s->owes = what; wf_look_again(); }
+
 void wf_stand(Slot *s) {
     if (s->dead || !s->zoom || !stand_ready(s)) return;
     double dots = s->room > 0 ? s->room : GetDpiForWindow(s->in->hwnd) / 96.0, scale = dots * s->zoom;
     RECT to = { px(s->page.x, dots), px(s->page.y, dots), px(s->page.x + s->page.w, dots), 0 };
     to.bottom = to.top + (s->sized ? px(s->page.h, dots) : px(FIRST, scale));
-    if (scale != s->scale) { s->scale = scale; CALL(s->controller, CONTROLLER_SCALE, (void *, double), scale); }
-    if (!EqualRect(&to, &s->bounds)) { s->bounds = to; CALL(s->controller, CONTROLLER_BOUNDS, (void *, RECT), to); }
     bool some = seen(s) && !s->veiled;
     sides(s->cut, some ? px(s->part.x, dots) : 0, some ? px(s->part.y, dots) : 0, some ? px(s->part.x + s->part.w, dots) : 0, some ? px(s->part.y + s->part.h, dots) : 0);
     sides(s->round, 0, 0, to.right - to.left, to.bottom - to.top);
@@ -128,14 +128,29 @@ void wf_stand(Slot *s) {
     RECT all;
     GetClientRect(s->in->hwnd, &all);
     bool awake = !s->sized || some || s->shots || (!s->veiled && to.bottom > -all.bottom && to.top < 2 * all.bottom);
-    if (awake != s->seen) { s->seen = awake; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), awake); }
     s->in->changed = true;
+    bool sized = scale != s->scale, moved = !EqualRect(&to, &s->bounds), turned = awake != s->seen;
+    if (!sized && !moved && !turned) return;
+    if (!wf_answers(s)) { owe(s, STAND); return; }
+    s->scale = scale; s->bounds = to; s->seen = awake;
+    if (sized) CALL(s->controller, CONTROLLER_SCALE, (void *, double), scale);
+    if (moved) CALL(s->controller, CONTROLLER_BOUNDS, (void *, RECT), to);
+    if (turned) CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), awake);
 }
 
 static void hide(Slot *s) {
-    if (s->seen && s->sized && s->controller && !s->shots) { s->seen = false; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE); }
+    bool turned = s->seen && s->sized && s->controller && !s->shots;
+    if (turned && !wf_answers(s)) owe(s, HIDE);
+    else if (turned) { s->seen = false; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE); }
     s->part = (Rect4){ 0 };
     if (s->cut) { sides(s->cut, 0, 0, 0, 0); s->in->changed = true; }
+}
+
+void wf_stand_again(Slot *s) {
+    int what = s->owes;
+    s->owes = ALL_TOLD;
+    if (what == HIDE && !seen(s)) hide(s); else wf_stand(s);
+    wf_commit(s->in);
 }
 
 Slot *wf_new_slot(Window *w, uint32_t n, int kind) {
@@ -175,6 +190,7 @@ void wf_end_controller(Slot *s) {
     s->bounds = (RECT){ 0 };
     s->scale = 0;
     s->seen = false;
+    s->owes = ALL_TOLD;
 }
 
 // Before its page is closed nobody finds it any more: closing can call us.

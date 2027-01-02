@@ -17,6 +17,8 @@ static Slot *under(Window *w, POINT p) {
 
 static void give(Slot *s, UINT what, WPARAM wp, uint32_t data, POINT p) {
     enum { BUTTONS_AND_KEYS = 0x7f };
+    // Its browser has ended.
+    if (!s->composition) return;
     if (what == WM_MOUSELEAVE) p = (POINT){ 0, 0 }; else { p.x -= s->bounds.left; p.y -= s->bounds.top; }
     CALL(s->composition, COMPOSITION_MOUSE, (void *, UINT, UINT, UINT32, POINT), what, LOWORD(wp) & BUTTONS_AND_KEYS, data, p);
 }
@@ -33,6 +35,7 @@ static void move_over(Window *w, Slot *s) {
 
 static void take_keys(Window *w, Slot *s) {
     enum { BY_PROGRAM };
+    if (!wf_answers(s)) return;
     w->keys = s->life;
     CALL(s->controller, CONTROLLER_FOCUS, (void *, int), BY_PROGRAM);
 }
@@ -111,7 +114,7 @@ LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, D
         case WM_SETCURSOR: {
             Slot *s = LOWORD(lp) == HTCLIENT ? wf_living(w->over) : NULL;
             HCURSOR c = NULL;
-            if (s) CALL(s->composition, COMPOSITION_CURSOR, (void *, HCURSOR *), &c);
+            if (s && s->composition) CALL(s->composition, COMPOSITION_CURSOR, (void *, HCURSOR *), &c);
             if (c) { SetCursor(c); return TRUE; }
             break;
         }
@@ -121,7 +124,7 @@ LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, D
             break;
         // Menus of a page open beside it.
         case WM_WINDOWPOSCHANGED:
-            for (Slot *s = wf_slots(); s; s = s->next) if (s->in == w && s->controller) CALL(s->controller, CONTROLLER_MOVED, (void *));
+            for (Slot *s = wf_slots(); s; s = s->next) if (s->in == w && s->controller && wf_answers(s)) CALL(s->controller, CONTROLLER_MOVED, (void *));
             break;
         case WM_DESTROY: wf_window_ends(w); break;
         default: if (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST && mouse(w, m, wp, lp)) return 0;

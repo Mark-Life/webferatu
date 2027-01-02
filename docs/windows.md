@@ -77,6 +77,9 @@ What differs from macOS:
 | Camera, microphone, place | After your yes nothing of ours asks the person again. What the settings of Windows do then is not tried |
 | Name of a download | A sign that turns letters around becomes `_`, and the ending is that of the server |
 | A download that breaks off | `Failed`. Chromium would begin again by itself, without end |
+| A camera in a frame | The question names the page around the frame. That page must have allowed it |
+| The browser process ends | Each panel says `Stopped`, and a download `Failed`. `Reload` loads the page where the person was. What was before it in `Back` is gone |
+| The browser process stands still | The app goes on. What you ask of a panel gets no answer: after 20 seconds that browser is ended, each panel says `Stopped`, and the next `go` starts a new one |
 | Menu of the right button | Back, reload, copy, paste and such. What would open a window of Edge is not in it |
 
 These would open a window of Windows or Edge that your app could not answer, so they are not there or say no: print, passkeys, choosing a file by script, share, payment, USB, Bluetooth, serial, speech recognition, a picture of the screen, a certificate of the person for a server, notifications.
@@ -84,7 +87,9 @@ These would open a window of Windows or Edge that your app could not answer, so 
 - A panel has nothing in its place until its first page is there. Then `ui` cuts the hole.
 - A page gets each key first. A script of ours in a world of its own hears what the page left, and gives it to your app. When a page hangs, your app gets its shortcuts directly.
 - The first page of a new store took 6 to 7 seconds in 2 of 520 tries on the machines of GitHub. Perhaps the browser asks the web for something of its own: for widgets that is off, for panels not, as its safety needs it.
-- Copies of your app that run at the same time share one browser for panels, as they have the same stores. Not tried.
+- The browser of the panels ends with the last one. To open a panel right after that took 5.5 seconds in 3 of 12 tries, else 0.6.
+- Copies of your app that run at the same time share one browser for panels, as they have the same stores. So when it is ended, the panels of the other copy stop too.
+- When your app starts and finds a browser of a former run that stands still, it cannot know it. Each panel says `Stopped` after 20 seconds, until somebody ends that process.
 - Not tried: a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
 
 ## Limits

@@ -70,6 +70,8 @@ typedef struct Slot {
     // Only a panel has it. `veiled`: nothing of its page is seen, and it gets no mouse.
     struct Panel *panel;
     bool veiled;
+    // What its browser could not be told, as it gave no answer.
+    enum { ALL_TOLD, STAND, HIDE } owes;
 } Slot;
 // Pictures have browsers apart from those of the widgets: one whose page talks without end is ended, and no widget with it.
 static inline int wf_browser(const Slot *s) { return s->kind + (s->room > 0 ? KINDS : 0); }
@@ -82,6 +84,7 @@ Slot *wf_slots(void);
 Slot *wf_find(uint64_t window, uint32_t n);
 Slot *wf_living(uint64_t life);
 void wf_stand(Slot *s);
+void wf_stand_again(Slot *s);
 void webferatu_close(uint64_t window, uint32_t n);
 // Its engine has ended. It can get a new one.
 void wf_end_controller(Slot *s);
@@ -112,6 +115,8 @@ void wf_environment_again(Slot *s);
 void *wf_environment_now(int browser);
 // Its browser can stay busy for a minute with all that a page without end asked for. So it is ended, and other pages that waited for it get a new one.
 void wf_environment_leave(Slot *s);
+// Nothing came. What comes still is not for it, and the next page asks for a browser again.
+void wf_environment_silent(Slot *s);
 // Its browser process has ended, or will now.
 void wf_environment_gone(int browser);
 // Without a page a browser ends.
@@ -174,6 +179,13 @@ void wf_own_browser(Slot *s);
 bool wf_owns(int browser, uint32_t process);
 enum { ENDED, KILLED, SILENT_ONE };
 void wf_disown(int browser, int how);
+
+// silent.c
+// False when its browser process stands still: then no call that waits for it. Takes 100 ms at most.
+bool wf_answers(Slot *s);
+void wf_know_process(Slot *s);
+// In a second, for what a page owes.
+void wf_look_again(void);
 
 // keeper.c
 bool wf_keep(int browser, void *environment, HWND parent);

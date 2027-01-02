@@ -10,7 +10,8 @@ static const IID VIEW_27 = { 0x00fbe33b, 0x8c07, 0x517c, { 0xaa, 0x23, 0x0d, 0xd
 // There is no print, as its panel would lie over the page. No passkeys: without this name a site offers another way.
 static const char QUIET[] =
     "(()=>{const put=(o,k,value)=>{try{Object.defineProperty(o,k,{value,writable:false,configurable:false})}catch{}};put(self,'print',()=>{});delete self.PublicKeyCredential;"
-    "if(self.CredentialsContainer)for(const k of ['get','create']){const own=CredentialsContainer.prototype[k];put(CredentialsContainer.prototype,k,function(o){return o&&(o.publicKey||o.identity||o.otp||o.digital)?Promise.reject(new DOMException('This app has no passkeys','NotAllowedError')):own.apply(this,arguments)})}"
+    "if(self.CredentialsContainer)for(const k of ['get','create']){const own=CredentialsContainer.prototype[k],{apply}=Reflect;put(CredentialsContainer.prototype,k,function(o){return o&&(o.publicKey||o.identity||o.otp||o.digital)?Promise.reject(new DOMException('This app has no passkeys','NotAllowedError')):apply(own,this,arguments)})}"
+    WF_NO_PRINT_JS
     // Chromium would wait for an answer that nobody can give.
     "if(self.Document)put(Document.prototype,'requestStorageAccess',function(){return this.hasStorageAccess().then(yes=>{if(!yes)throw new DOMException('This app keeps the cookies of a frame apart','NotAllowedError')})});"
     "for(const k of ['SpeechRecognition','webkitSpeechRecognition','documentPictureInPicture'])delete self[k];"

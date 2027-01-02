@@ -34,7 +34,7 @@ static void stop(Slot *s, int why) {
     if (s->panel) { wf_panel_stopped(s, why); return; }
     if (s->dead) return;
     s->dead = true;
-    if (s->controller) CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE);
+    if (s->controller && wf_answers(s)) CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE);
     wf_note(s, STOPPED, why, 0, 0, 0, NULL);
 }
 
@@ -337,7 +337,8 @@ void wf_close_controller(void *composition) {
 void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     void *view = NULL;
     // Two browsers were asked, and the other one was first, or may still come.
-    if (s->composition) { if (composition) wf_close_controller(composition); return; }
+    bool late = s->panel && data != s->tries;
+    if (s->composition || late) { if (composition) wf_close_controller(composition); return; }
     if (FAILED((HRESULT)(intptr_t)result) || !composition) { if (data == s->tries) stop(s, CRASHED); return; }
     CALL(composition, 1, (void *));
     s->composition = composition;

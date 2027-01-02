@@ -48,6 +48,8 @@ static void end(Slot *s, File *f, int state, const wchar_t *text) {
 
 void wf_stop_files(Slot *s) { while (s->panel->files) end(s, s->panel->files, CUT_OFF, NULL); }
 
+void wf_files_break(Slot *s) { while (s->panel->files) end(s, s->panel->files, FAILED, L"the browser has ended"); }
+
 static int reason_of(File *f) { int why = 0; CALL(f->own, REASON, (void *, int *), &why); return why; }
 
 static void breaks(Slot *s, File *f) {

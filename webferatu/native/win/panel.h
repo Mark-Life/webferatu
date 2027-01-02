@@ -47,6 +47,8 @@ typedef struct Panel {
     bool child, clears;
     // `late`: the browser still writes its store, for a panel that has closed.
     bool late;
+    // Seconds since the app asked its browser for something and heard nothing. 0: it waits for nothing.
+    int waits;
     // `muted`: the app wants no more questions of this page. `quiet`: it goes away, so no more dialogs.
     bool muted, quiet;
     // When a click has had its window or its link.
@@ -76,6 +78,13 @@ bool wf_by_person(Slot *s, BOOL person);
 bool wf_for_pages(const wchar_t *address);
 void wf_leads_out(Slot *s, const wchar_t *to, BOOL person);
 
+// It is not open yet, and its browser says nothing.
+void wf_panel_gives_up(Slot *s);
+
+// silent.c
+// There is an end to the waiting for the next sign of its browser.
+void wf_waits(Slot *s);
+
 // manners.c
 void wf_manners(Slot *s);
 
@@ -93,6 +102,7 @@ Question *wf_new_question(int kind, uint32_t flags, void *args, int place);
 void wf_goes_away(Slot *s, bool stops);
 void wf_page_began(Slot *s);
 void wf_load_failed(Slot *s);
+void wf_browser_ended(Slot *s);
 void wf_listens_again(Slot *s);
 void wf_ends_asking(Slot *s);
 void wf_remember(Text **all, const wchar_t *text);
@@ -111,6 +121,7 @@ void wf_forget_choosers(Slot *s);
 // saves.c
 void wf_download(Slot *s, void *sender, void *args, uint32_t data);
 void wf_stop_files(Slot *s);
+void wf_files_break(Slot *s);
 
 // stores.c
 void wf_name_profile(Panel *p, const char *store, size_t len);

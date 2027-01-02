@@ -70,6 +70,7 @@ uint32_t check_menu_bar(uint32_t on) { return 0; }
 uint32_t check_drags(void) { return 0; }
 uint32_t check_drag_ways(uint64_t h) { return 0; }
 #ifndef _WIN32
+uint32_t check_browser(uint64_t h, uint32_t what) { return 0; }
 void check_site_go_on(void) {}
 uint32_t check_focus(uint64_t h) { return 0; }
 uint32_t check_process(uint64_t h) { return 0; }

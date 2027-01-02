@@ -128,5 +128,6 @@ void webferatu_forget(const uint8_t *store, size_t len) {
     if (!s) return;
     wcscpy(s->panel->profile, named.profile);
     s->panel->clears = true;
+    wf_waits(s);
     wf_environment(s);
 }

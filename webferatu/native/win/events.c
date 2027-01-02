@@ -61,6 +61,8 @@ static void login_then(Slot *s, Question *q, int how, wchar_t *const *with, int 
         RELEASE(response);
     }
     if (!yes) return;
+    // The browser loads the page again by itself.
+    s->panel->led = true;
     free(s->panel->login);
     s->panel->login = wf_copy(q->key);
 }
@@ -81,7 +83,8 @@ static void login(Slot *s, void *sender, void *args, uint32_t data) {
     enum { AGAIN_ASKED = 1, GUARDED = 2 };
     (void)sender; (void)data;
     wchar_t *at = wf_take(args, LOGIN_ADDRESS), *challenge = wf_take(args, LOGIN_CHALLENGE), *host = at ? wf_host(at) : NULL, *realm = challenge ? realm_of(challenge) : NULL;
-    wchar_t *key = host && realm ? wf_join(host, L" ", realm, NULL) : NULL;
+    // A password for `https` is none for `http`.
+    wchar_t *key = host && realm ? wf_join(_wcsnicmp(at, L"https:", 6) ? L"open " : L"", host, L" ", realm, NULL) : NULL;
     Question *q = key ? wf_new_question(SIGN_IN, 0, args, LOGIN_WAIT) : NULL;
     if (q) {
         bool again = s->panel->login && !wcscmp(s->panel->login, key);
@@ -101,7 +104,7 @@ static void certificate_then(Slot *s, Question *q, int how, wchar_t *const *with
     (void)with; (void)count;
     bool yes = how == SAY_YES;
     for (Held *h = q->held; h; h = h->next) CALL(h->args, CERTIFICATE_ACTION, (void *, int), yes ? ALLOWS : CANCELS);
-    if (yes) wf_trust(s, q->key); else s->panel->distrusted = true;
+    if (yes) { s->panel->led = true; wf_trust(s, q->key); } else s->panel->distrusted = true;
 }
 
 static const wchar_t *wrong_with(int status) {

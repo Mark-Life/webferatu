@@ -40,6 +40,11 @@
     "for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceCandidate','RTCSessionDescription','WebTransport','SharedWorker'])" \
     "try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch{}"
 
+// `document.execCommand('print')` opens the panel of Edge. What a page changes later in `String` or `Function` is not used here.
+#define WF_NO_PRINT_JS \
+    "if(self.Document){const own=Document.prototype.execCommand,{apply}=Reflect,lower=String.prototype.toLowerCase;" \
+    "Document.prototype.execCommand=function execCommand(name,...more){name=`${name}`;return apply(lower,name,[])==='print'?false:apply(own,this,[name,...more])}}"
+
 // The system would ask the person for speech recognition and a picture of the screen.
 #define WF_NO_QUESTIONS_JS \
     "for(const k of ['SpeechRecognition','webkitSpeechRecognition'])try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch{}" \

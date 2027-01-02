@@ -85,6 +85,8 @@ static Question *take(Panel *p, uint32_t n) {
     return NULL;
 }
 
+static void take_out(Panel *p, Question *q) { for (Question **at = &p->questions; *at; at = &(*at)->next) if (*at == q) { *at = q->next; q->next = NULL; return; } }
+
 static void answer(Slot *s, uint32_t n, int how, wchar_t *const *with, int count) {
     Panel *p = s->panel;
     Question *q = take(p, n);
@@ -112,7 +114,8 @@ static void CALLBACK comes_due(HWND hwnd, UINT m, UINT_PTR timer, DWORD now) {
             q->timer = 0;
             if (q->n) { unask(s, q->n); return; }
             const wchar_t *words[] = { q->who };
-            wf_question(s, take(s->panel, 0), 0, words, 1);
+            take_out(s->panel, q);
+            wf_question(s, q, 0, words, 1);
             return;
         }
 }
@@ -206,6 +209,8 @@ void wf_page_began(Slot *s) {
     unask_from(s, ALERT, FILES);
     unask_from(s, SIGN_IN, PLACE);
 }
+
+void wf_browser_ended(Slot *s) { unask_from(s, ALERT, PLACE); }
 
 void wf_load_failed(Slot *s) { unask_from(s, SIGN_IN, CERTIFICATE); }
 

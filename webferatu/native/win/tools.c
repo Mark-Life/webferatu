@@ -10,7 +10,7 @@ static const IID EVENT_2 = { 0x2dc4959d, 0x1494, 0x4393, { 0x95, 0xba, 0xbe, 0xa
 // Both take their function away before the page begins.
 static const char CONSOLE[] =
     "(()=>{const tell=self.webferatuSays;if(!tell)return;delete self.webferatuSays;const webkit={messageHandlers:{webferatu:{postMessage:s=>tell(s)}}};" WF_CONSOLE("webferatu") "})()";
-// In a world of its own: the page can neither fake nor stop it. It hears first, and looks after all others if the page has used the key.
+// In a world of its own, with a name that no page knows: it can neither fake nor stop it. It hears first, and looks after all others if the page has used the key.
 static const char KEYS[] =
     "(()=>{const tell=self.webferatuKeys;if(!tell)return;"
     "addEventListener('keydown',e=>{if(!e.isTrusted||e.isComposing)return;const escape=e.key==='Escape';if(!escape&&(!e.ctrlKey||e.altKey||e.metaKey))return;"
@@ -67,24 +67,37 @@ static void script_in(Slot *s, const wchar_t *session, const char *text, const w
     free(all);
 }
 
-// A frame of another site is a page of its own for these tools, and so are the frames in it, and workers. Each waits until it is set up, so none can open a window for files before.
+// A page can give a name to a worker, and would get what is meant for the world of that name.
+static const wchar_t *world(void) {
+    static wchar_t name[40];
+    GUID own;
+    if (!*name && SUCCEEDED(CoCreateGuid(&own))) StringFromGUID2(&own, name, 40);
+    return name;
+}
+
+// A frame of another site is a page of its own for these tools, and so are the frames in it. Each waits until it is set up, so none can open a window for files before.
 static void set_up(Slot *s, const wchar_t *session, WhenCalled then) {
     wf_tool(s, session, L"Page.enable", L"{}", NULL, 0);
     wf_tool(s, session, L"Page.setInterceptFileChooserDialog", L"{\"enabled\":true}", NULL, 0);
     wf_tool(s, session, L"Runtime.enable", L"{}", NULL, 0);
     wf_tool(s, session, L"Runtime.addBinding", L"{\"name\":\"webferatuSays\"}", NULL, 0);
-    wf_tool(s, session, L"Runtime.addBinding", L"{\"name\":\"webferatuKeys\",\"executionContextName\":\"webferatu\"}", NULL, 0);
+    wchar_t *keys = *world() ? wf_join(L"{\"name\":\"webferatuKeys\",\"executionContextName\":\"", world(), L"\"}", NULL) : NULL, *in = wf_join(L",\"worldName\":\"", world(), L"\"}", NULL);
+    wf_tool(s, session, L"Runtime.addBinding", keys, NULL, 0);
     script_in(s, session, CONSOLE, L"}");
-    script_in(s, session, KEYS, L",\"worldName\":\"webferatu\"}");
+    if (keys && in) script_in(s, session, KEYS, in);
+    free(keys); free(in);
     wf_tool(s, session, L"Target.setAutoAttach", L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}", then, 0);
     if (*session) wf_tool(s, session, L"Runtime.runIfWaitingForDebugger", L"{}", NULL, 0);
 }
 
 static void frame_came(Slot *s, const wchar_t *session, const wchar_t *json) {
     (void)session;
-    wchar_t *own = wf_string(wf_member(json, L"sessionId"));
-    if (own) set_up(s, own, NULL);
-    free(own);
+    wchar_t *own = wf_string(wf_member(json, L"sessionId")), *type = wf_string(wf_member(wf_member(json, L"targetInfo"), L"type"));
+    // Workers have no keys and no windows, and only go on.
+    bool works = type && (wcsstr(type, L"worker") || wcsstr(type, L"worklet"));
+    if (own && !works) set_up(s, own, NULL);
+    else if (own) wf_tool(s, own, L"Runtime.runIfWaitingForDebugger", L"{}", NULL, 0);
+    free(own); free(type);
 }
 
 static void called(Slot *s, const wchar_t *session, const wchar_t *json) {

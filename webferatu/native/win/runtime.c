@@ -234,6 +234,13 @@ void wf_environment_leave(Slot *loud) {
     if (some && !asked[browser]) ask(browser);
 }
 
+void wf_environment_silent(Slot *s) {
+    int b = wf_browser(s);
+    s->tries++;
+    asked[b] = false;
+    wf_environment_gone(b);
+}
+
 void *wf_environment_now(int browser) { return environments[browser]; }
 
 void wf_environment_gone(int browser) {

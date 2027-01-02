@@ -110,12 +110,14 @@ static void go_after(Slot *s) {
 static void go(Slot *s, int how, const wchar_t *to) {
     Panel *p = s->panel;
     if (!p->open) {
-        if (how == LOAD) set(&p->wanted, wf_copy(to));
-        // Its browser process has ended: a new one begins with the last address.
-        if (how != HALT && !s->asked_for) wf_environment(s);
+        // Its browser process has ended, and with it what was before this page: a new one begins where the person was.
+        const wchar_t *last = how == LOAD ? to : p->lost ? p->lost : p->coming ? p->coming : p->here;
+        if (how != HALT && last) set(&p->wanted, wf_copy(last));
+        if (how != HALT && !s->asked_for) { wf_waits(s); wf_environment(s); }
         return;
     }
     p->spent = GetTickCount64(); p->halt = false;
+    if (how != HALT) wf_waits(s);
     wf_goes_away(s, how == HALT);
     // In the same process nothing else would begin.
     if (s->hung && how != HALT) {
@@ -163,6 +165,7 @@ static void starts(Slot *s, void *sender, void *args, uint32_t data) {
     enum { REDIRECTED = 5, NUMBER = 9 };
     (void)sender; (void)data;
     Panel *p = s->panel;
+    p->waits = 0;
     BOOL person = FALSE, redirected = FALSE;
     uint64_t number = 0;
     wchar_t *to = wf_take(args, NAVIGATION_ADDRESS);
@@ -322,8 +325,11 @@ static void wants_window(Slot *s, void *sender, void *args, uint32_t data) {
     p->opener.args = args;
     CALL(args, WINDOW_WAIT, (void *, void **), &p->opener.wait);
     wf_note(c, OPENED, s->n, 0, 0, 0, NULL);
+    wf_waits(c);
     wf_environment(c);
 }
+
+static void closed(Slot *s) { wf_end_controller(s); s->panel->open = s->asked_for = s->ready = false; }
 
 static void broke(Slot *s, void *sender, void *args, uint32_t data) {
     enum { BROWSER, PAGE_PROCESS, SILENT };
@@ -332,10 +338,10 @@ static void broke(Slot *s, void *sender, void *args, uint32_t data) {
     int kind = -1;
     CALL(args, FAILED_KIND, (void *, int *), &kind);
     if (kind == SILENT && !s->hung && !wf_stands_still(s)) { s->hung = true; if (!s->asked) s->asked = GetTickCount64(); wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); }
-    if (kind == BROWSER) { wf_environment_gone(s->kind); wf_end_controller(s); p->open = s->asked_for = s->ready = false; }
     if (kind != BROWSER && kind != PAGE_PROCESS) return;
+    if (kind == BROWSER) { wf_environment_gone(s->kind); wf_browser_ended(s); wf_files_break(s); closed(s); }
     s->asked = 0; s->hung = false;
-    if (kind == PAGE_PROCESS && p->next_how != NOT_NOW) { p->alive = false; go_after(s); return; }
+    if (p->next_how != NOT_NOW) { p->alive = false; go_after(s); return; }
     wf_panel_stopped(s, CRASHED);
 }
 
@@ -343,6 +349,7 @@ bool wf_goes(Slot *s) { return s->panel->leaving; }
 
 void wf_panel_stopped(Slot *s, int why) {
     Panel *p = s->panel;
+    p->waits = 0;
     let_open(p, NULL);
     if (p->clears) { wf_empty_store(s); return; }
     p->alive = p->loading = p->leaving = false; p->expects = 0;
@@ -351,25 +358,28 @@ void wf_panel_stopped(Slot *s, int why) {
     wf_note(s, STOPPED, why, 0, 0, 0, NULL);
 }
 
+void wf_panel_gives_up(Slot *s) {
+    wf_environment_silent(s);
+    closed(s);
+    wf_panel_stopped(s, CRASHED);
+}
+
 // The first page can begin.
 static void begins(Slot *s, void *result, void *json, uint32_t data) {
     (void)result; (void)json; (void)data;
     Panel *p = s->panel;
     if (p->open) return;
-    p->open = true;
+    p->open = true; p->waits = 0;
     if (p->clears) { wf_empty_store(s); return; }
-    if (p->child) {
-        let_open(p, s->view);
-        p->alive = s->ready = true;
-        show(s);
-        run_later(s);
-    } else if (p->wanted && *p->wanted) { wchar_t *to = wf_copy(p->wanted); load(s, to ? to : L""); free(to); return; }
+    let_open(p, s->view);
+    if (p->wanted && *p->wanted) { wchar_t *to = wf_copy(p->wanted); load(s, to ? to : L""); free(to); return; }
     else { p->alive = true; show(s); run_later(s); }
     wf_changed(s);
 }
 
 void wf_panel_made(Slot *s) {
     const RECT at_first = { 0, 0, 800, 600 };
+    wf_know_process(s);
     CALL(s->controller, CONTROLLER_OWN_SCALE, (void *, BOOL), FALSE);
     if (!s->bounds.right) CALL(s->controller, CONTROLLER_BOUNDS, (void *, RECT), at_first);
     const struct { int place; WhenCalled f; } all[] = {
@@ -452,6 +462,7 @@ uint32_t webferatu_browse(uint64_t window, uint32_t n, const uint8_t *store, siz
     wf_name_profile(s->panel, (const char *)store, store_len);
     if (browser_len) s->panel->browser = wf_wide((const char *)browser, browser_len);
     s->panel->wanted = wf_wide((const char *)address, len);
+    wf_waits(s);
     wf_environment(s);
     return 1;
 }

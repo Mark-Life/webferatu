@@ -1,0 +1,145 @@
+/// Panels on Windows: pages that mean harm, and a browser that ends or stands still.
+namespace webferatu.check
+
+fn open_site(mut b: Bench) -> str needs { Probe } {
+    b.page.width = 360.0
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    "http://127.0.0.1:$port"
+}
+
+fn harm(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = open_site(mut b)
+    false_keys(mut b, mut r, at)
+    prints(mut b, mut r, at)
+    at_once(mut b, mut r, at)
+}
+
+/// A worker can have any name, also that of a world of ours.
+fn false_keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    b.page.searched = 0
+    let _ = b.ask(mut r, id, "self.say=t=>new Promise(y=>{const w=new Worker(URL.createObjectURL(new Blob([\"try{webferatuKeys('\"+t+\"')}catch{};postMessage(1)\"])),{name:'webferatu'});w.onmessage=y});await say('key:75:0');return 1")
+    b.wait(mut r, 0.5)
+    b.is("a worker with our name cannot press a key of the app", "0", "${b.page.searched}")
+    let _ = b.web.run(id, "confirm('one')")
+    if b.question(mut r, id) is .Some(a) { b.web.reply(a.question, .NoMore) } else { b.yes("  a dialog", false) }
+    b.wait(mut r, 0.3)
+    let _ = b.ask(mut r, id, "await say('link:');return 1")
+    b.seen.clear()
+    let _ = b.web.run(id, "confirm('two')")
+    b.wait(mut r, 1.0)
+    b.is("  nor take back a no to all questions", "0", "${b.count(id) { w => w is .Asks { .. } }}")
+    b.web.close(id)
+}
+
+const PRINTS: [str; 3] = ["document.execCommand('print')", "document.execCommand({toString(){return 'PRINT'}})", "RegExp.prototype.test=()=>false;String.prototype.toLowerCase=()=>'x';Function.prototype.call=Function.prototype.apply=function(){self.own=this};document.execCommand('copy');document.execCommand('print');if(self.own)Reflect.apply(own,document,['print'])"]
+
+/// The panel for it would lie over the page, and the page would stand still.
+fn prints(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    for panel in [true, false] {
+        for way in PRINTS {
+            let id = if panel { b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory }) } else { b.show(mut r, "x", webferatu.Options {}) }
+            if panel { b.titled(mut r, "a page", "page b", id) }
+            let _ = b.ask(mut r, id, "self.prints=0;addEventListener('beforeprint',()=>prints++);setTimeout(()=>{$way},50);return 1")
+            b.wait(mut r, 1.0)
+            b.is("no print in a ${if panel { "panel" } else { "widget" }}: $way", "0", b.ask(mut r, id, "return prints"))
+            if panel { b.web.close(id) } else { b.end(mut r, id) }
+        }
+    }
+}
+
+/// An app with stored passwords does not wait.
+fn at_once(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    for linked in [false, true, false, true] {
+        let id = b.beside(mut r, if linked { "$at/b" } else { "$at/secret" }, webferatu.Panel { store: .Memory })
+        if linked { b.titled(mut r, "a page", "page b", id); let _ = b.ask(mut r, id, "setTimeout(()=>{location='/secret'},20);return 1") }
+        if b.question(mut r, id) is .Some(a) { b.web.reply(a.question, .Login { name: "ann", password: "wörd" }) } else { b.yes("it asks", false) }
+        b.titled(mut r, "the right password at once, ${if linked { "after a link" } else { "on the first page" }}", "open", id)
+        b.web.close(id)
+    }
+}
+
+fn Bench.stopped(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, id: webferatu.Id, seconds: f64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let end = ui.WindowHost.now_ns() + (seconds * 1e9).to_u64()
+    while b.web.stopped(id) != .Some(webferatu.Why.Crashed) && ui.WindowHost.now_ns() < end { b.turn(mut r) }
+    b.is(what, "Option.Some { value: Why.Crashed }", "${b.web.stopped(id)}")
+}
+
+/// The browser process of the panels ends.
+fn browser_ends(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = open_site(mut b)
+    let own = folder()
+    let id = b.beside(mut r, "$at/opens", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "opens", id)
+    b.press(mut r)
+    let .Some(child) = b.child(mut r, id) else { b.yes("a new window", false); return }
+    b.titled(mut r, "a new window", "child", child)
+    let _ = b.ask(mut r, id, "location='/slow';return 1")
+    let .Some(a) = b.question(mut r, id) else { b.yes("a file", false); return }
+    b.web.reply(a.question, .Paths { paths: ["$own/ends.bin"] })
+    b.wait(mut r, 0.7)
+    let _ = b.ask(mut r, id, "location='/gray';return 1")
+    b.titled(mut r, "the page leads to another", "gray", id)
+    b.seen.clear()
+    Probe.mouse(window, 100.0, 400.0, 1)
+    b.wait(mut r, 0.3)
+    b.yes("the browser ends", Probe.browser(window, 0) == 1)
+    b.stopped(mut r, "  the page hears it", id, LONG)
+    b.stopped(mut r, "  the new window too", child, LONG)
+    b.wait(mut r, 0.5)
+    b.is("  and the download", "1", "${b.count(id) { w => if w is .File { load, .. } { load is .Failed { .. } } else { false } }}")
+    b.web.go(id, .Reload)
+    b.titled(mut r, "Reload: the page where the person was", "gray", id)
+    b.web.go(child, .To { address: "$at/a" })
+    b.titled(mut r, "the new window goes on", "page a", child)
+    b.web.close(child)
+    b.is("no part of a file is left", "0", "${Probe.folder_ends()}")
+    Probe.mouse(window, 560.0, 300.0, 1)
+    b.wait(mut r, 0.7)
+    b.yes("it ends with the mouse over the panel", Probe.browser(window, 0) == 1)
+    b.stopped(mut r, "  the page hears it", id, LONG)
+    for i in 0..10u64 { Probe.mouse(window, 540.0 + 4.0 * i.to_f32(), 320.0, 1); b.wait(mut r, 0.05) }
+    b.web.go(id, .Reload)
+    b.titled(mut r, "  the app lives, and the page comes back", "gray", id)
+    b.web.close(id)
+}
+
+/// It stands still: nothing answers any more.
+fn browser_still(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = open_site(mut b)
+    let first = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "gray", first)
+    let other = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "  and another", "page b", other)
+    b.press(mut r)
+    b.wait(mut r, 0.3)
+    b.yes("the browser stands still", Probe.browser(window, 1) == 1)
+    let began = ui.WindowHost.now_ns()
+    b.web.close(other)
+    b.turn(mut r)
+    let closing = (ui.WindowHost.now_ns() - began) / 1000000
+    b.yes("  a panel with the keys closes: $closing ms", closing < 1000)
+    let next = b.beside(mut r, "$at/a", webferatu.Panel { store: .Memory })
+    let from = ui.WindowHost.now_ns()
+    let (last, most) = (from, 0u64)
+    while b.web.stopped(next) != .Some(webferatu.Why.Crashed) && last - from < 40000000000 {
+        b.turn(mut r)
+        let now = ui.WindowHost.now_ns()
+        most = std.num.max(most, now - last)
+        last = now
+    }
+    b.is("a new panel hears that there is no browser", "Option.Some { value: Why.Crashed }", "${b.web.stopped(next)}")
+    b.yes("  the app never stood still: ${most / 1000000} ms at most", most < 1000000000)
+    b.stopped(mut r, "  the page in it hears it too", first, LONG)
+    b.web.go(next, .Reload)
+    b.titled(mut r, "  and Reload gets a new one", "page a", next)
+    b.yes("it stands still again", Probe.browser(window, 1) == 1)
+    b.web.go(next, .To { address: "$at/b" })
+    b.stopped(mut r, "  who goes on hears it", next, 40.0)
+    b.web.go(next, .Reload)
+    b.titled(mut r, "  and Reload goes there", "page b", next)
+    b.web.close(first)
+    b.web.close(next)
+}
