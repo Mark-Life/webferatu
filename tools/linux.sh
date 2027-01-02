@@ -4,13 +4,19 @@
 # No window manager: openbox swallows some quick clicks.
 set -eu
 if [ "$1" = packages ]; then
-    sudo apt-get update -q >/dev/null
-    sudo apt-get install -qy --no-install-recommends libwayland-dev libxcb1-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev \
-        mesa-vulkan-drivers fonts-dejavu-core xvfb xauth ffmpeg bubblewrap libwebkit2gtk-4.1-0 >/dev/null
+    needs="libwayland-dev libxcb1-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev
+        mesa-vulkan-drivers fonts-dejavu-core xvfb xauth ffmpeg bubblewrap libwebkit2gtk-4.1-0"
+    # A mirror can be so slow that the whole gate runs out of time. Only a download is stopped, never an installation.
+    fetch() { for _ in 1 2 3; do date +"%T $*" | cut -c1-60; sudo timeout -k 10 180 apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 "$@" >/dev/null && return; done; return 1; }
+    fetch update -q
+    fetch install -qy --no-install-recommends --download-only $needs
+    date +"%T install"
+    sudo apt-get install -qy --no-install-recommends $needs >/dev/null
+    date +"%T wgpu"
     # `ui` draws with this library.
     work=$(mktemp -d)
     trap 'rm -r "$work"' EXIT
-    curl -fsSLo "$work/wgpu.zip" https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+    curl --retry 3 --max-time 180 -fsSLo "$work/wgpu.zip" https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
     echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  $work/wgpu.zip" | sha256sum -c
     unzip -q "$work/wgpu.zip" -d "$work"
     sudo mkdir -p /usr/local/include/webgpu
