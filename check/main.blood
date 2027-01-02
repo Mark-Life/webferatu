@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 33] = ["clipboard", "frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "drags", "leftovers", "floods"]
+const PARTS: [str; 34] = ["alone", "clipboard", "frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "drags", "leftovers", "floods"]
 
 /// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | ask | act | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
 /// On Windows `webferatu-check [FOLDER [demo | PART...]]`, with pictures in the folder. On Linux too, without `demo`.
@@ -57,8 +57,10 @@ pub fn main() -> u8 {
                 if args.len() > 0 && !args.contains(part) { continue }
                 if part == "questions" { b.is("questions to the person can be caught", "1", "${Probe.catch_questions()}") }
                 if part == "vh" { Probe.wide_scroll_bars() }
-                let _ = b.warm(mut r)
+                // A widget before it would hide what this one looks for.
+                if part != "alone" { let _ = b.warm(mut r) }
                 match part {
+                    "alone" => panel_alone(mut b, mut r)
                     "clipboard" => clipboard(mut b, mut r)
                     "questions" => questions(mut b, mut r)
                     "far" => far(mut b, mut r)

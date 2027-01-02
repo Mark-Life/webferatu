@@ -1,0 +1,18 @@
+/// An app with a panel and no widget: what the panel keeps in its page may not hang on that of a widget.
+namespace webferatu.check
+
+fn panel_alone(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.page.width = 360.0
+    Probe.ghost(r.window_handle(ui.app.MAIN))
+    let id = b.beside(mut r, "data:text/html,<title>alone</title><body style='margin:0'><button id=k style='width:200px;height:100px' onclick='document.body.append(`pressed`)'>Press</button>", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a panel, and no widget before it", "alone", id)
+    let name = if b.picks(mut r, id, 50.0, 50.0) is .Some(f) { f.name.clone() } else { "nothing" }
+    b.is("the person points at something", "e1", name)
+    b.wait(mut r, 0.5)
+    let text = if b.sight(mut r, id) is .Some(s) { s.text } else { "" }
+    b.is("  the agent sees it under the same name", "button \"Press\" $name", text)
+    b.wait(mut r, 0.5)
+    b.acts(mut r, "  and can use it", "done: \"pressed\"", id, .Click { on: .Name { name: name.clone() } })
+    b.web.close(id)
+    b.page.side = .None
+}
