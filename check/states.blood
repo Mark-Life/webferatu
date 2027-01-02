@@ -49,6 +49,7 @@ fn states(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
         // Without a page there is nothing to press.
         for i in 0..ids.len() { if when != 2 || i == 0 || i == 4 || i == 5 || i > 7 { b.done(window, ids[i], i) } }
         if when == 1 { Probe.let_go() }
+        b.yes("  the scripts have run", b.until_true(mut r) { Probe.doing() == 0 })
         b.wait(mut r, 0.4)
         b.move_by(mut r, DOWN)
         b.yes("  the one that nobody used ends", when == 2 || b.until(mut r, ids[0], LONG) { w => w == .Dropped } is .Some(_))

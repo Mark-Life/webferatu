@@ -3,6 +3,8 @@
 #include <dlfcn.h>
 #include <libproc.h>
 #include <mach/mach_time.h>
+#include <pthread.h>
+#include <unistd.h>
 
 static uint64_t born(pid_t p) { struct proc_bsdinfo b; return proc_pidinfo(p, PROC_PIDTBSDINFO, 0, &b, sizeof b) == sizeof b ? b.pbi_start_tvsec * 1000000 + b.pbi_start_tvusec : 0; }
 
@@ -24,3 +26,20 @@ Cost check_cost(void) {
     }
     return c;
 }
+
+static _Atomic uint32_t most[2];
+static void *measure(void *_) {
+    for (;;) @autoreleasepool {
+        Cost c = check_cost();
+        if (c.app > most[0]) most[0] = (uint32_t)c.app;
+        if (c.megabytes > most[1]) most[1] = (uint32_t)c.megabytes;
+        if (c.megabytes > 2000) { fprintf(stderr, "WRONG  more than 2 GB: the app %.0f MB, all %.0f MB\n", c.app, c.megabytes); _exit(77); }
+        usleep(50000);
+    }
+}
+void check_measure(void) {
+    static pthread_t t;
+    most[0] = most[1] = 0;
+    if (!t) pthread_create(&t, NULL, measure, NULL);
+}
+uint32_t check_most(uint32_t all) { return most[all != 0]; }

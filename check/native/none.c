@@ -38,6 +38,7 @@ uint32_t check_processes(uint64_t h) { return 0; }
 uint32_t check_pools(uint64_t h) { return 0; }
 void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
+uint32_t check_doing(void) { return 0; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
 void check_move(uint64_t h, float x, float y) {}
 float check_outline(uint64_t h, uint32_t what) { return -1; }
@@ -71,6 +72,8 @@ float check_unlike_screen(uint64_t h, const uint8_t *png, size_t len, uint32_t m
 uint32_t check_unseen_process(uint64_t h) { return 0; }
 uint32_t check_rooms(void) { return 0; }
 uint32_t check_footprint(uint32_t pid) { return 0; }
+void check_measure(void) {}
+uint32_t check_most(uint32_t all) { return 0; }
 uint32_t check_without_names(uint32_t on) { return 0; }
 uint32_t check_site_port(void) { return 0; }
 uint32_t check_site_open(void) { return 0; }
