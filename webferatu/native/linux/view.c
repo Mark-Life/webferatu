@@ -77,7 +77,7 @@ static void hears_size(Object *m, void *result, Page *p) {
     else if (sscanf(t, "%lf,%lf", &high, &wide) == 2) {
         // A page has no height while its scripts still load.
         if (high > 0) p->sized = true;
-        wf_say(p, HEIGHT, high, wide, 0, 0, NULL);
+        wf_say(p, HEIGHT, high, wide, ++p->heights, 0, NULL);
     }
     g_free(t);
 }
@@ -295,6 +295,7 @@ void wf_ours(Page *p, const char *script, const char *with) { call(p, script, wi
 static void run_now(Page *p, const Script *x) {
     static const char STYLE_JS[] = "let s=document.getElementById('webferatu-theme');if(!s){s=document.createElement('style');s.id='webferatu-theme';document.head.prepend(s)}s.textContent=v";
     if (x->kind == STYLE) {
+        p->dark = x->ticket;
         g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", (int)x->ticket, NULL);
         wf_ours(p, STYLE_JS, x->text);
     } else if (x->kind == TELL) call(p, "try{webferatu.onmessage?.(JSON.parse(v))}catch(e){console.error(e)}", x->text, NULL, 0, false);

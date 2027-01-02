@@ -48,8 +48,10 @@ your app                                     helper: your program, started a sec
 - **No screen is needed.** GTK does not start without one, so the helper brings a small one that exists only in its memory. An agent on a server needs no `Xvfb`. Where a screen is there, it is used: then a picture has the same letters as the widgets on it. No window is ever opened.
 - A page for a picture has the same guards as a widget, in a helper of its own: one for light pages, one for dark ones.
 - Ready is the same as on macOS: see the [README](../README.md#pictures). But here WebKit tells the end of each request, also of one that the page gave up. So such a page does not take all of `within`.
-- A page that talks, asks the web or counts without end does not take away `within`. The answer comes about 2 seconds after it at the latest, and then the helper and all its pages end.
+- A page that talks, asks the web or counts without end does not take away `within`. The answer comes about 2 seconds after it. A picture of a very large page can take up to 15 seconds more, and a page that does not even start is given up after 60.
 - `picture_of` shows the widget on the `background` of its theme. One that lost its page far from the screen gets it again for that.
+- A page for a picture cannot touch the clipboard, and `picture_of` gives a widget no way to it.
+- Large pictures take memory while they are made: five at once of 4000 x 6200 points, the most there is, took 4 GB. Ask for such ones one after the other.
 - What a guard stops is not always in `missing`: an image is, a `fetch` is not. The script gets its `TypeError`.
 - The first picture needs a folder that it can write to, `$XDG_CACHE_HOME` or `~/.cache`. Without one it ends with `Unguarded`, and `errors` says so.
 
@@ -66,8 +68,8 @@ Same computer as in [Numbers](#numbers). About 0.5 seconds of it are the time th
 - The helper gets only the part of your app's environment that GTK, WebKit and the drivers need: the screen, `HOME`, `PATH`, language, fonts, proxy and the like. So an API key there does not reach the pages. An address of a proxy with a password in it does.
 - `localhost: false` also covers the names that `/etc/hosts` gives to this computer, such as `ip6-localhost`, `localhost.localdomain`, and its own name.
 - The widgets of a window share their network processes: WebKit starts two, with any number of widgets. What a page stores is its own, in memory only.
-- A page that talks faster than it can be read is ended when the helper needs more than 1 GB: `Stopped { why: .Crashed }`, and an error in its console. Above 3 GB the helper ends, and all widgets of the window are told `Crashed`. A page that says much, but not more than can be read, goes on beside it.
-- A helper that stands still for 25 seconds is ended too, and its widgets are told `Crashed`, with a line that says why.
+- A page that talks faster than it can be read is ended when more than 1 GB of talk lies unread in the helper, pictures not counted: `Stopped { why: .Crashed }`, and an error in its console. If nothing of such a page is read at all, we cannot tell which one it is. Then, above 3 GB and the room for pictures, the helper ends, and all widgets of the window are told `Crashed`. Not seen in a test. A page that says much, but not more than can be read, goes on beside it.
+- A helper that stands still for 25 seconds is ended too, and its widgets are told `Crashed`, with a line that says why. With `WEBFERATU_LOUD` in the environment it is left alone, for a debugger.
 
 ## Numbers
 
@@ -129,7 +131,7 @@ WebKitGTK and GTK are under the LGPL 2.1 or later (parts of WebKit under BSD). T
 
 ```
 webferatu-check FOLDER            all, in a window of an X server, with real mouse and keys. Its pictures go into FOLDER
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures or floods
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures, floods or busy
 ```
 
 `tools/linux.sh PROGRAM` runs all of it with `xvfb-run`, without a screen and without a window manager (`openbox` swallows some quick clicks). The gate on GitHub does so too. `tools/picture.sh PROGRAM` tries the command, without any screen. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).

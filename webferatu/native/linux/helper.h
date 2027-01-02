@@ -21,6 +21,8 @@ typedef struct Page {
     // helper.c: bytes that it said of late, and those without its secret. How old its last word was when we read it, in ms.
     size_t talked, strays;
     double behind;
+    // What it said since `since`, for each ms of its own clock. Times `behind` that is about what lies here unread.
+    double since, pace;
     // In pixels of the picture. `dots`: how many make a pixel of the page.
     int w, h;
     double dots;
@@ -38,9 +40,11 @@ typedef struct Page {
     // The app still reads the last picture.
     bool taken_by_app, painting;
     Rgba ground;
-    // For a picture, so nobody sees it. `over`: that has been sent. How many lines it said, errors apart.
+    // For a picture, so nobody sees it. `over`: that has been sent. How many lines it said: talk, errors, and ours.
     bool for_picture, over, follows;
-    int lines[2];
+    int lines[3];
+    // The number of its last height, and of the last that the app has answered with a size.
+    uint32_t heights, measured;
     // `near`: the app wants it awake. One that gets its picture taken is so too.
     bool near;
     int shots;
@@ -108,7 +112,7 @@ void wf_wheel(Page *p, double right, uint32_t mods);
 void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods);
 void wf_keys(Page *p, bool on);
 void wf_paste(Page *p, const char *text);
-void wf_hear_copies(void);
+void wf_hear_copies(bool for_pictures);
 
 // screen.c: GTK gets a screen that only we know, before it starts.
 bool wf_no_screen(void);

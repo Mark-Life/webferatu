@@ -12,6 +12,36 @@ const LOUD: [(str, str, bool); 4] = [
 /// Says much, but never more than can be read.
 const HONEST: str = "<p>x<script>let n=0;setInterval(()=>{for(let i=0;i<10;i++)webferatu.send({n,s:'x'.repeat(90000)});n++},50)</script>"
 
+/// The line to the app is full, and three more pages have their first picture, each in a file that goes over that line.
+fn full_line(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let loud = b.show(mut r, "<p>x<script>setInterval(()=>{for(let i=0;i<5;i++)webferatu.send('x'.repeat(90000))},10)</script>", webferatu.Options {})
+    let ids: Vec<webferatu.Id> = [loud]
+    for n in 0..3u64 { ids.push(b.web.open("<p id=p>$n", webferatu.Options {})) }
+    for id in ids { if id != loud { b.page.show.push(id) } }
+    r.invalidate(ui.app.MAIN)
+    for _ in 0..20u64 { b.turn(mut r) }
+    sleeps(3.0)
+    for id in ids { b.is("the app read nothing for 3 seconds, and the widget goes on", "1", b.ask(mut r, id, "return 1")) }
+    for id in ids { b.web.close(id) }
+    b.page.show = []
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+    b.seen.clear()
+}
+
+/// Large pictures take more memory than pages may fill with talk, and all is late then.
+fn large_and_calm(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let ids: Vec<webferatu.Id> = []
+    for _ in 0..5u64 { ids.push(b.web.picture("<div style='height:6200px;background:linear-gradient(red,blue)'><b id=a>x</b></div><script>let n=0;setInterval(()=>{a.textContent=n++;console.log('hello '+n)},100)</script>", webferatu.Options { height: .Fit { most: 16000.0 } }, webferatu.Shot { width: 4000.0, within: 8.0 })) }
+    let ended: u64 = 0
+    for id in ids {
+        let p = b.picture_from(mut r, id) ?? nothing()
+        b.say("${p.end}, ${p.png.len()} bytes, ${all(p.errors)}")
+        if all(p.errors).contains("webferatu") || p.end == (webferatu.End.Stopped { why: .Crashed }) { ended += 1 }
+    }
+    b.is("five pictures of 25 million pixels at once: no page is ended for its talk", "0", "$ended")
+}
+
 fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     for (name, script, around) in LOUD {
         b.seen.clear()
@@ -27,7 +57,8 @@ fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
         b.yes("a page that $name without end: ended $ended after ${(ui.WindowHost.now_ns() - from) / 1000000} ms, its helper had at most $most MB", most > 0 && most < 2500 && (ended || (!around && most < 1100)))
         b.yes("  the app hears why", !ended || b.count(id, { w => if w is .Console { text, .. } { text.contains("was ended") } else { false } }) == 1)
         b.is("  the calm one beside it goes on", "1", b.ask(mut r, calm, "return 1"))
-        b.yes("  so does one that says much", b.web.stopped(honest) is .None && b.ask(mut r, honest, "return n").len() > 0)
+        let said = b.ask(mut r, honest, "return n>0")
+        b.is("  so does one that says much", "true, not stopped", "$said, ${if b.web.stopped(honest) is .Some(why) { "$why" } else { "not stopped" }}")
         b.web.close(id)
         b.yes("  and the memory comes back", b.until_true(mut r) { Probe.linux(window, 0, "") < 700 })
         for one in [calm, honest] { b.web.close(one) }

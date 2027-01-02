@@ -72,7 +72,13 @@ static Note **first_of(uint64_t window) {
     return at;
 }
 
+// Blood answers a height with a size before it asks for the next note.
+static void tell_measured(void) {
+    for (Slot *s = wf_slots(); s; s = s->next) if (s->measured) { wf_tell(s, MEASURED, s->measured, 0, 0, 0); s->measured = 0; }
+}
+
 uint32_t webferatu_next(uint64_t window, Head *head) {
+    tell_measured();
     // While no window of `ui` is open nobody else listens for them.
     if (!*first_of(window)) wf_pump_pictures();
     Note *x = *first_of(window);
@@ -84,6 +90,8 @@ uint32_t webferatu_next(uint64_t window, Head *head) {
 void webferatu_text(uint64_t window, uint8_t *out, size_t len) {
     Note **at = first_of(window);
     if (!*at) return;
+    Slot *s = (*at)->head.kind == HEIGHT ? wf_living((*at)->life) : NULL;
+    if (s && s->fixed_scale > 0) s->measured = (uint32_t)(*at)->head.c;
     memcpy(out, (*at)->text, len < (*at)->head.len ? len : (size_t)(*at)->head.len);
     unlink_note(at);
 }

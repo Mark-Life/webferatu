@@ -17,6 +17,58 @@ fn pictures_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folde
     std.sys.Fs.write("$folder/picture.png", p.png) catch { std.sys.IoError { .. } => b.yes("a picture to look at", false) }
 }
 
+/// The app does nothing for so long, also not with the widgets.
+fn sleeps(seconds: f64) needs { ui.WindowHost } {
+    let end = ui.WindowHost.now_ns() + (seconds * 1e9).to_u64()
+    while ui.WindowHost.now_ns() < end {}
+}
+
+fn small_things(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let host = "127.0.0.1:${Probe.listen()}"
+    let id = b.web.picture("<body style='margin:0'><div style='height:900px;background:#0f0'>", webferatu.Options {}, webferatu.Shot {})
+    for _ in 0..3u64 { b.turn(mut r) }
+    sleeps(3.0)
+    let high = b.picture_from(mut r, id) ?? nothing()
+    b.is("the app was busy for 3 seconds: the picture has its whole height", "720 x 900 of 900, End.Ready $GREEN", "${size(high)} ${Probe.pixel(high.png, 300, 890)}")
+    let throws = b.picture(mut r, "<p id=p>x<script>let n=0;setInterval(()=>{p.textContent=n;for(let i=0;i<20;i++)console.error('e'+n++)},5);setTimeout(()=>{fetch('http://$host/never');fetch('http://$host/gone')},1500)</script>", webferatu.Options {}, webferatu.Shot { within: 4.0 })
+    b.is("errors without end hide no address", "End.Waiting 1 1", "${throws.end} ${throws.open.len()} ${throws.missing.len()}")
+    let odd = b.picture(mut r, "<p>x", webferatu.Options {}, webferatu.Shot { width: 333.0, scale: 1.5 })
+    b.yes("its width is the one that was asked for: ${odd.width}", odd.width == 333.0)
+}
+
+/// A page that nobody sees and nobody clicks. Our own questions count as clicks for WebKit.
+const COPIES: str = "<body><script>const t=document.createElement('textarea');t.value='of the page';document.body.append(t);const k=document.body.appendChild(document.createElement('i'));let q=0;setInterval(()=>{k.textContent=q++;navigator.clipboard?.writeText('of the page').catch(()=>{});t.select();document.execCommand('copy')},20);navigator.clipboard?.readText().then(x=>console.log('read '+x),()=>{})</script>"
+
+fn no_copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let field = "<input id=t style='display:block;width:300px;height:40px'>"
+    b.to_top(mut r, window)
+    for unseen in [true, false] {
+        let mine = b.show(mut r, "$field<script>t.value='of the person'</script>", webferatu.Options {})
+        let _ = b.ask(mut r, mine, "return 1")
+        b.wait(mut r, 0.5)
+        click(mut b, mut r, Probe.where(window, 0) + 30.0, Probe.where(window, 1) + 20.0)
+        for letter in "AC".chars() { Probe.key(window, letter, 0, 1); b.wait(mut r, 0.2) }
+        b.end(mut r, mine)
+        b.wait(mut r, 0.5)
+        if unseen {
+            let p = b.picture(mut r, COPIES, webferatu.Options {}, webferatu.Shot { within: 3.0 })
+            b.is("a page for a picture reads no clipboard", "", all(p.console))
+        } else {
+            let id = b.show(mut r, COPIES, webferatu.Options {})
+            b.wait(mut r, 1.0)
+            for _ in 0..4u64 { b.seen.clear(); b.web.picture_of(id); let _ = b.picture_from(mut r, id) }
+            b.end(mut r, id)
+        }
+        let next = b.show(mut r, field, webferatu.Options {})
+        let _ = b.ask(mut r, next, "return 1")
+        b.wait(mut r, 0.5)
+        click(mut b, mut r, Probe.where(window, 0) + 30.0, Probe.where(window, 1) + 20.0)
+        Probe.key(window, 'V', 0, 1)
+        b.becomes(mut r, "what the person copied is still there, unseen $unseen", "\"of the person\"", next, "return t.value")
+        b.end(mut r, next)
+    }
+}
+
 /// GTK knows one theme for a process: it makes the color of a button and of a slider.
 fn both_themes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let html = "<button style='display:block;width:300px;height:60px'></button><script>document.body.append(matchMedia('(prefers-color-scheme:dark)').matches)</script>"

@@ -46,6 +46,8 @@ typedef struct Slot {
     double dots, scale, wide;
     // Of one for a picture: pixels for a point. Else 0.
     float fixed_scale;
+    // The number of the height that Blood has read and will answer, or 0.
+    uint32_t measured;
     int64_t ground;
     // The picture in the memory of the helper, and its rows in images of `ui`.
     const uint8_t *shared;

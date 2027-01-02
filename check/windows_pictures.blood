@@ -89,7 +89,7 @@ fn all_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) need
     let hung = b.picture(mut r, ENDLESS, webferatu.Options {}, webferatu.Shot { within: 2.0 })
     let took = (ui.WindowHost.now_ns() - from) / 1000000
     b.yes("an endless script: an answer without a picture, in time: $took ms", hung.png.is_empty() && hung.end == .Stopped { why: .Hung } && took < 9000)
-    b.yes("  the app went on: ${b.turns - turns} turns", b.turns - turns > 25)
+    b.yes("  the app went on: ${b.turns - turns} turns", b.turns - turns > (if Probe.mac() == 2 { 50 } else { 25 }))
     b.wait(mut r, 2.0)
     let before = Probe.busy()
     b.wait(mut r, 2.0)

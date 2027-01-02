@@ -62,7 +62,7 @@ static void *serve(void *arg) {
         struct iovec part = { b + have, sizeof b - have };
         struct msghdr m = { .msg_iov = &part, .msg_iovlen = 1, .msg_control = box.room, .msg_controllen = sizeof box.room };
         ssize_t n = recvmsg(fd, &m, MSG_CMSG_CLOEXEC);
-        if (n <= 0) return NULL;
+        if (n <= 0) { close(fd); return NULL; }
         for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c))
             for (size_t i = 0; i < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int); i++) { int f; memcpy(&f, CMSG_DATA(c) + i * sizeof f, sizeof f); close(f); }
         have += (size_t)n;

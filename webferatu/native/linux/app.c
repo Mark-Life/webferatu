@@ -40,7 +40,7 @@ static Window *window_of(uint64_t id, bool for_pictures, bool dark) {
     close(ends[1]);
     if (w->pid <= 0) { close(ends[0]); free(w); return NULL; }
     w->id = id; w->for_pictures = for_pictures; w->dark = for_pictures && dark;
-    w->wire = (Wire){ .fd = ends[0], .give = -1 };
+    w->wire = (Wire){ .fd = ends[0] };
     w->watch = blood_ui_watch_fd(for_pictures ? id ^ 1ull << UNSEEN : id, ends[0], 0);
     w->timer = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
     w->timer_watch = blood_ui_watch_fd(for_pictures ? id ^ 1ull << UNSEEN : id, w->timer, 0);
@@ -102,13 +102,19 @@ static void window_ends(Window *w) {
     for (Window **at = &windows; *at; at = &(*at)->next) if (*at == w) { *at = w->next; break; }
     if (w->watch) blood_ui_unwatch_fd(w->watch);
     if (w->timer_watch) blood_ui_unwatch_fd(w->timer_watch);
-    for (Slot *s = slots; s; s = s->next) if (s->in == w) { stop(s, CRASHED); s->in = NULL; }
+    static const char WHAT[] = "error:webferatu: the process with the pages has ended";
+    for (Slot *s = slots; s; s = s->next) {
+        if (s->in != w) continue;
+        if (!s->dead) wf_note_line(s, WHAT, sizeof WHAT - 1);
+        stop(s, CRASHED);
+        s->in = NULL;
+    }
     last_copy(w);
     if (w->copied) blood_ui_clipboard_write(w->id, (const uint8_t *)w->copied, strlen(w->copied));
     free(w->copied);
     close(w->timer);
     close(w->wire.fd);
-    free(w->wire.in); free(w->wire.out);
+    free(w->wire.in); free(w->wire.out); free(w->wire.gifts);
     free(w->covers);
     wf_helper_ends(w->pid);
     free(w);
@@ -169,6 +175,8 @@ static void hear(Window *w, Head h, const char *text) {
         case TOUCHED: if (s->touched) return; s->touched = true; break;
         default: break;
     }
+    // In points as the app asked for them: pixels are whole.
+    if (h.kind == SHOT && s->fixed_scale > 0 && fabs(h.a - s->page.w) < 1 && fabs(h.b - s->page.h) < 1) { h.a = s->page.w; h.b = s->page.h; }
     if (h.kind == SHOT) { wf_note(s, PICTURE, h.a, h.b, h.c, 0, text, h.len); return; }
     if (h.kind < BUFFER) wf_note(s, h.kind, h.a, h.b, h.c, h.d, text, h.len);
 }
@@ -179,11 +187,13 @@ static uint64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,
 static bool stands_still(Window *w, bool spoke) {
     enum { ASK_AFTER = 5000, PATIENCE = 20000 };
     uint64_t now = now_ms();
+    // That is for a person who looks into it with a debugger.
+    if (getenv("WEBFERATU_LOUD")) return false;
     if (spoke || !w->heard) { w->heard = now; w->asked = 0; return false; }
     if (!w->asked && now - w->heard > ASK_AFTER) { w->asked = now; wf_send(&w->wire, (Head){ .kind = PING }, NULL, -1); wf_flush(&w->wire); }
     if (!w->asked || now - w->asked < PATIENCE) return false;
     static const char WHAT[] = "error:webferatu: the process with the pages stood still and was ended";
-    for (Slot *s = slots; s; s = s->next) if (s->in == w && !s->dead) wf_note_line(s, WHAT, sizeof WHAT - 1);
+    for (Slot *s = slots; s; s = s->next) if (s->in == w && !s->dead) { wf_note_line(s, WHAT, sizeof WHAT - 1); stop(s, CRASHED); }
     kill(-w->pid, SIGKILL);
     return true;
 }

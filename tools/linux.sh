@@ -35,10 +35,10 @@ part() {
     echo "$(date +%T) done: $1"
 }
 # These need the mouse, or time it: one after the other.
-for parts in "first messages heights hand system" "moves files missing copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets"; do part "$parts" "${parts%% *}"; done
+for parts in "first messages heights hand system" "moves files missing copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
 # These mostly wait.
 for parts in pictures still floods; do part "$parts" "$parts" & done
 wait
 cat "$shots"/log-*.txt
-[ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 7 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1
+[ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 8 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1
 exit $bad

@@ -76,7 +76,14 @@ static void ask(Shot *x, Page *p, int phase, const char *script, void (*then)(Sh
     webkit_web_view_call_async_javascript_function(p->view, script, -1, values, WF_WORLD, NULL, NULL, answers, q);
 }
 
-static void rest(Shot *x) { x->phase = RESTS; x->again = wf_now() + EVERY; }
+// To look at a large page takes long. While we do that, WebKit paints on and keeps each picture. So the longer it takes, the longer is the pause.
+static uint64_t look_takes;
+static void rest(Shot *x) {
+    enum { MOST = 1000 };
+    uint64_t pause = 0;
+    for (Shot *s = shots; s; s = s->next) pause += s->done ? 0 : 2 * look_takes;
+    x->phase = RESTS; x->again = wf_now() + EVERY + (pause < MOST ? pause : MOST);
+}
 
 static void color_came(Shot *x, Page *p, const char *all) {
     int c[3] = { 255, 255, 255 }, i = 0;
@@ -111,9 +118,11 @@ static uint64_t print_of(void *surface, int w, int h) {
 }
 
 static uint64_t look_at(Page *p) {
+    uint64_t from = wf_now();
     void *surface = wf_whole(p, (Rgba){ 1, 1, 1, 1 });
     uint64_t look = surface ? print_of(surface, p->w, p->h) : 0;
     if (surface) cairo_surface_destroy(surface);
+    look_takes = wf_now() - from;
     return look;
 }
 
@@ -125,7 +134,9 @@ static void rests(Shot *x, Page *p, const char *now) {
     bool moves = *now == '1';
     if (!moves && (!x->looked || x->frames != p->frames)) { x->frames = p->frames; look = look_at(p); }
     bool other = moves || (x->looked && x->look != look), asks = p->loads || x->traffic != p->traffic;
-    if (!x->looked || other || asks) { x->same_since = t; x->same = 0; x->restless = other ? IS_MOVING : asks ? WAITING : TIME_UP; x->traffic = p->traffic; }
+    // The app may be busy and still owe it the size for its height.
+    bool waits = p->for_picture && p->measured != p->heights;
+    if (!x->looked || other || asks || waits) { x->same_since = t; x->same = 0; x->restless = other ? IS_MOVING : asks ? WAITING : TIME_UP; x->traffic = p->traffic; }
     if (!moves) { x->look = look; x->looked = true; }
     x->same++;
     if (x->same >= LOOKS && t - x->same_since >= STILL) take(x, p, READY); else rest(x);
