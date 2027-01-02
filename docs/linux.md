@@ -28,7 +28,7 @@ To build your app you need nothing more than `ui` needs: no headers of GTK or We
 | Pictures: `picture`, `picture_of`, the command | as on macOS, also on a server without a screen: see [Pictures](#pictures) |
 | Video and sound | As on macOS: in a panel sound plays only after a click |
 | Panels: pages, `go`, `zoom`, stores, `forget`, all questions, downloads, new windows | as on macOS, but for [these](#panels) |
-| `see`, `pick`, `act` and `find` on a panel | not here yet: `Saw` and `Picked` without anything in them and a console line, `Did` with `Cannot`, `Found` with an error |
+| `see`, `pick`, `act`, `hands`, `allow` and `find` on a panel | as on macOS, but for [these](#an-agent-in-a-panel) |
 | The text that a person selected, as an event | never comes |
 
 ## How
@@ -90,7 +90,7 @@ What differs from macOS:
 | Name of a download | A page that is saved gets the ending `.html`. A sign that turns letters around becomes `_`. When the server names another kind than the ending says, newer versions of WebKit change the ending |
 | A file from the web | Has no mark that says so, as the system knows none |
 | Light or dark | That of the system, one for all panels |
-| Menu of the right button, drag and drop in a page | None |
+| Menu of the right button, drag and drop in a page | None for the person, but for what the page itself makes of the mouse |
 | Console of a page that has opened another | A line of a frame can be told for the other one of the two |
 | The helper ends | Each panel says `Stopped`, and a download `Failed`. `Reload` loads the page where the person was. What was before it in `Back` is gone |
 | The process that loads from the web ends | A download is `Failed`, or its question is over: `Settled`. Pages load again |
@@ -98,6 +98,25 @@ What differs from macOS:
 | The helper stands still | The app goes on. After 25 seconds it is ended, and each panel says `Stopped` |
 
 Not tried: a real camera (the check has one that WebKit makes up), a place after a yes, passkeys, "Sign in with Google".
+
+## An agent in a panel
+
+![An agent has used a page in the demo on Linux: its pointer stands at the last of three steps, a choice](linux-agent.png)
+
+All of [agent.md](agent.md) holds here too. What differs from macOS:
+
+| | Linux |
+|---|---|
+| Keys of `Key` | `Command` and `Control` are both Control, `Option` is Alt. `Home` and `End` move the cursor in a field |
+| Copy, cut and paste by `Key` | `Cannot`, also for `Shift+Delete` |
+| `RightClick` on something without a menu of its own | `Cannot`, as on macOS. The person gets no menu there either |
+| `Drag` of what the browser itself drags | The page gets all its events from here, `dragstart` too, so `isTrusted` is false. The person cannot drag such things |
+| `Choose` in a frame | The page in the frame does not take it for a click |
+| `source` of `pick` | Only in the page itself and in frames of its own site |
+| The frame and the pointer of the agent | Are drawn by the helper above the picture of the page. They are not in the `png` of `see` |
+| `NotReady` for a page that hangs | As on macOS. That it hangs, `Stopped` says up to 9 seconds later |
+
+How: a script of ours waits in each frame, in a world that no page can reach. The helper gives it one question at a time. The mouse and the keys of the agent go straight to the page as events of GTK, so those of the person stay where they are.
 
 ## Security
 
@@ -182,7 +201,7 @@ WebKitGTK and GTK are under the LGPL 2.1 or later (parts of WebKit under BSD). T
 
 ```
 webferatu-check FOLDER            all, in a window of an X server, with real mouse and keys. Its pictures go into FOLDER
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures, floods, busy, panels, astray, stores, questions, panel-keys, beside, harm, tricks or replaced
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures, floods, busy, panels, astray, stores, questions, panel-keys, beside, harm, tricks, replaced, clipboard, point, aim, act, hands, rows, drags or leftovers
 webferatu-check FOLDER demo-panel pictures of the demo with a panel
 ```
 
