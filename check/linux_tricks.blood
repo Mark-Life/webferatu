@@ -65,11 +65,21 @@ fn lost_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64,
     let own = folder()
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "a page", "page b", id)
+    let other = b.web.browse("$at/gray", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a panel with another store", "gray", other)
+    b.web.go(id, .To { address: "$at/slow" })
+    if b.question(mut r, id) is .Some(a) {
+        b.web.reply(a.question, .Paths { paths: ["$own/whole"] })
+        let _ = b.load(mut r, a.question) { l => l is .Loading { .. } }
+        b.yes("  the process that loads for it ends", Probe.kill_network(window, true) == 1)
+        b.yes("  a file of this one goes on", b.load(mut r, a.question) { l => !(l is .Loading { .. }) }.contains("Done"))
+    } else { b.yes("  a file", false) }
+    b.web.close(other)
     b.web.go(id, .To { address: "$at/slow" })
     if b.question(mut r, id) is .Some(a) {
         b.web.reply(a.question, .Paths { paths: ["$own/lost"] })
         let _ = b.load(mut r, a.question) { l => l is .Loading { .. } }
-        b.yes("the process that loads a file ends", Probe.kill_network(window) == 1)
+        b.yes("the process that loads a file ends", Probe.kill_network(window, false) == 1)
         b.yes("  the file has failed", b.load(mut r, a.question) { l => !(l is .Loading { .. }) }.contains("Failed"))
         b.wait(mut r, 0.5)
         b.is("  and nothing of it is left", "-1", "${Probe.file("$own/lost").to_i64()}")
@@ -77,7 +87,7 @@ fn lost_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64,
     b.web.go(id, .To { address: "$at/slow" })
     if b.question(mut r, id) is .Some(a) {
         b.seen.clear()
-        let _ = Probe.kill_network(window)
+        let _ = Probe.kill_network(window, false)
         b.yes("it ends before the answer: the question is over", b.until(mut r, id, LONG) { w => w == .Settled { question: a.question } } is .Some(_))
     } else { b.yes("  a file again", false) }
     b.web.go(id, .To { address: "$at/a" })

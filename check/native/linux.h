@@ -10,6 +10,6 @@ uint32_t linux_sum(uint32_t what);
 uint32_t linux_megabytes(pid_t pid);
 uint32_t linux_kill_pages(pid_t helper);
 pid_t linux_page(pid_t helper);
-pid_t linux_child(pid_t helper, const char *name);
+pid_t linux_child(pid_t helper, const char *name, bool newest);
 bool linux_alive(pid_t pid);
 uint32_t check_windows(void);

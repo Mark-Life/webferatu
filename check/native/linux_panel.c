@@ -49,7 +49,7 @@ uint32_t check_camera(uint64_t h) {
 }
 
 // The process that gets things from the web.
-uint32_t check_kill_network(uint64_t h) { Helper *all = wf_helper_now(h, FOR_PANELS); pid_t net = all ? linux_child(all->pid, "WebKitNetworkPr") : 0; return net && !kill(net, SIGKILL); }
+uint32_t check_kill_network(uint64_t h, bool newest) { Helper *all = wf_helper_now(h, FOR_PANELS); pid_t net = all ? linux_child(all->pid, "WebKitNetworkPr", newest) : 0; return net && !kill(net, SIGKILL); }
 
 // 0: the process with all panels ends. 1: it stands still. 2 is for Windows, where a proxy belongs to the browser.
 uint32_t check_panel_browser(uint64_t h, uint32_t what) { Helper *all = wf_helper_now(h, FOR_PANELS); return all && (what == 2 || !kill(all->pid, what ? SIGSTOP : SIGKILL)); }

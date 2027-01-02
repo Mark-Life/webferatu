@@ -17,6 +17,7 @@ enum { LONGEST_NAME = 100, WRITES = 3000 };
 static Store *stores;
 static bool kept;
 
+Store *wf_stores(void) { return stores; }
 bool wf_keeps_signs(void) { return kept; }
 
 // A folder of ours, that nobody else can read or has put there.
@@ -86,6 +87,8 @@ static int lock_of(const char *folder, int how) {
 void wf_hold_stores(void) { for (Store *s = stores; s; s = s->next) if (s->name && !s->old) lock_of(s->folder, LOCK_EX); }
 
 static Object *context_of(Store *s) {
+    static unsigned born;
+    s->born = ++born;
     enum { BROWSER = 2, SQLITE = 1 };
     Object *data = NULL;
     if (s->name) {

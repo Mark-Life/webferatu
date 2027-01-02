@@ -222,15 +222,15 @@ static uint32_t time_of(pid_t pid) {
     return (uint32_t)((user + kernel) * 100 / (unsigned long)sysconf(_SC_CLK_TCK));
 }
 // Of the pages of this helper the one that has worked most: WebKit keeps another one ready.
-pid_t linux_page(pid_t helper) { return linux_child(helper, "WebKitWebProces"); }
-pid_t linux_child(pid_t helper, const char *what) {
+pid_t linux_page(pid_t helper) { return linux_child(helper, "WebKitWebProces", false); }
+pid_t linux_child(pid_t helper, const char *what, bool newest) {
     DIR *all = opendir("/proc");
     pid_t best = 0;
     uint32_t most = 0;
     for (struct dirent *e; all && (e = readdir(all));) {
         pid_t pid = atoi(e->d_name); char name[64] = "";
         if (pid <= 0 || !parent_of(pid, name) || strncmp(name, what, 15) || !is_in(pid, helper)) continue;
-        uint32_t worked = time_of(pid) + 1;
+        uint32_t worked = newest ? (uint32_t)pid : time_of(pid) + 1;
         if (worked > most) { most = worked; best = pid; }
     }
     if (all) closedir(all);

@@ -1,6 +1,7 @@
 // In the helper process: a panel is a page that goes where the person leads it. Nothing of guard.c holds here.
 #pragma once
 #include "helper.h"
+#include <sys/types.h>
 
 // What sites keep: on disk under a name, or in memory for one panel and the windows that it opens.
 typedef struct Store {
@@ -11,7 +12,13 @@ typedef struct Store {
     int pages;
     bool old;
     Object *context;
+    // Its place among all stores, and the process that loads for it, or 0: see nets.c.
+    unsigned born;
+    pid_t net;
 } Store;
+Store *wf_stores(void);
+void wf_find_nets(void);
+bool wf_net_lost(pid_t net);
 
 typedef struct Asked Asked;
 // Once for each question. `text`: what came with the answer, `len` bytes and a zero.

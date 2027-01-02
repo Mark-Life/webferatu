@@ -35,7 +35,7 @@ fn beside_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window:
     Probe.key(window, 'B', 0, 0)
     b.becomes(mut r, "  and a letter goes into the field", "\"b\"", id, "return i.value")
     b.end(mut r, widget)
-    b.is("sound and video load", "1", b.ask(mut r, id, SOUND))
+    b.is("sound and video load", "1", b.ask(mut r, id, LOADS))
     nothing_opens(mut b, mut r, id, at)
     not_here_yet(mut b, mut r, id)
     b.web.close(id)

@@ -251,6 +251,7 @@ static void loads(Object *view, int event, Page *p) {
         clear(p);
         if (put_in) wf_fails(p, OTHER, q->wanted, "Not allowed to use restricted network port"); else show(p);
     }
+    if (event == COMMITTED && (!q->store->net || wf_net_lost(q->store->net))) wf_find_nets();
     if (event == COMMITTED && !p->ready) wf_when_read(p);
     if (event == FINISHED && !p->ready) wf_ready(p);
     wf_changed(p);

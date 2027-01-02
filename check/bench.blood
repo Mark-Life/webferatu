@@ -55,7 +55,7 @@ pub extern service Probe {
     fn living() -> u32 = "check_living"
     fn megabytes() -> u32 = "check_megabytes"
     /// Linux: what the panels get from the web ends. The second program is a copy, and 1: is removed while it runs, 2: gets another name. If the store of that is there.
-    fn kill_network(window: u64) -> u32 = "check_kill_network"
+    fn kill_network(window: u64, newest: bool) -> u32 = "check_kill_network"
     fn replace(how: u32) = "check_replace"
     fn replaced_store(name: [u8]) -> u32 = "check_replaced_store"
     fn kill(window: u64) -> u32 = "check_kill"
