@@ -338,7 +338,7 @@ let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name fr
 | `Act` | |
 |---|---|
 | `Click`, `DoubleClick`, `RightClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel. `RightClick` is for a page with a menu of its own: that of macOS does not open |
-| `Drag { on, to }` | With the left button. Both ends must fit into the panel at once, and be in the same frame |
+| `Drag { on, to }` | With the left button. Both ends must fit into the panel at once, and be in the same frame. Just before the button comes up, the end must still be there and say the same. A drag that stops on its way goes back to where it began, and nothing is clicked or dropped, but by a page that drops at the last place it knew. What the page did on the way may stay: so the answer is `Done`, and you look again |
 | `Type { on, text, add }` | Instead of what is there, or with `add` behind it. A day as `2027-01-31`, a color as `#ff0000` |
 | `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is. Also with `Command`, `Control`, `Option` and `Shift`: `Shift+Tab`, `Command+K`. Only the page gets them, never the menu bar of your app or macOS |
 | `Choose { on, option }` | In a `<select>`. Its menu does not open: it would stop your app |
@@ -367,7 +367,7 @@ Limits:
 
 - While the person has the keys, a page that an agent uses gets `focusin` and `focusout`, but no `focus` and `blur`, and `document.hasFocus()` is false.
 - In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false. A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
-- `Cannot` for a key with Command that the page does not use, for copy, cut and paste (the clipboard is that of the person), and for letters with only Shift or Option: use `Type`. For what the browser itself drags (links, pictures, `draggable`) the page gets `dragstart` from macOS and the rest from here, so `isTrusted` is false there. A page that hides a right click from all others (`stopImmediatePropagation`) can open a menu of macOS for a moment: it is closed at once. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
+- `Cannot` for a key with Command when the page shows no sign of using it, for copy, cut and paste (they would use the clipboard of the person), and for letters with only Shift or Option: use `Type`. For what the browser itself drags (links, pictures, `draggable`) the page gets `dragstart` from macOS and the rest from here, so `isTrusted` is false there. But a page itself can write to the clipboard of the person, as after any click or key. After the person has searched with `web.find`, a `Key` gets `Gone` until the agent has clicked: it would go to the words that were found. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
 
 Limits of panels:
 

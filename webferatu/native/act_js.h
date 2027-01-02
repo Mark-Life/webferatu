@@ -61,6 +61,7 @@ static NSString *const SCROLL_JS = @BASE_JS
 static NSString *const THERE_JS = @BASE_JS "try{return {there:[...all(document,text)].some(e=>P(Element,'checkVisibility')(e,{opacityProperty:true,visibilityProperty:true})!==false)}}catch{return {why:5,say:'this is no selector'}}";
 // What has the focus. `again`: it must be the same as the last time.
 static NSString *const FOCUS_JS = @BASE_JS SAYS_JS OPENS AS
+    "const lost={why:1,say:'the person looked for words, and your keys would go there: click first'};if(strayed)return lost;"
     "let e=P(Document,'activeElement')(document);while(e&&shadow(e)){const i=P(ShadowRoot,'activeElement')(shadow(e));if(!i)break;e=i}if(e&&local(e)==='iframe')return {inner:frame(e),count:window.length};"
     "const F=Symbol.for('webferatu.focus'),has_it=e??document;if(again&&globalThis[F]?.deref()!==has_it)return {why:1,say:'something else has the focus now'};globalThis[F]=new WeakRef(has_it);"
     "if(!e||e===document.body||e===document.documentElement)return {as:'',must:['','','']};if(opens(e,key))return {why:5,say:WHY[opener(e)]};return judge(it(e))";
@@ -69,7 +70,7 @@ static NSString *const HOLDS_JS = @BASE_JS HIT "const a=back.get(id)?.deref(),b=
 // While an agent acts, a click or a key must not open a menu or a window of macOS, also not by a script of the page. `hit`: what got the press instead of the element.
 static NSString *const GUARD_JS = @BASE_JS HIT OPENS
     "const G=Symbol.for('webferatu.guard');globalThis[G]?.end();if(!on){globalThis[G]=undefined;return {}}const target=id?back.get(id)?.deref():null,g=globalThis[G]={shut:false,hit:''},shut=()=>g.shut=true;let first=true;"
-    "const hear=ev=>{if(ev.type==='keydown')g.heard=true;const e=P(Event,'composedPath')(ev)[0];if(!e||type(e)!==1)return;if(target&&first&&ev.type==='mousedown'){first=false;const use=inner_use(e,target);if(use||!over(e,target)&&!over(target,e))g.hit=say(use||e)}const t=near(e,'select')??e,o=opener(t);"
+    "const hear=ev=>{if(ev.type==='keydown')g.heard=true;if(ev.type==='mousedown')g.dropped=false;const e=P(Event,'composedPath')(ev)[0];if(!e||type(e)!==1)return;if(target&&first&&ev.type==='mousedown'){first=false;const use=inner_use(e,target);if(use||!over(e,target)&&!over(target,e))g.hit=say(use||e)}const t=near(e,'select')??e,o=opener(t);"
      "if(o&&(ev.type==='mousedown'&&!ev.button||ev.type==='click'&&o==='own'||ev.type.startsWith('key')&&opens(t,ev.key))){ev.preventDefault();shut()}};"
     "const ends=[],listen=(k,f,first)=>{window.addEventListener(k,f,first);ends.push(()=>window.removeEventListener(k,f,first))};for(const k of ['mousedown','click','keydown','keypress'])listen(k,hear,true);"
     // `last`: behind all that the page does with it, also where the page lets it go no further.
@@ -77,14 +78,25 @@ static NSString *const GUARD_JS = @BASE_JS HIT OPENS
      "listen(k,ev=>{free();tied=[...path(ev)];for(const n of tied)P(EventTarget,'addEventListener')(n,k,go)},true);ends.push(free)};"
     "g.unused=true;last('contextmenu',ev=>{if(ev.defaultPrevented)g.unused=false;else ev.preventDefault()});"
     // macOS would drag what the browser can drag with the real mouse. So the page gets these events from here, for each move of ours.
-    "const fire=(k,e,ev)=>!P(EventTarget,'dispatchEvent')(e,new DragEvent(k,{bubbles:true,composed:true,cancelable:k!=='dragend'&&k!=='dragleave',clientX:ev.clientX,clientY:ev.clientY,screenX:ev.screenX,screenY:ev.screenY,dataTransfer:g.drag.data}));"
+    "const fire=(k,e,ev)=>!P(EventTarget,'dispatchEvent')(e,new DragEvent(k,{bubbles:true,composed:true,cancelable:k!=='dragend'&&k!=='dragleave',clientX:ev.clientX,clientY:ev.clientY,buttons:k==='drop'||k==='dragend'?0:1,screenX:ev.screenX,screenY:ev.screenY,dataTransfer:g.drag.data}));"
     "last('dragstart',ev=>{if(ev.defaultPrevented)return;const data=new DataTransfer(),from=ev.dataTransfer;for(const t of from.types)if(t!=='Files')data.setData(t,from.getData(t));ev.preventDefault();g.drag={data,e:path(ev)[0]}});"
     "const above=ev=>{const d=g.drag,h=deep(ev.clientX,ev.clientY),was=d.h;fire('drag',d.e,ev);d.h=h;if(h!==was){if(h)fire('dragenter',h,ev);if(was)fire('dragleave',was,ev)}d.takes=!!h&&fire('dragover',h,ev)};"
     "const leave=ev=>{const d=g.drag;if(d.h)fire('dragleave',d.h,ev);fire('dragend',d.e,ev);g.drag=null};"
-    "const moved=ev=>{if(!g.drag&&!(ev.type==='click'&&g.dropped))return;ev.stopImmediatePropagation();if(ev.type==='click'){ev.preventDefault();g.dropped=false}if(ev.type==='mousemove')above(ev);if(ev.type==='mouseup'){above(ev);const d=g.drag;g.dropped=true;if(d.takes){fire('drop',d.h,ev);d.h=null}else g.nodrop=true;leave(ev)}};"
-    "for(const k of ['pointermove','mousemove','pointerup','mouseup','click'])listen(k,moved,true);"
+    // The button comes up where it went down: the drag was called off.
+    "const moved=ev=>{if(drags&&ev.type==='pointerdown')g.down??=[ev.clientX,ev.clientY];const back=drags&&ev.type==='mouseup'&&g.down&&Math.hypot(ev.clientX-g.down[0],ev.clientY-g.down[1])<1;if(back)g.dropped=true;if(!g.drag&&!(ev.type==='click'&&g.dropped))return;ev.stopImmediatePropagation();if(ev.type==='click'){ev.preventDefault();g.dropped=false}if(ev.type==='mousemove')above(ev);if(ev.type==='mouseup'){if(!back)above(ev);const d=g.drag;g.dropped=true;if(!back&&d.takes){fire('drop',d.h,ev);d.h=null}else g.nodrop=true;leave(ev)}};"
+    "for(const k of ['pointerdown','pointermove','mousemove','pointerup','mouseup','click'])listen(k,moved,true);"
     "document.addEventListener('webferatu:shut',shut);g.end=()=>{if(g.drag)leave({});for(const f of ends)f();document.removeEventListener('webferatu:shut',shut)};return {}";
+// Does the end of a drag still stand there, and say the same? What is dragged may lie on it, also as a copy, and may have made room for itself in a list.
+static NSString *const END_JS = @BASE_JS SAYS_JS HIT
+    "const g=globalThis[Symbol.for('webferatu.guard')],a=back.get(id)?.deref(),e=back.get(to)?.deref();if(!g?.down)return {why:5,say:'the page hides where the button went down'};if(!e||!P(Node,'isConnected')(e))return {why:1,say:''};"
+    "const own=a?words(a,300):'',less=s=>own?clean(s.replaceAll(own,()=>' '),300):s,now=says(e);if(differ(must.map(less),now.map(less))===2)return {why:1,say:'it says '+with_row(q(label(e,role(e))),now[1])+' now'};"
+    "const copy=h=>{for(let n=h;n&&!over(e,n)&&!over(a,n);n=up(n))if(type(n)===1&&own&&words(n,300)===own)return true;return false},x=g.down[0]+right/z,y=g.down[1]+down/z;"
+    "for(const h of [deep(x,y),...P(Document,'elementsFromPoint')(document,x,y)]){if(!h||over(h,e)||over(e,h))return {};if(a&&(over(h,a)||copy(h)))continue;return a&&over(a,h)?{}:{why:2,say:say(h)}}return {}";
 static NSString *const CAME_JS = @"const g=globalThis[Symbol.for('webferatu.guard')];return g?{shut:g.shut,hit:g.hit,heard:!!g.heard,unused:!!g.unused,nodrop:!!g.nodrop}:{}";
 // The same for what a page can call. This one runs in the world of the page.
 static NSString *const PICKERS_JS = @"const W=Symbol.for('webferatu.was');for(const [C,k] of [[self.HTMLInputElement,'showPicker'],[self.HTMLSelectElement,'showPicker'],[self.Navigator,'share']]){const o=C?.prototype,f=o?.[k];if(typeof f!=='function')continue;"
-    "if(!on){if(f[W])o[k]=f[W];continue}if(f[W])continue;const g={[k](...a){if(this?.type==='file')return f.apply(this,a);document.dispatchEvent(new Event('webferatu:shut'));const e=new DOMException('not for an agent','NotAllowedError');if(k==='share')return Promise.reject(e);throw e}}[k];Object.defineProperty(g,W,{value:f});o[k]=g}";
+    "if(!on){if(f[W])o[k]=f[W];continue}if(f[W])continue;const g={[k](...a){if(this?.type==='file')return f.apply(this,a);document.dispatchEvent(new Event('webferatu:shut'));const e=new DOMException('not for an agent','NotAllowedError');if(k==='share')return Promise.reject(e);throw e}}[k];Object.defineProperty(g,W,{value:f});o[k]=g}"
+    // macOS asks the real mouse which buttons are down.
+    "const M=MouseEvent.prototype,B=Object.getOwnPropertyDescriptor(M,'buttons'),old=B.get[W];if(old){old.end();Object.defineProperty(M,'buttons',{...B,get:old.get})}"
+    "if(drags){const get=old?.get??B.get,keep=ev=>{if(ev.isTrusted)down=ev.type==='pointerdown'},kinds=['pointerdown','pointerup'];let down=false;for(const k of kinds)window.addEventListener(k,keep,true);"
+     "const buttons=Object.getOwnPropertyDescriptor({get buttons(){const b=get.call(this),t=this.type;return b||!this.isTrusted?b:+(t.endsWith('down')||down&&!t.endsWith('up'))}},'buttons').get;Object.defineProperty(buttons,W,{value:{get,end(){for(const k of kinds)window.removeEventListener(k,keep,true)}}});Object.defineProperty(M,'buttons',{...B,get:buttons})}";

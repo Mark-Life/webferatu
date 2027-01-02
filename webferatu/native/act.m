@@ -29,6 +29,15 @@ bool wf_keeps_keys(WKWebView *p, BOOL on) {
         case NSEventTypeKeyUp: [super keyUp:e]; break;
         default: break;
     }
+    if (e.type != NSEventTypeKeyDown && e.type != NSEventTypeKeyUp) [self owes:e.type == NSEventTypeRightMouseDown];
+}
+// The menu of a right click comes some time after WebKit has handled it.
+- (void)owes:(bool)right {
+    static uint64_t count; uint64_t mine = self.owed = ++count; SEL after = NSSelectorFromString(@"_doAfterProcessingAllPendingMouseEvents:"); __weak WFBrowser *me = self;
+    self.right |= right;
+    void (^done)(void) = ^{ if (me.owed != mine) return; me.owed = 0; me.right = false; [me.panel agent_handled]; };
+    void (^handled)(void) = ^{ if (me.right) in_s(MENU, done); else done(); };
+    if ([self respondsToSelector:after]) ((void (*)(id, SEL, void (^)(void)))[self methodForSelector:after])(self, after, handled); else in_s(AT_MOST, done);
 }
 @end
 
@@ -42,7 +51,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
 - (bool)lives:(WFAct *)a { a = a.of ?: a; return !a.over && self.panel && !self.panel.dead && self.all.firstObject == a; }
 - (void)add:(WFAct *)a {
     if (self.taken) return;
-    self.on = true; self.acts++; [self.all addObject:a];
+    self.on = true; self.leaves = false; self.acts++; [self.all addObject:a];
     if (a.fixed) [self pin:a];
     if (a.to.fixed) [self pin:a.to];
     if (self.all.count == 1) [self begin];
@@ -68,11 +77,18 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
 }
 - (void)leave {
     [self.ghost removeFromSuperview]; self.ghost = nil;
+    self.leaves = true;
+    [self unguard];
+}
+// One rule for all that an act could still bring: its guards stay until WebKit has handled its last event, or the page is gone.
+- (void)unguard {
+    if (!self.leaves || ((WFBrowser *)self.panel.page).owed) return;
+    self.leaves = false;
     for (id f in self.guarded) [self guard:f for:@"" on:false then:^{}];
     [self.guarded removeAllObjects];
 }
 - (bool)works { return self.all.count || self.guarded.count; }
-- (void)stop { [self leave]; for (WFAct *a in self.all) { a.over = true; [self let_go:a]; } [self.all removeAllObjects]; }
+- (void)stop { for (WFAct *a in self.all) { a.over = true; [self let_go:a]; } [self.all removeAllObjects]; [self leave]; }
 - (void)refuse {
     if (!self.all.count) return;
     for (WFAct *a in self.all) wf_note(self.panel, DID, a.ticket, a.pressed ? DONE : REFUSED, 0, 0, nil);
@@ -100,7 +116,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     if (![r[@"digits"] boolValue] || !a.allowed || a.anew) return;
     a.anew = true; a.asked = a.allowed = false; a.must = a.to.must = nil;
 }
-- (void)press_begins:(WFAct *)a { a.pressed = true; self.changed = self.panel.looks; wf_note(self.panel, PRESSED, a.ticket, 0, 0, 0, nil); }
+- (void)press_begins:(WFAct *)a { a.pressed = true; if (a.kind == CLICK || a.kind == TWICE || a.kind == TYPE) self.panel.strayed = false; self.changed = self.panel.looks; wf_note(self.panel, PRESSED, a.ticket, 0, 0, 0, nil); }
 
 - (void)start:(WFAct *)a {
     WFPanel *s = self.panel; double now = CACurrentMediaTime();
@@ -239,8 +255,8 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
 - (void)guard:(id)frame for:(NSString *)name on:(bool)on then:(void (^)(void))then {
     WKWebView *p = self.panel.page; WKFrameInfo *f = frame == NSNull.null ? nil : frame;
     if (!p) { then(); return; }
-    wf_ask(p, f, PICKERS_JS, @{ @"on": @(on) }, WKContentWorld.pageWorld, ^(id r) {});
-    wf_ask(p, f, GUARD_JS, @{ @"on": @(on), @"id": name, @"from": @0, @"top": @(f == nil) }, wf_world(), ^(id r) { then(); });
+    wf_ask(p, f, PICKERS_JS, @{ @"on": @(on), @"drags": @(on && self.all.firstObject.kind == DRAG) }, WKContentWorld.pageWorld, ^(id r) {});
+    wf_ask(p, f, GUARD_JS, @{ @"on": @(on), @"drags": @(on && self.all.firstObject.kind == DRAG), @"id": name, @"from": @0, @"top": @(f == nil) }, wf_world(), ^(id r) { then(); });
 }
 // In the frame of the act and in those around it.
 - (void)guard:(WFAct *)a for:(NSString *)name around:(NSArray *)around then:(void (^)(void))then {
@@ -341,7 +357,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
             if (![self lives:a]) return;
             // Another page was on its way while this one was read.
             if ((s.goes_soon || s.loads_now) && CACurrentMediaTime() - since < AT_MOST) { [self settle:a since:since]; return; }
-            NSString *idle = a.kind == RIGHT && [r[@"unused"] boolValue] ? @"the page has no menu of its own there" : a.unused ? @"nothing in the page uses this key" : nil;
+            NSString *idle = a.kind == RIGHT && [r[@"unused"] boolValue] ? @"the page has no menu of its own there" : a.unused ? @"the page shows no sign of using this key" : nil;
             if (idle && ![self moved:a] && [words isEqual:a.before]) { [self end:a how:CANNOT say:idle]; return; }
             [self end:a how:DONE say:@"" after:s.stands_still ? a.before : words look:look];
         });
@@ -394,7 +410,8 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     wf_note(self, TAKEN, 0, 0, 0, 0, nil);
 }
 - (void)ends_acting { [self.hands stop]; }
-- (bool)agent_works { return self.hands.works; }
+- (bool)agent_works { return self.hands.works || ((WFBrowser *)self.page).owed; }
+- (void)agent_handled { [self.hands unguard]; }
 - (void)agent_opened { self.hands.all.firstObject.shut = true; }
 @end
 

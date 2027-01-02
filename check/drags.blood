@@ -2,7 +2,7 @@
 namespace webferatu.check
 
 const OWN_MENU: str = "the page has no menu of its own there"
-const NO_USE: str = "nothing in the page uses this key"
+const NO_USE: str = "the page shows no sign of using this key"
 const THEIRS: str = "copy, cut and paste would use the clipboard of the person: use Type"
 /// Moves with the mouse, as a page does it that listens to each event.
 const BY_MOUSE: str = "self.up=self.moves=self.late=0;self.busy=0;let on=false;a.onpointerdown=()=>on=true;onmousedown=e=>{if(on&&e.target!==a)late++};onpointermove=e=>{if(!on)return;moves++;const end=performance.now()+busy;while(performance.now()<end);};onpointerup=e=>{if(!on)return;on=false;up++;hit=document.elementFromPoint(e.clientX,e.clientY)?.id||'nowhere'};return 1"
@@ -86,8 +86,8 @@ fn by_mouse(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.
     let three = b.web.act(id, .Drag { on: card, to: zone })
     b.becomes(mut r, "the person comes while something is dragged", "true", id, "return moves>0")
     b.person(mut r, window)
-    b.is("  the agent stops", "${webferatu.Obstacle.Taken}", b.came(mut r, id, three))
-    b.becomes(mut r, "  and lets go before, where nothing takes it", "\"nowhere 3 0\"", id, "return hit+' '+up+' '+late")
+    b.is("  the agent stops, but the page had a part of it", "done", b.came(mut r, id, three))
+    b.becomes(mut r, "  and lets go before, where it was", "\"a 3 0\"", id, "return hit+' '+up+' '+late")
     b.web.hands(id, .Free)
 }
 

@@ -17,7 +17,9 @@ static const double STEP = 0.02;
                 if ([self asks_both:d for:r]) return;
                 [p agent:wf_mouse(NSEventTypeMouseMoved, p, from, 0)];
                 [self handled:d within:AT_LEAST then:^{ [self both:d then:^(NSDictionary *r, NSPoint from, NSRect box, NSPoint to, NSRect end) {
-                    if (![self asks_both:d for:r]) [self take:d from:from to:to around:end];
+                    if ([self asks_both:d for:r]) return;
+                    d.to.must = r[@"to"];
+                    [self take:d from:from to:to around:end];
                 }]; }];
             }];
         }]; });
@@ -48,7 +50,8 @@ static const double STEP = 0.02;
 - (void)take:(WFAct *)a from:(NSPoint)from to:(NSPoint)to around:(NSRect)end {
     WFBrowser *p = (WFBrowser *)self.panel.page;
     [self counts];
-    a.down = true;
+    a.down = true; a.from = from;
+    [self press_begins:a];
     [p agent:wf_mouse(NSEventTypeLeftMouseDown, p, from, 1)];
     [self handled:a within:AT_MOST then:^{ wf_ask(p, a.frame, CAME_JS, @{}, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
@@ -59,23 +62,37 @@ static const double STEP = 0.02;
     }); }];
 }
 - (void)move:(WFAct *)a from:(NSPoint)from to:(NSPoint)to step:(int)i {
-    if (![self lives:a]) return;
+    if (![self lives:a] || [self other_page:a]) return;
     WFBrowser *p = (WFBrowser *)self.panel.page; double k = fmin((double)i / MOVES, 1);
     [p agent:wf_mouse(NSEventTypeLeftMouseDragged, p, NSMakePoint(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k), 1)];
     [self handled:a within:AT_LEAST then:^{ in_s(STEP, ^{
-        if (i < MOVES + RESTS) { [self move:a from:from to:to step:i + 1]; return; }
+        if (i < MOVES + RESTS) [self move:a from:from to:to step:i + 1]; else if ([self lives:a]) [self release:a at:to];
+    }); }];
+}
+// The page that had the press is gone.
+- (bool)other_page:(WFAct *)a {
+    if (self.panel.first == a.first) return false;
+    [self let_go:a]; [self settle:a];
+    return true;
+}
+// The page may have brought something else there since the button went down.
+- (void)release:(WFAct *)a at:(NSPoint)to {
+    WFBrowser *p = (WFBrowser *)self.panel.page; double zoom = p.pageZoom;
+    wf_ask(p, a.frame, END_JS, @{ @"from": @0, @"id": a.on, @"to": a.to.on, @"must": a.to.must, @"right": @((to.x - a.from.x) / zoom), @"down": @((to.y - a.from.y) / zoom), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
-        [self press_begins:a];
+        if ([self other_page:a]) return;
+        if (!r) { [self end:a how:NOT_READY say:@"the page does not answer"]; return; }
+        if (r[@"why"]) { [self end:a.to how:[r[@"why"] intValue] say:r[@"say"]]; return; }
         a.down = false;
         [p agent:wf_mouse(NSEventTypeLeftMouseUp, p, to, 1)];
         [self handled:a within:AT_MOST then:^{ [self settle:a]; }];
-    }); }];
+    });
 }
-// It ended on its way: outside of the page nothing takes it, and nothing is clicked.
+// It ended on its way. So all goes back to where it was; the guard in the page lets no drop and no click come of it.
 - (void)let_go:(WFAct *)a {
     WFBrowser *p = (WFBrowser *)self.panel.page;
     if (!a.down) return;
     a.down = false;
-    [p agent:wf_mouse(NSEventTypeLeftMouseUp, p, NSMakePoint(-9, -9), 1)];
+    for (NSNumber *t in @[@(NSEventTypeLeftMouseDragged), @(NSEventTypeLeftMouseUp)]) [p agent:wf_mouse(t.unsignedIntegerValue, p, a.from, 1)];
 }
 @end

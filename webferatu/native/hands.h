@@ -8,7 +8,7 @@ enum { DONE = 0, GONE, COVERED, OUTSIDE, NOT_READY, CANNOT, TIME_UP, REFUSED };
 enum { FREE = 0, ASKED, OFF };
 enum { HAS_TEXT = 0, HAS_ELEMENT, AT_ADDRESS, IS_QUIET };
 // Seconds. A page that loads gets `LOADS`; the person has to be quiet for `PERSON`; the pointer goes `LEAVES` after the last act. Within `LIMIT` each act has its answer, whatever the page does.
-static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET = 0.3, AT_MOST = 3, EVERY = 0.05, LOOKS = 0.25, LIMIT = 20;
+static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET = 0.3, AT_MOST = 3, EVERY = 0.05, LOOKS = 0.25, LIMIT = 20, MENU = 0.5;
 
 @interface WFAct : NSObject
 @property (nonatomic) uint32_t ticket;
@@ -23,10 +23,11 @@ static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET =
 @property (nonatomic) uint64_t page;
 // The last look that the agent had when it asked.
 @property (nonatomic) uint32_t read, first;
-// Of a drag. `to`: where it ends. `of`: the drag that this is the end of. `down`: the button is pressed. `still`: nothing is brought into view now.
+// Of a drag. `to`: where it ends. `of`: the drag that this is the end of. `down`: the button is pressed, since `from`. `still`: nothing is brought into view now.
 @property (nonatomic) WFAct *to;
 @property (nonatomic, weak) WFAct *of;
 @property (nonatomic) bool down, still;
+@property (nonatomic) NSPoint from;
 // Of a key with Command. `unused`: WebKit sent it back, as nothing in the page took it.
 @property (nonatomic) NSString *key;
 @property (nonatomic) NSEventModifierFlags with;
@@ -47,6 +48,8 @@ static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET =
 @property (nonatomic) NSMutableArray *guarded;
 // `on`: the agent has the page, so a click of the person takes it. `taken`: that has happened.
 @property (nonatomic) bool on, taken;
+// The guards go as soon as they can.
+@property (nonatomic) bool leaves;
 @end
 
 // `super` is WebKit: an event that comes by this road is not one of the person.
@@ -60,6 +63,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks);
 // act.m
 @interface WFHands (Steps)
 - (bool)lives:(WFAct *)a;
+- (void)unguard;
 - (bool)asks:(WFAct *)a for:(NSDictionary *)r;
 - (void)numbers:(NSDictionary *)r of:(WFAct *)a;
 - (void)press_begins:(WFAct *)a;
