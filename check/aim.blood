@@ -25,7 +25,8 @@ fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     b.seen.clear()
     b.web.pick(id, true)
     b.wait(mut r, 0.1)
-    Probe.move_to(window, 430.0, 20.0)
+    // The mouse is there already, and Windows tells only of one that moves.
+    for x in [440.0f32, 430.0] { Probe.move_to(window, x, 20.0); b.wait(mut r, 0.05) }
     b.yes("the frame is around the first", b.until_true(mut r) { Probe.outline(window, 2) == 200.0 })
     let _ = b.ask(mut r, id, "one.style.top='60px';two.style.top='0';two.style.width='100px';return 1")
     for kind in [0u32, 2] { Probe.button(window, 430.0, 20.0, kind); b.wait(mut r, 0.05) }
