@@ -28,8 +28,7 @@ static void move_over(Window *w, Slot *s) {
     if (life == w->over) return;
     Slot *before = wf_living(w->over);
     w->over = life;
-    // The mouse of the agent stays, also in the middle of a drag.
-    if (before && !wf_agent_acts(before) && !wf_point_mouse(before, WM_MOUSELEAVE, 0, 0, 0)) give(before, WM_MOUSELEAVE, 0, 0, (POINT){ 0, 0 });
+    if (before && !wf_point_mouse(before, WM_MOUSELEAVE, 0, 0, 0)) give(before, WM_MOUSELEAVE, 0, 0, (POINT){ 0, 0 });
     // For `ui` the pointer has left the window: nothing stays lit.
     if (s) DefSubclassProc(w->hwnd, WM_MOUSELEAVE, 0, 0);
 }
