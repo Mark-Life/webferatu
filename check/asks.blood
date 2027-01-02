@@ -49,6 +49,7 @@ fn asks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     saves(mut b, mut r, id, at, own)
     own_files(mut b, mut r, id, at, own)
     still(mut b, mut r, id, at)
+    names(mut b, mut r, id, at)
     let port = signs(mut b, mut r, id, at)
     forgets(mut b, mut r, at, port)
     ends(mut b, mut r, id, at)
@@ -212,6 +213,21 @@ fn own_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu
     } else { b.yes("a file that the page made", false) }
     let _ = b.ask(mut r, id, "const f=document.createElement('iframe');f.sandbox='allow-scripts allow-modals';f.srcdoc='<script>alert(1)</script>';document.body.append(f);return 1")
     if b.question(mut r, id) is .Some(a) { b.is("a frame without a site: who asks", "a frame in $at", a.by); b.web.reply(a.question, .No) } else { b.yes("a frame without a site", false) }
+}
+
+/// A page without a site of its own asks while another site loads. The name of that one would be a lie.
+fn names(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let far = at.replace("127.0.0.1", "localhost")
+    b.web.go(id, .To { address: "$at/sand" })
+    b.titled(mut r, "a page in a sandbox", "sand", id)
+    let _ = b.ask(mut r, id, "setTimeout(()=>location='$far/held');setTimeout(()=>prompt('Password?'),700);return 1")
+    if b.question(mut r, id) is .Some(a) {
+        b.yes("  asks while another site loads", b.web.page(id).loading)
+        b.is("  and has its own name", at, a.by)
+        b.web.reply(a.question, .No)
+    } else { b.yes("  asks while another site loads", false) }
+    Probe.site_go_on()
+    b.titled(mut r, "  then the other one comes", "held", id)
 }
 
 /// The app sends a page away that stays after all: it may ask again.
