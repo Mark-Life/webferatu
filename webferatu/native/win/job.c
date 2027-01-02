@@ -1,7 +1,7 @@
 #include "job.h"
 #include <stdlib.h>
 
-struct Job { Job *next; Slot *slot; void *fiber; Work work; void *with; bool over, done; double until; };
+struct Job { Job *next; Slot *slot; void *fiber; Work work; void *with; bool over, halted, done; double until; };
 
 static Job *jobs;
 static Call *calls;
@@ -71,17 +71,19 @@ void wf_end_jobs(Slot *s) {
     }
 }
 
-bool wf_goes_on(const Job *j) { return !j->over; }
+static bool ends(const Job *j) { return j->over || j->halted; }
+bool wf_goes_on(const Job *j) { return !ends(j); }
+void wf_halt(Job *j, bool on) { j->halted = on; j->until = 0; }
 
 static void rest(Job *j, double until) {
-    if (j->over) return;
+    if (ends(j)) return;
     j->until = until;
     SwitchToFiber(loop);
 }
 
 bool wf_pause(Job *j, double seconds) {
-    for (double until = wf_now() + seconds; !j->over && wf_now() < until;) rest(j, until);
-    return !j->over;
+    for (double until = wf_now() + seconds; !ends(j) && wf_now() < until;) rest(j, until);
+    return !ends(j);
 }
 
 static void answered(Slot *s, void *result, void *json, uint32_t n) {
@@ -98,15 +100,15 @@ void wf_send(Job *j, Call *c, const wchar_t *session, const wchar_t *name, const
     static uint32_t count;
     *c = (Call){ calls, j, ++count, false, NULL };
     calls = c;
-    if (j->over || !j->slot->view || !with) c->came = true;
+    if (ends(j) || !j->slot->view || !with) c->came = true;
     else wf_tool(j->slot, session, name, with, answered, c->n);
 }
 
 static bool all_came(const Call *all, int count) { for (int i = 0; i < count; i++) if (!all[i].came) return false; return true; }
 
 bool wf_wait_for(Job *j, Call *all, int count, double until) {
-    while (!j->over && !all_came(all, count) && wf_now() < until) rest(j, until);
-    return !j->over && all_came(all, count);
+    while (!ends(j) && !all_came(all, count) && wf_now() < until) rest(j, until);
+    return !ends(j) && all_came(all, count);
 }
 
 void wf_forget_call(Call *c) {

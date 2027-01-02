@@ -21,7 +21,9 @@ static const char QUIET[] =
 static void menu(Slot *s, void *sender, void *args, uint32_t data) {
     static const wchar_t *const KEPT[] = { L"back", L"forward", L"reload", L"undo", L"redo", L"cut", L"copy", L"paste", L"pasteAndMatchStyle", L"selectAll", L"copyLinkLocation", L"copyImage", L"copyImageLocation", L"openLinkInNewWindow" };
     enum { ITEMS = 3, COUNT = 3, GET, REMOVE, NAME = 3 };
-    (void)s; (void)sender; (void)data;
+    enum { NO_MENU = 8 };
+    (void)sender; (void)data;
+    if (wf_agent_works(s) || wf_agent_menu(s)) { CALL(args, NO_MENU, (void *, BOOL), TRUE); wf_agent_opened(s); return; }
     void *all = NULL;
     UINT32 count = 0;
     CALL(args, ITEMS, (void *, void **), &all);

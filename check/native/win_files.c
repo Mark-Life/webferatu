@@ -150,16 +150,20 @@ uint32_t check_on_disk(const uint8_t *name, size_t len) {
     return there;
 }
 
-// One part of this program in a second one, which writes into a file of the folder.
+// Parts of this program in a second one, which writes into a file of the folder.
 static HANDLE part, part_out;
 static wchar_t part_file[MAX_PATH];
 uint32_t check_part(const uint8_t *folder, size_t len, const uint8_t *name, size_t name_len) {
-    wchar_t me[MAX_PATH], line[3 * MAX_PATH], *f = wf_wide((const char *)folder, len), *n = wf_wide((const char *)name, name_len);
+    wchar_t me[MAX_PATH], other[MAX_PATH + 20], line[3 * MAX_PATH], *f = wf_wide((const char *)folder, len), *n = wf_wide((const char *)name, name_len);
     SECURITY_ATTRIBUTES given = { sizeof given, NULL, TRUE };
     PROCESS_INFORMATION p = { 0 };
     GetModuleFileNameW(NULL, me, MAX_PATH);
-    swprintf(line, 3 * MAX_PATH, L"\"%ls\" \"%ls\" %ls", me, f, n);
-    swprintf(part_file, MAX_PATH, L"%ls\\%ls.txt", f, n);
+    // The browser has a folder for each name of a program: so the two share none.
+    wcscpy(other, me);
+    wcscpy(wcsrchr(other, '\\') + 1, L"webferatu-beside.exe");
+    if (!CopyFileW(me, other, FALSE)) { free(f); free(n); return 0; }
+    swprintf(line, 3 * MAX_PATH, L"\"%ls\" \"%ls\" %ls", other, f, n);
+    swprintf(part_file, MAX_PATH, L"%ls\\beside.txt", f);
     free(f); free(n);
     part_out = CreateFileW(part_file, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &given, CREATE_ALWAYS, 0, NULL);
     STARTUPINFOW s = { .cb = sizeof s, .dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW, .wShowWindow = SW_SHOWNOACTIVATE, .hStdOutput = part_out, .hStdError = part_out };

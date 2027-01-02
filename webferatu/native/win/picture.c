@@ -11,7 +11,7 @@ enum { EVERY = 100, STILL = 500, LOOKS = 4, LOADS = 10, ANSWERS = 2000, DRAWS = 
 enum { SILENT = 10000, FLOOD = 2000 };
 enum { READY = 0, IS_MOVING, TIME_UP, NOW, WAITING, NO_ANSWER };
 // The first three wait for the page to rest. `PAINTS`: it has its last color, and is drawn with it.
-enum { BEGINS, RESTS, ASKED, LOOKED, LAST, PAINTS, TAKEN };
+enum { BEGINS, RESTS, ASKED, LOOKED, LAST, PAINTS, TAKEN_ONES };
 
 typedef struct Shot {
     struct Shot *next;
@@ -74,7 +74,7 @@ static void draw(Shot *x, Slot *s, int phase) {
     x->phase = phase; x->turn = ++turns;
     void *w = wf_when(s->life, drawn, x->turn);
     CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Page.captureScreenshot",
-        phase == TAKEN ? L"{\"format\":\"png\"}" : L"{\"format\":\"jpeg\",\"quality\":80,\"optimizeForSpeed\":true}", w);
+        phase == TAKEN_ONES ? L"{\"format\":\"png\"}" : L"{\"format\":\"jpeg\",\"quality\":80,\"optimizeForSpeed\":true}", w);
     RELEASE(w);
 }
 
@@ -170,7 +170,7 @@ static void step(Shot *x, Slot *s, ULONGLONG now) {
     }
     if (now >= x->until) { if (x->phase < LAST) time_is_up(x, s); else finish(x, s, NO_ANSWER, NULL, 0); return; }
     if (now < x->again) return;
-    if (x->phase == PAINTS) draw(x, s, TAKEN);
+    if (x->phase == PAINTS) draw(x, s, TAKEN_ONES);
     if (x->phase == RESTS) { if (s->ready) ask(x, s, ASKED, REST_JS, rests); else rest(x); }
 }
 

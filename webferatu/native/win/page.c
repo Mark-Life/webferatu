@@ -1,5 +1,5 @@
 // One widget: its page, what it tells, and where it may go.
-#include "win.h"
+#include "panel.h"
 #include <objbase.h>
 #include <shlwapi.h>
 #include <stdio.h>
@@ -43,6 +43,7 @@ void wf_hangs(Slot *s) {
     s->hung = true;
     if (!s->asked) s->asked = GetTickCount64();
     wf_stop_pointing(s);
+    wf_ends_acting(s);
     wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL);
 }
 
@@ -117,7 +118,7 @@ static void hear(Slot *s, char *t) {
     s->active = GetTickCount64();
     if (starts(t, "size:")) {
         double high = 0, wide = 0;
-        if (sscanf(t + 5, "%lf,%lf", &high, &wide) != 2) return;
+        if (_sscanf_l(t + 5, "%lf,%lf", wf_plain(), &high, &wide) != 2) return;
         s->wide = wide;
         // A page has no height while its scripts still load.
         if (high > 0) s->sized = true;

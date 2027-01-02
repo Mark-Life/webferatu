@@ -39,7 +39,6 @@ fn panel_by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u
     b.becomes(mut r, "  and of a light one", "false", id, "return matchMedia('(prefers-color-scheme: dark)').matches")
     b.end(mut r, widget)
     opens_nothing(mut b, mut r, id, at)
-    not_yet(mut b, mut r, id)
     b.web.close(id)
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
@@ -89,15 +88,52 @@ fn ad_asks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     b.wait(mut r, 0.3)
 }
 
-/// What is missing says so.
-fn not_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let here: webferatu.On = .At { x: 20.0, y: 20.0 }
-    let acts: [webferatu.Act; 3] = [.Key { key: "Escape" }, .RightClick { on: here.clone() }, .Drag { on: here.clone(), to: here.clone() }]
-    for act in acts {
-        let mine = b.web.act(id, act.clone())
-        let did = b.until(mut r, id, LONG) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }
-        b.yes("an agent cannot act yet, and hears that: $act", if did is .Some(w) { "$w".contains("no act in a panel on Windows yet") } else { false })
+/// A link to no server, the mouse of the person in the middle of a drag, and a language that writes 0,5.
+fn at_odds(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    for how in ["the mouse of the person is still", "it moves above another one", "it comes and goes"] {
+        let t = b.put(mut r, id, "<style>button{position:absolute;left:20px;width:120px;height:40px}</style><button style='top:10px'>Card</button><button style='top:200px'>Zone</button><button style='top:400px;left:200px'>Delete</button>")
+        let _ = b.ask(mut r, id, "self.drops=[];self.left=0;let d=0,last='';onmousedown=e=>{d=1};document.onmouseleave=()=>{if(!drops.length)left++};onmousemove=e=>{if(d)last=document.elementFromPoint(e.clientX,e.clientY)?.textContent??''};onmouseup=e=>{if(d)drops.push(last);d=0};return 1")
+        let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+        if how != "the mouse of the person is still" {
+            for i in 0..140u64 { Probe.move_to(window, if how == "it comes and goes" && i % 10 < 5 { 100.0 } else { 640.0 + (i % 5).to_f32() }, 420.0); b.wait(mut r, 0.015) }
+        }
+        b.is("a page with a drag of its own, $how", "done Zone 0", "${b.came(mut r, id, one)} ${b.ask(mut r, id, "return drops.join()+' '+left").replace("\"", "")}")
     }
+    b.yes("the app writes 0,5 now", Probe.comma(1) == 1)
+    let t = b.put(mut r, id, "<button style='position:absolute;left:20.5px;top:10.5px;width:40.4px;height:20.4px' onclick='n++'>Small</button><button style='position:absolute;left:20px;top:200px'>Zone</button>")
+    b.acts(mut r, "  a click by name", "done", id, .Click { on: on(t, "\"Small\"") })
+    b.acts(mut r, "  a click at a place", "done", id, .Click { on: .At { x: 30.5, y: 20.5 } })
+    b.acts(mut r, "  a drag", "done", id, .Drag { on: on(t, "\"Small\""), to: on(t, "\"Zone\"") })
+    b.is("  the page had two clicks", "2", b.ask(mut r, id, "return n"))
+    let widget = b.show(mut r, "<div style='height:100.5px'></div>", webferatu.Options {})
+    b.high(mut r, "  a widget has its height", 101, widget)
+    b.end(mut r, widget)
+    let _ = Probe.comma(0)
+    let t = b.put(mut r, id, "<a href='http://127.0.0.1:59999/'>Dead</a> <button>Other</button>")
+    let (one, two) = (b.web.act(id, .Click { on: on(t, "\"Dead\"") }), b.web.act(id, .Click { on: on(t, "\"Other\"") }))
+    let first = b.came(mut r, id, one)
+    b.yes("a click on a link to no server: $first", first.starts_with("done moved"))
+    b.is("  the act behind it", "${webferatu.Obstacle.NotReady { say: "there is no page" }}", b.came(mut r, id, two))
+    b.web.close(id)
+    b.page.side = .None
+}
+
+fn seen_acting(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let id = b.beside(mut r, "$at/drive", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "drive", id)
+    let text = if b.sight(mut r, id) is .Some(s) { s.text } else { "" }
+    b.acts(mut r, "a click that the person watches", "done: \"tea added\"", id, .Click { on: on(text, "\"Put in basket\"") })
+    b.wait(mut r, 0.3)
+    b.is("  the second pointer stands there", "1", "${Probe.ghosts(window)}")
+    let _ = Probe.picture(window, "$folder/act.png")
+    b.web.close(id)
+    b.page.side = .None
 }
 
 /// The words of the person, also in a frame of another site: each frame has a search of its own.

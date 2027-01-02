@@ -82,12 +82,21 @@ static const struct { const char *path, *more, *body; } PAGES[] = {
     { "/wants", "", "<body style='height:100vh;margin:0'><script>onclick=()=>document.requestStorageAccess().then(()=>parent.postMessage('access yes','*'),()=>parent.postMessage('access no','*'));parent.postMessage('ready','*')</script>" },
 };
 
+#ifdef _WIN32
+// A slow machine: each page comes so many seconds late.
+static volatile float late;
+void check_late(float seconds) { late = seconds; }
+#endif
+
 static void *answer(void *arg) {
     int c = (int)(intptr_t)arg; char b[8192], path[256] = ""; size_t n = 0; ssize_t got;
     wf_patient(c);
     while (n < sizeof b - 1 && (got = read(c, b + n, sizeof b - 1 - n)) > 0) { n += (size_t)got; b[n] = 0; if (strstr(b, "\r\n\r\n")) break; }
     if (n) sscanf(b, "%*s %255s", path);
     path[strcspn(path, "?")] = 0;
+#ifdef _WIN32
+    usleep((unsigned)(late * 1e6f));
+#endif
     if (!strncmp(path, "/camera", 7)) wf_site_said = (uint32_t)(path[7] - '0');
     if (!strcmp(path, "/held")) for (int i = 0; i < 3000 && !go_on; i++) usleep(10000);
     const char *state = "404 Not Found", *more = "", *body = "<title>not there</title>"; char own[64];

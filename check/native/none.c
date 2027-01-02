@@ -14,9 +14,9 @@ uint32_t check_replaced_store(const uint8_t *name, size_t len) { return 0; }
 #endif
 void check_quiet(void) {}
 void check_ghost(uint64_t h) {}
-uint32_t check_deepest(void) { return 0; }
-void check_wide_scroll_bars(void) {}
+#ifndef _WIN32
 uint32_t check_ghosts(uint64_t h) { return 0; }
+uint32_t check_comma(uint32_t on) { return 0; }
 float check_ghost_wide(uint64_t h) { return 0; }
 uint32_t check_catch_menus(void) { return 0; }
 uint32_t check_menus(uint64_t h) { return 0; }
@@ -24,6 +24,12 @@ uint32_t check_page_keys(uint64_t h) { return 0; }
 void check_deaf(uint32_t on) {}
 void check_late(float seconds) {}
 uint32_t check_collect(uint64_t h) { return 0; }
+void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
+uint32_t check_drags(void) { return 0; }
+uint32_t check_drag_ways(uint64_t h) { return 0; }
+#endif
+uint32_t check_deepest(void) { return 0; }
+void check_wide_scroll_bars(void) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
 void check_plain(const uint8_t *html, size_t len, uint32_t file) {}
 uint32_t check_said(uint8_t *out, size_t len) { return 0; }
@@ -34,11 +40,9 @@ uint32_t check_past_proxies(uint64_t h) { return 0; }
 uint32_t check_pages(uint64_t h) { return 0; }
 uint32_t check_processes(uint64_t h) { return 0; }
 uint32_t check_pools(uint64_t h) { return 0; }
-void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_doing(void) { return 0; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
-void check_hand(uint64_t h, float x, float y) {}
 uint32_t check_guard_keychain(void) { return 0; }
 uint32_t check_keys_given(void) { return 0; }
 uint32_t check_ready(uint64_t h, uint32_t n) { return 0; }
@@ -76,14 +80,13 @@ uint32_t check_tree(uint32_t pid) { return 0; }
 void check_ask_caret(uint64_t h) {}
 float check_caret(uint32_t what) { return -1; }
 uint32_t check_menu_bar(uint32_t on) { return 0; }
-uint32_t check_drags(void) { return 0; }
-uint32_t check_drag_ways(uint64_t h) { return 0; }
 #ifndef _WIN32
 uint32_t check_part(const uint8_t *folder, size_t len, const uint8_t *name, size_t name_len) { return 0; }
 uint32_t check_part_ended(void) { return 2; }
 uint32_t check_pointers(uint64_t h) { return 0; }
 void check_magnify(uint64_t h, float by) {}
 void check_move(uint64_t h, float x, float y) {}
+void check_hand(uint64_t h, float x, float y) {}
 float check_outline(uint64_t h, uint32_t what) { return -1; }
 #endif
 #if !defined _WIN32 && !defined __linux__

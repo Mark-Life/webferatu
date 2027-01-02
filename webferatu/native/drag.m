@@ -33,7 +33,7 @@ static const double STEP = 0.02;
 // To bring one end into view can move the other one out of it: so the first one is asked again, and stays where it is.
 - (void)both:(WFAct *)a then:(void (^)(NSDictionary *, NSPoint, NSRect, NSPoint, NSRect))then {
     [self plan:a then:^(NSDictionary *r, NSPoint from, NSRect box) { [self plan:a.to then:^(NSDictionary *to, NSPoint end, NSRect end_box) {
-        wf_ask(self.panel.page, a.frame, HAS_JS, @{ @"id": a.to.on, @"from": @0 }, wf_world(), ^(NSDictionary *here) {
+        wf_ask(self.panel.page, a.frame, @(HAS_JS), @{ @"id": a.to.on, @"from": @0 }, wf_world(), ^(NSDictionary *here) {
             if (![self lives:a]) return;
             if (!here || here[@"why"]) { [self end:a how:CANNOT say:@"it cannot go from one frame to another"]; return; }
             a.still = true;
@@ -57,7 +57,7 @@ static const double STEP = 0.02;
     [self holds:a on:true];
     self.changed = self.panel.looks;
     [p agent:wf_mouse(NSEventTypeLeftMouseDown, p, from, 1)];
-    [self handled:a within:AT_MOST then:^{ wf_ask(p, a.frame, CAME_JS, @{}, wf_world(), ^(NSDictionary *r) {
+    [self handled:a within:AT_MOST then:^{ wf_ask(p, a.frame, @(CAME_JS), @{}, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
         if (a.shut || [r[@"shut"] boolValue]) { [self end:a how:CANNOT say:@"it opens a menu or a window of macOS: that was stopped"]; return; }
         if ([r[@"hit"] length]) { [self end:a how:COVERED say:r[@"hit"]]; return; }
@@ -88,7 +88,7 @@ static const double STEP = 0.02;
 // The page may have brought something else there since the button went down.
 - (void)release:(WFAct *)a at:(NSPoint)to {
     WFBrowser *p = (WFBrowser *)self.panel.page; double zoom = p.pageZoom; uint32_t look = self.panel.looks + 1;
-    wf_ask(p, a.frame, END_JS, @{ @"from": @0, @"id": a.on, @"to": a.to.on, @"must": a.to.must, @"told": a.to.during ?: NSNull.null, @"look": @(look), @"right": @((to.x - a.from.x) / zoom), @"down": @((to.y - a.from.y) / zoom), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(p, a.frame, @(END_JS), @{ @"from": @0, @"id": a.on, @"to": a.to.on, @"must": a.to.must, @"told": a.to.during ?: NSNull.null, @"look": @(look), @"right": @((to.x - a.from.x) / zoom), @"down": @((to.y - a.from.y) / zoom), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
         if ([self other_page:a]) return;
         if (!r) { [self end:a how:NOT_READY say:@"the page does not answer"]; return; }

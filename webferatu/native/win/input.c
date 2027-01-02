@@ -1,5 +1,5 @@
 // The mouse and the keys. The widgets are only pictures in the window of Blood, so it hears all, and gives them what is theirs.
-#include "win.h"
+#include "panel.h"
 #include <commctrl.h>
 #include <stdlib.h>
 
@@ -28,7 +28,8 @@ static void move_over(Window *w, Slot *s) {
     if (life == w->over) return;
     Slot *before = wf_living(w->over);
     w->over = life;
-    if (before && !wf_point_mouse(before, WM_MOUSELEAVE, 0, 0, 0)) give(before, WM_MOUSELEAVE, 0, 0, (POINT){ 0, 0 });
+    // The mouse of the agent stays, also in the middle of a drag.
+    if (before && !wf_agent_acts(before) && !wf_point_mouse(before, WM_MOUSELEAVE, 0, 0, 0)) give(before, WM_MOUSELEAVE, 0, 0, (POINT){ 0, 0 });
     // For `ui` the pointer has left the window: nothing stays lit.
     if (s) DefSubclassProc(w->hwnd, WM_MOUSELEAVE, 0, 0);
 }
@@ -69,7 +70,8 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, w->hwnd, 0 };
             TrackMouseEvent(&t);
             if (pointed(w, s, m, wp, p)) return true;
-            give(s, m, wp, 0, p);
+            // Else the page would take it for the mouse of the agent, in the middle of a drag too.
+            if (held || !wf_agent_acts(s)) give(s, m, wp, 0, p);
             return true;
         }
         case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: {
@@ -81,6 +83,7 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             SetCapture(w->hwnd);
             take_keys(w, s);
             wf_used(s);
+            wf_used_by_person(s);
             s->clicked = GetTickCount64();
             give(s, doubled(m, p), wp, 0, p);
             return true;

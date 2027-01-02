@@ -179,7 +179,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     if (!f) { [self end:a how:GONE say:gone ? @"" : @"no page here ever had this name: look again"]; return; }
     [all removeObjectAtIndex:0];
     WKFrameInfo *info = f[0] == NSNull.null ? nil : f[0];
-    wf_ask(self.panel.page, info, HAS_JS, @{ @"id": a.on, @"from": @0 }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, info, @(HAS_JS), @{ @"id": a.on, @"from": @0 }, wf_world(), ^(NSDictionary *r) {
         if (!r || r[@"why"]) { [self try:a frames:all gone:gone || [r[@"why"] intValue] == GONE]; return; }
         a.frame = info; a.around = f[1];
         [self use:a];
@@ -192,7 +192,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
         if (!found || a.over) { then(false); return; }
         if (!a.on.length) { a.on = found[@"name"]; a.frame = f; }
         if ([a.on isEqual:found[@"name"]]) { then(true); return; }
-        wf_ask(self.panel.page, f, HOLDS_JS, @{ @"id": a.on, @"other": found[@"name"], @"from": @0, @"top": @(f == nil) }, wf_world(), ^(id r) { then([r isKindOfClass:NSNumber.class] && [r boolValue]); });
+        wf_ask(self.panel.page, f, @(HOLDS_JS), @{ @"id": a.on, @"other": found[@"name"], @"from": @0, @"top": @(f == nil) }, wf_world(), ^(id r) { then([r isKindOfClass:NSNumber.class] && [r boolValue]); });
     });
 }
 // An act for a place means what stands there when it is asked for, not what the acts before it bring there.
@@ -204,7 +204,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
 - (void)ask_plan:(WFAct *)a then:(void (^)(NSDictionary *))then {
     NSString *kind = a.of ? @"drop" : @[@"click", @"click", @"hover", @"type", @"", @"choose", @"scroll", @"", @"right", @"drag"][a.kind];
     uint32_t look = self.panel.looks + 1;
-    wf_ask(self.panel.page, a.frame, PLAN_JS, @{ @"id": a.on, @"from": @0, @"kind": kind, @"fixed": @(a.fixed), @"read": a.fixed ? @(-1) : @(a.read), @"look": @(look), @"must": a.must ?: NSNull.null, @"loose": @(a.read > self.changed), @"still": @(a.still), @"seen": @(a.read), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, a.frame, @(PLAN_JS), @{ @"id": a.on, @"from": @0, @"kind": kind, @"fixed": @(a.fixed), @"read": a.fixed ? @(-1) : @(a.read), @"look": @(look), @"must": a.must ?: NSNull.null, @"loose": @(a.read > self.changed), @"still": @(a.still), @"seen": @(a.read), @"top": @(a.frame == nil) }, wf_world(), ^(NSDictionary *r) {
         // What `Gone` says counts as read.
         if ([r[@"told"] boolValue]) self.panel.looks = MAX(self.panel.looks, look);
         [self numbers:r of:a];
@@ -253,7 +253,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
 - (void)out:(WFAct *)a from:(NSUInteger)i at:(NSPoint)at box:(NSRect)b then:(void (^)(NSPoint, NSRect))then {
     if (i >= a.around.count) { then(at, b); return; }
     NSArray *w = a.around[i]; WKFrameInfo *f = w[0] == NSNull.null ? nil : w[0];
-    wf_ask(self.panel.page, f, AROUND_JS, @{ @"from": @0, @"k": w[1], @"count": w[2], @"x": @(at.x), @"y": @(at.y), @"still": @(a.still), @"top": @(f == nil) }, wf_world(), ^(NSDictionary *r) {
+    wf_ask(self.panel.page, f, @(AROUND_JS), @{ @"from": @0, @"k": w[1], @"count": w[2], @"x": @(at.x), @"y": @(at.y), @"still": @(a.still), @"top": @(f == nil) }, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
         if (!r || r[@"why"]) { [self end:a how:r ? [r[@"why"] intValue] : NOT_READY say:r[@"say"]]; return; }
         double x = [r[@"w"] doubleValue], y = [r[@"h"] doubleValue];
@@ -263,8 +263,8 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
 - (void)guard:(id)frame for:(NSString *)name on:(bool)on then:(void (^)(void))then {
     WKWebView *p = self.panel.page; WKFrameInfo *f = frame == NSNull.null ? nil : frame;
     if (!p) { then(); return; }
-    wf_ask(p, f, PICKERS_JS, @{ @"on": @(on), @"drags": @(on && self.all.firstObject.kind == DRAG) }, WKContentWorld.pageWorld, ^(id r) {});
-    wf_ask(p, f, GUARD_JS, @{ @"on": @(on), @"drags": @(on && self.all.firstObject.kind == DRAG), @"id": name, @"from": @0, @"top": @(f == nil) }, wf_world(), ^(id r) { then(); });
+    wf_ask(p, f, @(PICKERS_JS), @{ @"on": @(on), @"drags": @(on && self.all.firstObject.kind == DRAG) }, WKContentWorld.pageWorld, ^(id r) {});
+    wf_ask(p, f, @(GUARD_JS), @{ @"on": @(on), @"drags": @(on && self.all.firstObject.kind == DRAG), @"id": name, @"from": @0, @"top": @(f == nil) }, wf_world(), ^(id r) { then(); });
 }
 // In the frame of the act and in those around it.
 - (void)guard:(WFAct *)a for:(NSString *)name around:(NSArray *)around then:(void (^)(void))then {
@@ -319,12 +319,12 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     if (right()) then(); else in_s(0.02, ^{ [self until:right of:a then:then]; });
 }
 - (void)go_on:(WFAct *)a {
-    if (a.kind == TYPE) [self script:a js:TYPE_JS with:@{ @"id": a.on, @"text": a.text, @"add": @(a.a != 0) }];
-    else if (a.kind == CHOOSE) [self script:a js:CHOOSE_JS with:@{ @"id": a.on, @"text": a.text }];
-    else if (a.kind == HOVER) [self script:a js:HOVER_JS with:@{ @"id": a.on }];
+    if (a.kind == TYPE) [self script:a js:@(TYPE_JS) with:@{ @"id": a.on, @"text": a.text, @"add": @(a.a != 0) }];
+    else if (a.kind == CHOOSE) [self script:a js:@(CHOOSE_JS) with:@{ @"id": a.on, @"text": a.text }];
+    else if (a.kind == HOVER) [self script:a js:@(HOVER_JS) with:@{ @"id": a.on }];
     else [self settle:a];
 }
-- (void)scroll:(WFAct *)a { [self script:a js:SCROLL_JS with:@{ @"id": a.on, @"right": @(a.a), @"down": @(a.b) }]; }
+- (void)scroll:(WFAct *)a { [self script:a js:@(SCROLL_JS) with:@{ @"id": a.on, @"right": @(a.a), @"down": @(a.b) }]; }
 - (void)script:(WFAct *)a js:(NSString *)js with:(NSDictionary *)with {
     NSMutableDictionary *all = [with mutableCopy]; all[@"from"] = @0;
     __block bool heard = false;
@@ -355,7 +355,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     if (![self quiet:since] && CACurrentMediaTime() - since < AT_MOST) { in_s(EVERY, ^{ [self settle:a since:since]; }); return; }
     [self closes:a];
     // WebKit never answers for a frame of the page before.
-    void (^ask)(void (^)(NSDictionary *)) = ^(void (^then)(NSDictionary *)) { if (s.first != a.first) then(nil); else wf_ask(s.page, a.frame, CAME_JS, @{}, wf_world(), then); };
+    void (^ask)(void (^)(NSDictionary *)) = ^(void (^then)(NSDictionary *)) { if (s.first != a.first) then(nil); else wf_ask(s.page, a.frame, @(CAME_JS), @{}, wf_world(), then); };
     ask(^(NSDictionary *r) {
         if (![self lives:a]) return;
         if (a.shut || [r[@"shut"] boolValue]) { [self end:a how:CANNOT say:@"it opens a menu or a window of macOS: that was stopped"]; return; }
@@ -393,7 +393,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     else if (until == AT_ADDRESS) found(!s.loads_now && !s.trouble && [s.page.URL.absoluteString containsString:a.text]);
     else if (s.stands_still) found(false);
     else if (until == HAS_TEXT) wf_words(s, false, ^(NSString *words, uint32_t look) { found([words containsString:a.text]); });
-    else wf_ask(s.page, nil, THERE_JS, @{ @"from": @0, @"text": a.text }, wf_world(), ^(NSDictionary *r) { if (r[@"why"] && [self lives:a]) [self end:a how:CANNOT say:r[@"say"]]; else found([r[@"there"] boolValue]); });
+    else wf_ask(s.page, nil, @(THERE_JS), @{ @"from": @0, @"text": a.text }, wf_world(), ^(NSDictionary *r) { if (r[@"why"] && [self lives:a]) [self end:a how:CANNOT say:r[@"say"]]; else found([r[@"there"] boolValue]); });
 }
 - (bool)moved:(WFAct *)a { WKWebView *p = self.panel.page; return a.address && (![a.address isEqual:p.URL.absoluteString ?: @""] || a.page != p.backForwardList.currentItem.hash); }
 - (void)end:(WFAct *)a how:(int)how say:(NSString *)say { [self end:a how:how say:say after:nil]; }

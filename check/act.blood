@@ -4,7 +4,8 @@ namespace webferatu.check
 fn did(d: webferatu.Did) -> str {
     match d {
         .Done { change } => "done${if change.moved { " moved" } else { "" }}${if change.asks { " asks" } else { "" }}${if change.more.is_empty() { "" } else { ": ${change.more[0]}" }}"
-        .Not { why } => "$why"
+        // Each system has its name in it.
+        .Not { why } => "$why".replace("of Windows", "of macOS")
     }
 }
 
@@ -41,7 +42,7 @@ fn act(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     b.titled(mut r, "a page", "drive", id)
     let .Some(s) = b.sight(mut r, id) else { b.yes("the agent sees it", false); return }
     let t = s.text
-    if b.shown { click(mut b, mut r, 60.0, 92.0) } else { for _ in 0..2u64 { Probe.key(window, 9, 48, 0); b.wait(mut r, 0.05) } }
+    if b.shown || Probe.mac() == 2 { click(mut b, mut r, 60.0, 92.0) } else { for _ in 0..2u64 { Probe.key(window, 9, 48, 0); b.wait(mut r, 0.05) } }
     Probe.key(window, 97, 0, 0)
     b.yes("the person types in a field of the app", b.till(mut r) { b => b.page.typed == 1 } && Probe.focused(window) == 0)
     clicks(mut b, mut r, id, t, window)

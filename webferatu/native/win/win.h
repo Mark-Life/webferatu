@@ -2,11 +2,12 @@
 #pragma once
 #include "com.h"
 #include "../scripts.h"
+#include <locale.h>
 #include <stdbool.h>
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, HANDS, WANTS, PRESSED, FOUND, DRAWN, REDRAWN, SHOWN };
+enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, TAKEN, WANTS, PRESSED, FOUND, DRAWN, REDRAWN, SHOWN };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 // What a page may reach. Each has a browser process of its own, as the guards are in its command line.
 enum { ALL_OF_IT, NOT_LOCAL, NOTHING, PANELS, KINDS, BROWSERS = 2 * KINDS };
@@ -217,6 +218,8 @@ void wf_disown(int browser, int how);
 // False when its browser process stands still: then no call that waits for it. Takes 100 ms at most.
 bool wf_answers(Slot *s);
 void wf_know_process(Slot *s);
+// Numbers as `0.5`, whatever language the app has set.
+_locale_t wf_plain(void);
 // Around a call that waits for the browser process: after 5 seconds that is ended, and the call returns.
 HANDLE wf_begins_call(Slot *s);
 void wf_ends_call(HANDLE clock);
