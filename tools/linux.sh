@@ -13,6 +13,8 @@ if [ "$1" = packages ]; then
     fetch install -qy --no-install-recommends --download-only $needs
     date +"%T install"
     sudo apt-get install -qy --no-install-recommends $needs >/dev/null
+    # A language that writes 0,5.
+    sudo localedef -i de_DE -f UTF-8 de_DE.UTF-8
     date +"%T wgpu"
     # `ui` draws with this library.
     work=$(mktemp -d)
@@ -38,12 +40,14 @@ part() {
     parts="$1" timeout 240 xvfb-run -a -s "-screen 0 1280x900x24" sh -c '"$program" "$shots" $parts' 2>&1 | grep -v 'GLib-GIO\|^$' >"$shots/log-$2.txt" || true
     echo "$(date +%T) done: $1"
 }
-# A language that writes 0,5, for one part.
-LOCPATH="$XDG_DATA_HOME/languages"
-mkdir "$LOCPATH"
-localedef -i de_DE -f UTF-8 "$LOCPATH/de_DE.UTF-8"
-export LOCPATH
-[ "$(LC_ALL=de_DE.UTF-8 locale decimal_point)" = , ]
+# A language that writes 0,5, for one part. Without it in the system we make our own.
+german() { [ "$(LC_ALL=de_DE.UTF-8 locale decimal_point 2>/dev/null)" = , ]; }
+if ! german; then
+    export LOCPATH="$XDG_DATA_HOME/languages"
+    mkdir "$LOCPATH"
+    localedef -i de_DE -f UTF-8 "$LOCPATH/de_DE.UTF-8"
+    german || { echo "no language that writes 0,5"; ls "$LOCPATH"/*; exit 1; }
+fi
 # An agent uses pages: this mostly waits.
 (part leftovers leftovers; part hands hands; export LC_ALL=de_DE.UTF-8; part "act aim" act) &
 # These need the mouse, or time it: one after the other.
