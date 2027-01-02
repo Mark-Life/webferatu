@@ -6,10 +6,10 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED };
+enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, HANDS, WANTS, PRESSED, FOUND, DRAWN, REDRAWN, SHOWN };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 // What a page may reach. Each has a browser process of its own, as the guards are in its command line.
-enum { ALL_OF_IT, NOT_LOCAL, NOTHING, KINDS, BROWSERS = 2 * KINDS };
+enum { ALL_OF_IT, NOT_LOCAL, NOTHING, PANELS, KINDS, BROWSERS = 2 * KINDS };
 
 typedef struct Script { struct Script *next; wchar_t *text; uint32_t ticket; } Script;
 
@@ -67,6 +67,11 @@ typedef struct Slot {
     uint64_t traffic;
     struct Text *missing;
     uint32_t missing_count;
+    // Only a panel has it. `veiled`: nothing of its page is seen, and it gets no mouse.
+    struct Panel *panel;
+    bool veiled;
+    // What its browser could not be told, as it gave no answer.
+    enum { ALL_TOLD, STAND, HIDE } owes;
 } Slot;
 // Pictures have browsers apart from those of the widgets: one whose page talks without end is ended, and no widget with it.
 static inline int wf_browser(const Slot *s) { return s->kind + (s->room > 0 ? KINDS : 0); }
@@ -79,13 +84,26 @@ Slot *wf_slots(void);
 Slot *wf_find(uint64_t window, uint32_t n);
 Slot *wf_living(uint64_t life);
 void wf_stand(Slot *s);
+void wf_stand_again(Slot *s);
+void webferatu_close(uint64_t window, uint32_t n);
+// Its engine has ended. It can get a new one.
+void wf_end_controller(Slot *s);
 void wf_commit(Window *w);
+Window *wf_window_of(uint64_t id);
+// For what nobody sees.
+Window *wf_room_of(uint64_t id);
+// It is in the list, but no page is asked for. NULL: no memory.
+Slot *wf_new_slot(Window *w, uint32_t n, int kind);
 // What the app has painted behind it.
 void wf_paint_ground(Slot *s);
 
 // input.c
 LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data);
 void wf_hear_page(Slot *s);
+// The keys go back to the app.
+void wf_let_go(Slot *s);
+// Tells a shortcut of the app. False: this key is none.
+bool wf_shortcut(Slot *s, UINT code, UINT scan, bool shift);
 enum { AGAIN = 0x5746, WATCH };
 
 // runtime.c
@@ -97,10 +115,18 @@ void wf_environment_again(Slot *s);
 void *wf_environment_now(int browser);
 // Its browser can stay busy for a minute with all that a page without end asked for. So it is ended, and other pages that waited for it get a new one.
 void wf_environment_leave(Slot *s);
+// Nothing came. What comes still is not for it, and the next page asks for a browser again.
+void wf_environment_silent(Slot *s);
+// The browser of the panels runs with other arguments: asks with those.
+void wf_environment_other(Slot *s);
+// The next panel gets the right arguments again when no other is open.
+void wf_environment_opened(void);
 // Its browser process has ended, or will now.
 void wf_environment_gone(int browser);
 // Without a page a browser ends.
 void wf_environment_rest(int browser);
+// The folder of the panels, which has their stores.
+bool wf_panels_folder(wchar_t *out, size_t size);
 // An object for WebView2 that calls `f` while the slot lives. `a` and `b` are what WebView2 gives, `data` is ours.
 typedef void (*WhenCalled)(Slot *s, void *a, void *b, uint32_t data);
 void *wf_when(uint64_t life, WhenCalled f, uint32_t data);
@@ -112,6 +138,8 @@ void wf_close_controller(void *composition);
 // Asks for a page with the private profile of this life.
 HRESULT wf_make(void *environment, HWND parent, uint64_t life, void *when);
 void wf_end(Slot *s);
+void wf_close_page(Slot *s);
+void *wf_profile(Slot *s);
 // Ends its page now. `keep`: its browser stays for some seconds if this was the last.
 void wf_shut(Slot *s, bool keep);
 void wf_used(Slot *s);
@@ -122,11 +150,34 @@ void wf_watch(Window *w);
 // An event of WebView2: `object` has the method `place` that takes who wants to hear it.
 void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
 
+// panel.c
+void wf_panel_made(Slot *s);
+// Its browser runs with other arguments: then it is asked for again.
+bool wf_panel_turns(Slot *s, HRESULT r);
+// Begins its page after a short wait, a longer one each time it was refused.
+void wf_panel_later(Slot *s);
+void wf_panel_stopped(Slot *s, int why);
+void wf_panel_run(Slot *s, const uint8_t *script, size_t len, uint32_t ticket);
+// True when its store goes with it.
+bool wf_panel_ends(Slot *s);
+// Until the next page is there, Chromium keeps back what we ask of this one.
+bool wf_goes(Slot *s);
+void wf_panel_look(Slot *s);
+struct Panel *wf_new_panel(void);
+void wf_free_panel(struct Panel *p);
+// ask.c
+// A dialog is open: the page runs no script until it has its answer.
+bool wf_stands_still(Slot *s);
+// stores.c
+// The name of its store, and if that is only in memory. False: the store is not free yet, so the page waits.
+bool wf_panel_options(Slot *s, wchar_t *profile, bool *memory);
+void wf_store_left(Slot *s);
+
 // picture.c: false when this page is over, or talks without end, and nothing of it counts any more.
 bool wf_heard(Slot *s);
 
 // profiles.c
-void wf_sweep_profiles(const wchar_t *folder);
+void wf_sweep_profiles(const wchar_t *folder, bool panels);
 bool wf_runs(DWORD program);
 
 // own.c
@@ -137,6 +188,17 @@ void wf_own_browser(Slot *s);
 bool wf_owns(int browser, uint32_t process);
 enum { ENDED, KILLED, SILENT_ONE };
 void wf_disown(int browser, int how);
+
+// silent.c
+// False when its browser process stands still: then no call that waits for it. Takes 100 ms at most.
+bool wf_answers(Slot *s);
+void wf_know_process(Slot *s);
+// Around a call that waits for the browser process: after 5 seconds that is ended, and the call returns.
+HANDLE wf_begins_call(Slot *s);
+void wf_ends_call(HANDLE clock);
+#define CALL_ENDS(s, ...) do { HANDLE wf_clock = wf_begins_call(s); CALL(__VA_ARGS__); wf_ends_call(wf_clock); } while (0)
+// In a second, for what a page owes.
+void wf_look_again(void);
 
 // proxy.c
 // False: it still looks if there is a proxy to find, and calls `then`.

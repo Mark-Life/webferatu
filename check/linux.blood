@@ -35,9 +35,15 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "pictures" => pictures_on_linux(mut b, mut r, folder)
             "busy" => { small_things(mut b, mut r); full_line(mut b, mut r); large_and_calm(mut b, mut r) }
             "floods" => { floods(mut b, mut r); all_talk(mut b, mut r, window) }
-            _ => not_yet(mut b, mut r)
+            _ => no_panels(mut b, mut r)
         }
     }
+}
+
+fn no_panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let panel = b.web.browse("http://127.0.0.1:9/", webferatu.Panel {})
+    b.yes("a panel: not supported", b.until(mut r, panel, LONG) { w => w == .Stopped { why: .NotSupported } } is .Some(_))
+    b.web.close(panel)
 }
 
 fn more_by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {

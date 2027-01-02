@@ -4,15 +4,17 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 12] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "missing"]
+const ON_WINDOWS: [str; 20] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "harm", "ends", "still"]
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
-    let window = r.window_handle(ui.app.MAIN)
-    Probe.front(window)
+    Probe.front(r.window_handle(ui.app.MAIN))
     if !b.warm(mut r) { return }
     for part in ON_WINDOWS {
         if parts.len() > 0 && !asked(parts, part) { continue }
+        // A part can open a new window, or a second program stand above it.
+        let window = r.window_handle(ui.app.MAIN)
+        Probe.front(window)
         match part {
             "first" => first_widget(mut b, mut r, window, folder)
             "messages" => messages(mut b, mut r)
@@ -25,7 +27,15 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "localhost" => { localhost(mut b, mut r); dots(mut b, mut r) }
             "breaks" => breaks(mut b, mut r, window)
             "pictures" => pictures_on_windows(mut b, mut r, folder)
-            _ => not_yet(mut b, mut r)
+            "panels" => panels(mut b, mut r)
+            "astray" => astray(mut b, mut r)
+            "stores" => { stores(mut b, mut r); starts_again(mut b, mut r, window) }
+            "questions" => asks(mut b, mut r)
+            "panel-keys" => panel_keys(mut b, mut r)
+            "harm" => harm(mut b, mut r)
+            "ends" => browser_ends(mut b, mut r, window)
+            "still" => browser_still(mut b, mut r, window)
+            _ => panel_by_hand(mut b, mut r, window, folder)
         }
     }
 }
@@ -274,37 +284,4 @@ fn breaks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) nee
     b.web.keep_loaded(10)
     b.page.lines = 60
     new_window(mut b, mut r)
-}
-
-/// What is missing says so.
-fn not_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let panel = b.web.browse("http://127.0.0.1:9/", webferatu.Panel {})
-    b.yes("a panel: not supported", b.until(mut r, panel, LONG) { w => w == .Stopped { why: .NotSupported } } is .Some(_))
-    b.web.close(panel)
-}
-
-fn demo_on_windows(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let web = webferatu.Widgets.new()
-    let chat = webferatu.chat.Chat.new(mut web)
-    let s = Show { chat: move chat, web: move web, r: ui.app.Runner.open<ui.app.Main, webferatu.chat.Msg>() }
-    s.r.set_idle_wait_ms(10)
-    s.wait(0.1)
-    let window = s.r.window_handle(ui.app.MAIN)
-    Probe.front(window)
-    let chart = s.chat.widgets()[2]
-    let _ = s.web.run(chart, "while(!(self.Chart&&Chart.getChart(c)&&getComputedStyle(document.querySelector('h2')).fontWeight==='600'))await new Promise(r=>setTimeout(r,50));webferatu.send('chart')")
-    let end = ui.WindowHost.now_ns() + 30000000000
-    while s.chat.told != "The calculator says \"chart\"" && ui.WindowHost.now_ns() < end { s.wait(0.05) }
-    b.is("Tailwind and Chart.js have come from the web, and the chart is there", "The calculator says \"chart\"", s.chat.told)
-    s.wait(1.5)
-    b.yes("a picture of the demo is written", Probe.picture(window, "$folder/demo-light.png") == 1)
-    s.does(.Dialog)
-    let _ = Probe.picture(window, "$folder/demo-dialog.png")
-    s.does(.Dialog)
-    s.does(.Theme)
-    let _ = Probe.picture(window, "$folder/demo-dark.png")
-    for _ in 0..8u64 { Probe.wheel(window, 300.0, 400.0, 0, 120, 0); s.wait(0.1) }
-    s.wait(1.0)
-    let _ = Probe.picture(window, "$folder/demo-end.png")
-    s.r.close()
 }

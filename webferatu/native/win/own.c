@@ -67,9 +67,8 @@ bool wf_own_folder(int browser, const wchar_t *folder) {
 
 // WebView2 starts another process by itself when the one before has ended.
 void wf_own_browser(Slot *s) {
-    enum { VIEW_BROWSER = 37 };
     int b = wf_browser(s);
-    CALL(s->view, VIEW_BROWSER, (void *, UINT32 *), &s->process);
+    wf_know_process(s);
     if (!s->process || wf_owns(b, s->process)) return;
     HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_DUP_HANDLE | SYNCHRONIZE, FALSE, s->process), its = NULL;
     if (!p) return;
