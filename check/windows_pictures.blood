@@ -64,18 +64,24 @@ fn without_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std
     b.end(mut r, widget)
 }
 
-/// An app with one widget that is closed and opened again: the browser has stayed.
-fn browser_stays(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+/// An app with one widget that is closed and opened again: the browser has stayed. The limit of time is wide: a service of Windows that scans the disk made it 7 seconds and more.
+fn browser_stays(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let most: u64 = 0
+    let browsers: Vec<u32> = []
+    let came: u64 = 0
     for _ in 0..8u64 {
         let id = b.show(mut r, "<p>x<script>webferatu.send(1)</script>", webferatu.Options {})
         let from = ui.WindowHost.now_ns()
-        let _ = b.until(mut r, id, 30.0) { w => w is .Message { .. } }
+        let answer = b.until(mut r, id, 30.0) { w => w is .Message { .. } }
+        if answer is .Some(_) { came += 1 }
         most = std.num.max(most, (ui.WindowHost.now_ns() - from) / 1000000)
+        if !browsers.contains(Probe.browser()) { browsers.push(Probe.browser()) }
         b.end(mut r, id)
         b.wait(mut r, 1.5)
     }
-    b.yes("the only widget, opened 8 times with a rest between: the slowest took $most ms", most < 4000)
+    b.yes("the only widget, opened 8 times with a rest between, has one browser: ${browsers.len()}", browsers.len() == 1 && browsers[0] != 0)
+    b.is("  each time it came", "8", "$came")
+    b.yes("  in time: the slowest took $most ms", most < 15000)
 }
 
 /// Nothing hangs, and nothing stays.

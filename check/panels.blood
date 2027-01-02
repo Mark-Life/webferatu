@@ -23,6 +23,8 @@ fn Bench.beside(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, address: s
 
 fn Bench.press(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.WindowHost, webferatu.Engine, Probe } {
     let window = r.window_handle(ui.app.MAIN)
+    // Chromium gives a page no mouse before its first picture.
+    if Probe.mac() == 2 { b.wait(mut r, 0.6) }
     for kind in [0u32, 2] { Probe.button(window, 560.0, 300.0, kind); b.wait(mut r, 0.05) }
 }
 
@@ -64,6 +66,7 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.is("stop: the page before stays, with its address", "$at/count", if b.web.page(id).loading { "loading" } else { b.web.page(id).address })
     b.yes("and it is seen", Probe.hidden(window) == 0 && b.web.page(id).trouble is .None)
     b.web.go(id, .To { address: "$at/held" })
+    b.web.go(id, .Reload)
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "a load that another one ends is no trouble", "page b", id)
     let empty = b.web.browse("$at/held", webferatu.Panel { store: .Memory })
@@ -83,7 +86,8 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.yes("a page that fails hides the one before", Probe.hidden(window) == 1)
     b.is("  and has its own address", nobody, b.web.page(id).address)
     b.web.go(id, .Back)
-    b.titled(mut r, "back from it shows that again, without a load", "count 3", id)
+    // Chromium has put its own page there, so it loads the one before again.
+    b.titled(mut r, "back from it shows that again", if Probe.mac() == 1 { "count 3" } else { "count 4" }, id)
     b.yes("and it is seen", Probe.hidden(window) == 0)
     for bad in ["file:///etc/hosts", "http://a b/"] { b.web.go(id, .To { address: bad.clone() }); b.fails(mut r, "no address of a page: $bad", .BadAddress, id) }
     b.web.go(id, .To { address: "$at/b" })
@@ -107,8 +111,9 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.web.zoom(id, 2.0)
     r.invalidate(ui.app.MAIN)
     b.becomes(mut r, "zoom", "190", id, "return innerWidth")
-    b.yes("the page sees the name of Safari", b.ask(mut r, id, "return /Version\\/[0-9.]+ Safari\\/605/.test(navigator.userAgent)") == "true")
-    b.is("no question of macOS", "0", "${Probe.questions()}")
+    let (browser, name) = if Probe.mac() == 1 { ("Safari", "Version\\/[0-9.]+ Safari\\/605") } else { ("Edge", "Chrome\\/[0-9.]+ Safari\\/537.36 Edg\\/[0-9.]+$") }
+    b.is("the page sees the name of $browser", "true", b.ask(mut r, id, "return /$name/.test(navigator.userAgent)"))
+    b.is("no question of the system", "0", "${Probe.questions()}")
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
     b.wait(mut r, 0.2)
