@@ -30,7 +30,7 @@ pub fn Theme.of(dark: bool, t: ui.Theme) -> Theme {
         Var { name: "foreground", value: hex(t.text) }
         Var { name: "card", value: hex(t.surface) }
         Var { name: "card-foreground", value: hex(t.text) }
-        Var { name: "muted", value: toward(t.surface, t.text, 0.08) }
+        Var { name: "muted", value: over(t.surface, t.text, 0.08) }
         Var { name: "muted-foreground", value: hex(t.muted) }
         Var { name: "border", value: hex(t.border) }
         Var { name: "input", value: hex(t.border) }
@@ -61,25 +61,23 @@ pub fn Theme.set(mut t: Theme, name: str, value: str) {
 
 fn luma(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
 
-fn hex(c: ui.Color) -> str {
-    let s = solid([ui.linear_to_srgb_u8(c.r), ui.linear_to_srgb_u8(c.g), ui.linear_to_srgb_u8(c.b)])
-    if c.a < 1.0 { push_byte(mut s, (c.a * 255.0).round().to_u8()) }
-    s
+fn hex(c: ui.Color) -> str { digits([byte(c.r), byte(c.g), byte(c.b)], c.a) }
+
+/// `under` with a thin layer of `top`: seen on `under`, but still quiet. Glass stays glass.
+fn over(under: ui.Color, top: ui.Color, share: f32) -> str {
+    let rest = under.a * (1.0 - share)
+    let a = share + rest
+    digits([mix(under.r, rest / a, top.r), mix(under.g, rest / a, top.g), mix(under.b, rest / a, top.b)], a)
 }
 
-/// `from`, with a share of `to`: seen on `from`, but still quiet.
-fn toward(from: ui.Color, to: ui.Color, share: f32) -> str {
-    solid([step(from.r, to.r, share), step(from.g, to.g, share), step(from.b, to.b, share)])
-}
+fn mix(low: f32, part: f32, high: f32) -> u8 { (byte(low).to_f32() * part + byte(high).to_f32() * (1.0 - part)).round().to_u8() }
 
-fn step(from: f32, to: f32, share: f32) -> u8 {
-    let start = ui.linear_to_srgb_u8(from).to_f32()
-    (start + (ui.linear_to_srgb_u8(to).to_f32() - start) * share).round().to_u8()
-}
+fn byte(v: f32) -> u8 { ui.linear_to_srgb_u8(v) }
 
-fn solid(bytes: Vec<u8>) -> str {
+fn digits(bytes: Vec<u8>, a: f32) -> str {
     let s = "#"
     for b in bytes { push_byte(mut s, b) }
+    if a < 0.9999 { push_byte(mut s, (a * 255.0).round().to_u8()) }
     s
 }
 

@@ -22,14 +22,14 @@ Form
 
 Colors
 - Use these CSS variables, then it fits the app, light and dark: --background --foreground --card --card-foreground --muted --muted-foreground --border --input --primary --primary-foreground --ring --radius --font-sans --font-mono
-- --muted is for quiet areas and is only a little different from --card. Bars, lines and shapes that the person must see: --primary, --foreground or a color of your own.
+- --muted is for quiet areas and is only a little different from --card and --border. Bars, lines and shapes that the person must see: --primary, --foreground or a color of your own.
 - In a script, for a canvas or a chart: getComputedStyle(document.documentElement).getPropertyValue("--primary")
 
 Scripts
 - Find elements with document.getElementById or querySelector. An id is no safe variable: status and name are already those of the window, and then nothing happens, without an error.
 - Two scripts must not declare the same name with const, let or class, and not one of the window, such as top. Then the script does not run at all.
 - Set what a click does in the script, with button.onclick = ... or addEventListener, not with onclick="..." in the HTML.
-- Libraries, fonts and data can come from the web by https, for example from cdn.jsdelivr.net. Name the exact version. <script type="module"> with import works too.
+- Libraries, fonts and data can come from the web by https, for example from cdn.jsdelivr.net. Name the exact version. <script type="module"> with import from a whole https address works too.
 - webferatu.send(value) sends a value to the app, for example when the person has chosen something. Any value that JSON can hold, at most 1 MB. Send it after a click, not while the page loads: the page can load again.
 - The page can end when it is far from the screen, and begin again later. Call webferatu.save(value) after each change that matters, and begin with webferatu.saved: that is the last value, or null.
 - localStorage and cookies work, but only until the page ends.

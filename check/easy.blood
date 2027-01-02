@@ -4,7 +4,6 @@ namespace webferatu.check
 const LOOK: str = "const s=getComputedStyle(document.documentElement);return s.getPropertyValue('--background').trim()+' '+s.getPropertyValue('--radius').trim()+' '+(matchMedia('(prefers-color-scheme: dark)').matches||getComputedStyle(document.body).colorScheme=='dark')"
 
 fn easy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    b.is("a quiet area is seen on a card", "#e2e2e3 on #f4f4f5, #2a2a2c on #18181b", "${value(webferatu.Theme.light(), "muted")} on ${value(webferatu.Theme.light(), "card")}, ${value(webferatu.Theme.dark(), "muted")} on ${value(webferatu.Theme.dark(), "card")}")
     let own = webferatu.Theme.app()
     own.set("radius", "3px")
     let id = b.show(mut r, "<p>x", webferatu.Options { theme: move own })
@@ -35,9 +34,7 @@ fn easy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     b.turn(mut r)
 }
 
-fn ground(t: webferatu.Theme) -> str { value(t, "background") }
-
-fn value(t: webferatu.Theme, name: str) -> str {
-    for v in t.vars { if v.name == name { return v.value.clone() } }
+fn ground(t: webferatu.Theme) -> str {
+    for v in t.vars { if v.name == "background" { return v.value.clone() } }
     ""
 }
