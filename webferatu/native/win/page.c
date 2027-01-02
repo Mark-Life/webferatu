@@ -339,6 +339,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     // Two browsers were asked, and the other one was first, or may still come.
     bool late = s->panel && data != s->tries;
     if (s->composition || late) { if (composition) wf_close_controller(composition); return; }
+    if (s->panel && wf_panel_turns(s, (HRESULT)(intptr_t)result)) return;
     if (FAILED((HRESULT)(intptr_t)result) || !composition) { if (data == s->tries) stop(s, CRASHED); return; }
     CALL(composition, 1, (void *));
     s->composition = composition;

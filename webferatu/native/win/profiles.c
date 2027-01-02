@@ -23,7 +23,7 @@ static void remove_tree(const wchar_t *path) {
     RemoveDirectoryW(path);
 }
 
-static bool runs(DWORD program) {
+bool wf_runs(DWORD program) {
     HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, program);
     if (!h) return GetLastError() != ERROR_INVALID_PARAMETER;
     bool yes = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
@@ -32,7 +32,7 @@ static bool runs(DWORD program) {
 }
 
 static bool needed(const Sweep *s, DWORD program, uint64_t life) {
-    if (program != GetCurrentProcessId()) return runs(program);
+    if (program != GetCurrentProcessId()) return wf_runs(program);
     // 0: the page that holds a browser.
     if (s->panels || !life || life > s->newest) return true;
     for (size_t i = 0; i < s->count; i++) if (s->lives[i] == life) return true;

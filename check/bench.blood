@@ -14,6 +14,8 @@ pub extern service Probe {
     fn ticks(window: u64) = "check_ticks"
     /// For Windows and Linux: the processor time of all processes with pages until now, in ms.
     fn busy() -> u32 = "check_busy"
+    /// For Windows: the browser process of the first widget.
+    fn browser() -> u32 = "check_browser"
     fn listen() -> u32 = "check_listen"
     /// Answers what waits for `/hold`.
     fn let_go() = "check_let_go"
@@ -55,7 +57,7 @@ pub extern service Probe {
     fn kill(window: u64) -> u32 = "check_kill"
     fn process(window: u64) -> u32 = "check_process"
     /// That of the panel, on Windows. 0: ends it, 1: it stands still. Gives 1 when done.
-    fn browser(window: u64, what: u32) -> u32 = "check_browser"
+    fn panel_browser(window: u64, what: u32) -> u32 = "check_panel_browser"
     fn alive(pid: u32) -> u32 = "check_alive"
     fn where(window: u64, what: u32) -> f32 = "check_where"
     fn key(window: u64, letter: u32, code: u32, command: u32) = "check_key"

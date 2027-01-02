@@ -49,4 +49,4 @@ uint32_t check_camera(uint64_t h) {
 }
 
 // 0: the process with all panels ends. 1: it stands still.
-uint32_t check_browser(uint64_t h, uint32_t what) { Helper *all = wf_helper_now(h, FOR_PANELS); return all && !kill(all->pid, what ? SIGSTOP : SIGKILL); }
+uint32_t check_panel_browser(uint64_t h, uint32_t what) { Helper *all = wf_helper_now(h, FOR_PANELS); return all && !kill(all->pid, what ? SIGSTOP : SIGKILL); }
