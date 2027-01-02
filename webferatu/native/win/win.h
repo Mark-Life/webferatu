@@ -2,6 +2,7 @@
 #pragma once
 #include "com.h"
 #include "../scripts.h"
+#include <locale.h>
 #include <stdbool.h>
 
 typedef struct { float x, y, w, h; } Rect4;
@@ -217,6 +218,8 @@ void wf_disown(int browser, int how);
 // False when its browser process stands still: then no call that waits for it. Takes 100 ms at most.
 bool wf_answers(Slot *s);
 void wf_know_process(Slot *s);
+// Numbers as `0.5`, whatever language the app has set.
+_locale_t wf_plain(void);
 // Around a call that waits for the browser process: after 5 seconds that is ended, and the call returns.
 HANDLE wf_begins_call(Slot *s);
 void wf_ends_call(HANDLE clock);

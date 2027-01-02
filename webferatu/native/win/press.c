@@ -21,7 +21,7 @@ static void send_event(Slot *s, const wchar_t *name, const wchar_t *json, bool r
 static void mouse(Slot *s, const wchar_t *type, Spot at, int button, bool down, int clicks) {
     wchar_t json[300];
     static const wchar_t *const NAMES[] = { L"none", L"left", L"right" };
-    swprintf(json, 300, L"{\"type\":\"%ls\",\"x\":%.3f,\"y\":%.3f,\"button\":\"%ls\",\"buttons\":%d,\"clickCount\":%d,\"pointerType\":\"mouse\"}", type, at.x, at.y, NAMES[button], down ? button : 0, clicks);
+    _snwprintf_l(json, 300, L"{\"type\":\"%ls\",\"x\":%.3f,\"y\":%.3f,\"button\":\"%ls\",\"buttons\":%d,\"clickCount\":%d,\"pointerType\":\"mouse\"}", wf_plain(), type, at.x, at.y, NAMES[button], down ? button : 0, clicks);
     send_event(s, L"Input.dispatchMouseEvent", json, button == RIGHT_BUTTON);
 }
 void wf_mouse_to(Slot *s, Spot at, bool down) { mouse(s, L"mouseMoved", at, down ? LEFT_BUTTON : 0, down, 0); }

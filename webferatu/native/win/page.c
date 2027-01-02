@@ -118,7 +118,7 @@ static void hear(Slot *s, char *t) {
     s->active = GetTickCount64();
     if (starts(t, "size:")) {
         double high = 0, wide = 0;
-        if (sscanf(t + 5, "%lf,%lf", &high, &wide) != 2) return;
+        if (_sscanf_l(t + 5, "%lf,%lf", wf_plain(), &high, &wide) != 2) return;
         s->wide = wide;
         // A page has no height while its scripts still load.
         if (high > 0) s->sized = true;

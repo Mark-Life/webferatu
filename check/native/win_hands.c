@@ -1,5 +1,6 @@
 // Windows: an agent in a panel. What it could open, and what the person sees of it.
 #include "../../webferatu/native/win/hands.h"
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -10,6 +11,7 @@ bool check_ours(DWORD program);
 
 static Slot *panel(uint64_t h) { for (Slot *s = wf_slots(); s; s = s->next) if (s->window == h && s->panel) return s; return NULL; }
 
+uint32_t check_comma(uint32_t on) { setlocale(LC_ALL, on ? "de-DE" : "C"); char b[8]; snprintf(b, sizeof b, "%.1f", 0.5); return b[1] == ','; }
 uint32_t check_ghosts(uint64_t h) { Slot *s = panel(h); return s && s->panel->ghost.shown; }
 float check_ghost_wide(uint64_t h) { Slot *s = panel(h); return s ? roundf(s->panel->ghost.at.w * s->zoom) - 2 : 0; }
 uint32_t check_page_keys(uint64_t h) { return check_focused(h); }

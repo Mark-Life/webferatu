@@ -64,16 +64,22 @@ void wf_know_page(Slot *s) { wf_tool(s, L"", L"Page.getFrameTree", L"{}", main_f
 
 Frame wf_page(void) { return (Frame){ .session = L"", .up = -1, .k = -1 }; }
 
-double wf_number(const wchar_t *v) { return v ? wcstod(v, NULL) : 0; }
+double wf_number(const wchar_t *v) { return v ? _wcstod_l(v, NULL, wf_plain()) : 0; }
 bool wf_true(const wchar_t *v) { return v && *v == 't'; }
+
+_locale_t wf_plain(void) {
+    static _locale_t plain;
+    if (!plain) plain = _create_locale(LC_ALL, "C");
+    return plain;
+}
 
 char *wf_format(const char *format, ...) {
     va_list all, again;
     va_start(all, format);
     va_copy(again, all);
-    int len = vsnprintf(NULL, 0, format, all);
+    int len = _vscprintf_l(format, wf_plain(), all);
     char *out = len < 0 ? NULL : malloc((size_t)len + 1);
-    if (out) vsnprintf(out, (size_t)len + 1, format, again);
+    if (out) _vsnprintf_l(out, (size_t)len + 1, format, wf_plain(), again);
     va_end(all);
     va_end(again);
     return out;

@@ -16,6 +16,7 @@ void check_quiet(void) {}
 void check_ghost(uint64_t h) {}
 #ifndef _WIN32
 uint32_t check_ghosts(uint64_t h) { return 0; }
+uint32_t check_comma(uint32_t on) { return 0; }
 float check_ghost_wide(uint64_t h) { return 0; }
 uint32_t check_catch_menus(void) { return 0; }
 uint32_t check_menus(uint64_t h) { return 0; }
