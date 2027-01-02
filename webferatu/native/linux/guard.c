@@ -79,7 +79,7 @@ static Object *store(void) {
     return one = webkit_user_content_filter_store_new(folder);
 }
 
-static void leave_out(Object *settings, bool way_out) {
+void wf_leave_out(Object *settings, bool way_out) {
     static const char *const ASKS[] = { "SpeechRecognitionEnabled", "ScreenCaptureEnabled" };
     // They go around block lists and proxies.
     static const char *const AROUND[] = { "PeerConnectionEnabled", "WebTransportEnabled", "SharedWorkerEnabled" };
@@ -98,7 +98,7 @@ static void leave_out(Object *settings, bool way_out) {
 void wf_guard(Page *p, Object *settings, void (*then)(Page *, bool)) {
     int kind = !p->online ? 0 : p->local ? 1 : 2;
     const char *rules = (const char *[]){ NOTHING, NOT_ITSELF, kind == 2 ? not_local() : NULL }[kind];
-    leave_out(settings, kind == 1);
+    wf_leave_out(settings, kind == 1);
     if (!p->online) {
         enum { CUSTOM = 2 };
         // Port 9 of this computer: nothing listens there.

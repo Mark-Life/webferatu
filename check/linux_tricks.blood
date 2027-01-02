@@ -1,0 +1,172 @@
+/// Panels on Linux: pages that want to be taken for another one, and ends that nobody tells.
+namespace webferatu.check
+
+/// The password box and the camera of a page that is there while another one comes.
+fn tricks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = folder()
+    let at = open_site(mut b)
+    let other = at.replace("127.0.0.1", "localhost")
+    let id = b.beside(mut r, "$other/later", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a site that is slow from the second time on", "later", id)
+    b.web.go(id, .To { address: "$at/gray" })
+    b.titled(mut r, "a page", "gray", id)
+    for page in ["a", "b", "a", "b", "a", "b", "gray"] { b.web.go(id, .To { address: "$at/$page" }); b.titled(mut r, "  $page", if page == "gray" { "gray" } else { "page $page" }, id) }
+    for (way, script) in [("goes back to", "history.go(-8)"), ("loads", "1")] {
+        let _ = b.ask(mut r, id, "setTimeout(()=>document.title='said '+prompt('Password?'),900);$script;return 1")
+        if way == "loads" { b.web.go(id, .To { address: "$other/later" }) }
+        b.named_as(mut r, "  asks while it $way another site: who it is", at, id, .Text { text: "no" })
+        b.yes("  and it is still there", b.till(mut r) { b => b.web.page(id).title == "said no" })
+        b.web.go(id, .Stop)
+        b.web.go(id, .To { address: "$at/gray" })
+        b.titled(mut r, "  again", "gray", id)
+    }
+    let port = Probe.safe_site()
+    let _ = b.ask(mut r, id, "setTimeout(()=>navigator.mediaDevices.getUserMedia({video:true}).then(()=>document.title='sees',()=>document.title='blind'),1500);return 1")
+    b.web.go(id, .To { address: "https://127.0.0.1:$port/" })
+    if b.question(mut r, id) is .Some(a) {
+        b.is("a certificate waits: who has it", "127.0.0.1:$port", a.by)
+        b.named_as(mut r, "  who wants the camera in that time", at, id, .No)
+        b.web.reply(a.question, .No)
+    } else { b.yes("a certificate waits", false) }
+
+    b.web.go(id, .To { address: "$at/tricks" })
+    b.titled(mut r, "a frame of another site, also through a new empty frame, asks: no", "[null,null,null,false]", id)
+    b.is("  and the app hears nothing of it", "0", "${b.count(id) { w => w is .Asks { .. } }}")
+    let _ = b.ask(mut r, id, "const f=document.createElement('iframe');f.src='/a';f.onload=()=>f.contentWindow.setTimeout('parent.document.title=confirm(\"own\")',0);document.body.append(f);return 1")
+    b.named_as(mut r, "  a frame of its own site asks", at, id, .Yes)
+    b.titled(mut r, "  and is heard", "true", id)
+
+    ad(mut b, mut r, id, at, other)
+    b.web.go(id, .To { address: "$at/nag" })
+    b.titled(mut r, "a page that clicks on a link of its own after each question", "nag", id)
+    b.press(mut r)
+    if b.question(mut r, id) is .Some(a) { b.web.reply(a.question, .NoMore) } else { b.yes("  asks", false) }
+    b.wait(mut r, 2.5)
+    b.is("  no more is no more", "0", "${b.count(id) { w => w is .Asks { .. } }}")
+    b.press(mut r)
+    b.wait(mut r, 0.5)
+    let _ = b.ask(mut r, id, "document.body.innerHTML='<a href=#y style=\"position:fixed;inset:0\" onclick=\"setTimeout(()=>confirm(1),300)\">x</a>';return 1")
+    b.press(mut r)
+    b.named_as(mut r, "  until the person clicks on a link", at, id, .No)
+    lost_files(mut b, mut r, window, id, at)
+    b.web.close(id)
+    b.page.side = .None
+    hung_keys(mut b, mut r, window, at)
+    let _ = Probe.folder_ends()
+}
+
+/// A frame of another site opens an empty window at a click, and asks there.
+fn ad(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str, other: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.web.go(id, .To { address: "$at/ads" })
+    b.titled(mut r, "a page with an ad", "ads", id)
+    b.wait(mut r, 0.7)
+    b.seen.clear()
+    b.press(mut r)
+    if b.child(mut r, id) is .Some(child) {
+        // WebKit lets a camera wait as long as nobody sees the page.
+        b.page.side = .Some(child)
+        r.invalidate(ui.app.MAIN)
+        let _ = b.till(mut r) { b => b.web.page(id).title != "ads" || b.count(child) { w => w is .Asks { .. } } > 0 }
+        b.is("  it asks for a password and the camera in an empty window: no", "[null,\"no\"]", b.web.page(id).title)
+        b.is("  and the app hears nothing of it", "0", "${b.count(child) { w => w is .Asks { .. } }}")
+        b.named_as(mut r, "  it gives a file in its frame: who it is", other, id, .No)
+        b.web.close(child)
+    } else { b.yes("  it opens a window", false) }
+    b.page.side = .Some(id)
+    r.invalidate(ui.app.MAIN)
+}
+
+fn Bench.named_as(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, id: webferatu.Id, move with: webferatu.Reply) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let .Some(a) = b.question(mut r, id) else { b.is(what, want, "no question"); return }
+    b.is(what, want, a.by)
+    b.web.reply(a.question, move with)
+}
+
+/// The process that loads ends: before the app has said where to, and after.
+fn lost_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let own = folder()
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page", "page b", id)
+    let other = b.web.browse("$at/gray", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a panel with another store", "gray", other)
+    b.web.go(id, .To { address: "$at/slow" })
+    if b.question(mut r, id) is .Some(a) {
+        b.web.reply(a.question, .Paths { paths: ["$own/whole"] })
+        let _ = b.load(mut r, a.question) { l => l is .Loading { .. } }
+        b.yes("  the process that loads for it ends", Probe.kill_network(window, true) == 1)
+        b.yes("  a file of this one goes on", b.load(mut r, a.question) { l => !(l is .Loading { .. }) }.contains("Done"))
+    } else { b.yes("  a file", false) }
+    b.web.close(other)
+    b.web.go(id, .To { address: "$at/slow" })
+    if b.question(mut r, id) is .Some(a) {
+        b.web.reply(a.question, .Paths { paths: ["$own/lost"] })
+        let _ = b.load(mut r, a.question) { l => l is .Loading { .. } }
+        b.yes("the process that loads a file ends", Probe.kill_network(window, false) == 1)
+        b.yes("  the file has failed", b.load(mut r, a.question) { l => !(l is .Loading { .. }) }.contains("Failed"))
+        b.wait(mut r, 0.5)
+        b.is("  and nothing of it is left", "-1", "${Probe.file("$own/lost").to_i64()}")
+    } else { b.yes("a file", false) }
+    b.web.go(id, .To { address: "$at/slow" })
+    if b.question(mut r, id) is .Some(a) {
+        b.seen.clear()
+        let _ = Probe.kill_network(window, false)
+        b.yes("it ends before the answer: the question is over", b.until(mut r, id, LONG) { w => w == .Settled { question: a.question } } is .Some(_))
+    } else { b.yes("  a file again", false) }
+    b.web.go(id, .To { address: "$at/a" })
+    b.titled(mut r, "  and pages load again", "page a", id)
+}
+
+/// A shortcut of the app while the keys are in a page that hangs.
+fn hung_keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    b.press(mut r)
+    let _ = b.web.run(id, "setTimeout(()=>{for(;;);},10)")
+    b.yes("  hangs", b.until(mut r, id, LONG) { w => w == .Stopped { why: .Hung } } is .Some(_))
+    b.page.searched = 0
+    Probe.key(window, 107, 40, 1)
+    b.wait(mut r, 0.5)
+    b.is("  a shortcut goes to the app", "1", "${b.page.searched}")
+    b.web.close(id)
+    b.page.side = .None
+    b.wait(mut r, 0.3)
+}
+
+/// The window closes, the app goes on, and opens another one.
+fn next_window(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = open_site(mut b)
+    let first = b.pictures(mut r, at)
+    b.page.gone = true
+    for _ in 0..20u64 { b.turn(mut r) }
+    b.yes("the window closes", !r.is_open(ui.app.MAIN))
+    b.page.gone = false
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 1.0)
+    let next = b.pictures(mut r, at)
+    b.yes("a panel moves as well in the next one: $first and $next pictures in 2 seconds", next * 10 > first * 7)
+}
+
+fn Bench.pictures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str) -> u64 needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let id = b.beside(mut r, "$at/gray", webferatu.Panel { store: named("webferatu check window") })
+    b.titled(mut r, "a page", "gray", id)
+    let n = b.ask(mut r, id, "let n=0;const f=()=>{document.body.style.background=++n%2?'#f00':'#00f';requestAnimationFrame(f)};f();await new Promise(d=>setTimeout(d,1000));n=0;await new Promise(d=>setTimeout(d,2000));return n")
+    b.web.close(id)
+    b.page.side = .None
+    b.wait(mut r, 0.3)
+    n.parse_u64() ?? 0
+}
+
+/// An update puts another file in the place of a program that runs.
+fn replaced(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.site_port()
+    let _ = Probe.site_open()
+    let name = "webferatu check $port ${ui.WindowHost.now_ns()}"
+    let _ = folder()
+    for how in [1u32, 2] {
+        Probe.replace(how)
+        b.is(if how == 1 { "a program that is removed while it runs" } else { "one that gets another name" }, "set", b.again(mut r, name, port, "/set"))
+        b.is("  keeps its stores where the next start looks", "1", "${Probe.replaced_store(name)}")
+    }
+    Probe.replace(0)
+    let _ = Probe.folder_ends()
+}

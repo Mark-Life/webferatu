@@ -22,7 +22,7 @@ struct Shot {
     int phase, why, same, restless;
     // What it waits for. An answer to an older question finds nothing.
     uint32_t turn;
-    uint64_t again, until, same_since, look, frames, traffic;
+    uint64_t again, until, same_since, first, look, frames, traffic;
     Rgba ground;
 };
 typedef struct Shot Shot;
@@ -131,12 +131,17 @@ static void rests(Shot *x, Page *p, const char *now) {
     uint64_t t = wf_now(), look = x->look;
     x->loaded = *now == '1' || *now == '2';
     if (!x->loaded) { rest(x); return; }
+    if (!x->first) x->first = t;
     bool moves = *now == '1';
     if (!moves && (!x->looked || x->frames != p->frames)) { x->frames = p->frames; look = look_at(p); }
     bool other = moves || (x->looked && x->look != look), asks = p->loads || x->traffic != p->traffic;
     // The app may be busy and still owe it the size for its height.
     bool waits = p->for_picture && p->measured != p->heights;
-    if (!x->looked || other || asks || waits) { x->same_since = t; x->same = 0; x->restless = other ? IS_MOVING : asks ? WAITING : TIME_UP; x->traffic = p->traffic; }
+    if (!x->looked || other || asks || waits) {
+        x->same_since = t; x->same = 0; x->traffic = p->traffic;
+        // Too early to tell: it may just be taking its size.
+        x->restless = other && t - x->first >= STILL ? IS_MOVING : asks ? WAITING : TIME_UP;
+    }
     if (!moves) { x->look = look; x->looked = true; }
     x->same++;
     if (x->same >= LOOKS && t - x->same_since >= STILL) take(x, p, READY); else rest(x);
