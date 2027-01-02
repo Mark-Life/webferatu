@@ -174,6 +174,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     s.room = room > 0 ? (WFRoom *)w : nil; s.online = network; s.local = localhost; s.waiting = [NSMutableArray new];
     WKWebViewConfiguration *c = wf_configuration(s);
     [s hold_page:[[WFPage alloc] initWithFrame:NSMakeRect(0, 0, 640, FIRST) configuration:c]];
+    wf_keeps_keys(s.page, YES);
     s.page.slot = s; s.page.navigationDelegate = s; s.page.UIDelegate = s;
     s.page.allowsBackForwardNavigationGestures = NO; s.page.allowsMagnification = NO; s.page.allowsLinkPreview = NO;
     s.page.appearance = look(dark);

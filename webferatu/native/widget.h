@@ -187,6 +187,8 @@ void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *));
 void wf_moved(uint64_t window);
 // The element of a place in the accessibility tree of `ui`, and the other way round.
 id wf_element_of(WFPlace *s);
+// act.m: WebKit gives a page the keys of the window when it gets a click or asks for them. `on`: not this one. False: this macOS cannot.
+bool wf_keeps_keys(WKWebView *p, BOOL on);
 // access.m: from now on a screen reader finds each page at its place.
 void wf_join_pages(void);
 WFPlace *wf_place_at(NSView *blood, NSRect screen);

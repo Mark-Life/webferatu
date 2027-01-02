@@ -93,7 +93,7 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 - (void)setMarkedText:(id)s selectedRange:(NSRange)at replacementRange:(NSRange)in { self.composing = [s length] > 0; [super setMarkedText:s selectedRange:at replacementRange:in]; }
 - (void)insertText:(id)s replacementRange:(NSRange)in { self.composing = false; [super insertText:s replacementRange:in]; }
 - (void)unmarkText { self.composing = false; [super unmarkText]; }
-- (BOOL)resignFirstResponder { self.composing = false; return [super resignFirstResponder]; }
+- (BOOL)resignFirstResponder { self.composing = false; BOOL yes = [super resignFirstResponder]; if (yes) wf_keeps_keys(self, YES); return yes; }
 - (void)keyUp:(NSEvent *)e { if (![self.slot hold:e]) [super keyUp:e]; }
 - (void)mouseDown:(NSEvent *)e { self.slot.pressed = true; [self touch]; if (![self.slot hold:e]) [super mouseDown:e]; }
 - (void)mouseDragged:(NSEvent *)e { if (![self.slot hold:e]) [super mouseDragged:e]; }
@@ -108,7 +108,7 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 }
 // A click that waited would take the keys back from where the person is by now.
 - (BOOL)becomeFirstResponder {
-    if (!self.slot.passing) return [super becomeFirstResponder];
+    if (!self.slot.passing) { BOOL yes = [super becomeFirstResponder]; if (yes) wf_keeps_keys(self, NO); return yes; }
     NSWindow *w = self.window; NSResponder *other = self.slot.other;
     dispatch_async(dispatch_get_main_queue(), ^{ if (w.firstResponder == w) [w makeFirstResponder:other]; });
     return NO;

@@ -115,8 +115,6 @@ void wf_shoot(WKWebView *p, NSRect r, void (^then)(NSData *png, NSSize size));
 @end
 // menus.m
 void wf_watch_menus(WFPanel *s);
-// WebKit gives a page the keys of the window when it gets a click or asks for them. `on`: not this one. False: this macOS cannot.
-bool wf_keeps_keys(WKWebView *p, BOOL on);
 
 // ghost.m
 // The second pointer, with a frame around what it is about to use. `WF_MOVES`: seconds for its way.
