@@ -13,6 +13,12 @@ fn Bench.busy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64,
     if now < used { 0 } else { (now - used).to_u64() * 1000000000 / (ui.WindowHost.now_ns() - from) }
 }
 
+/// The part before may have left the page scrolled.
+fn Bench.to_top(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    Probe.wheel(window, 300.0, 300.0, 0, -6000, 0)
+    b.wait(mut r, 0.5)
+}
+
 /// All ways to write "this computer" that we know of.
 fn spellings(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Fs, std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let port = Probe.listen()
@@ -48,6 +54,7 @@ fn loops_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) 
 }
 
 fn one_link(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.to_top(mut r, window)
     let id = b.show(mut r, "<style>body{height:200px}</style><script>onclick=()=>{for(let i=0;i<20;i++)setTimeout(()=>location='https://example.com/'+i,i*30)}</script>", webferatu.Options {})
     let _ = b.ask(mut r, id, "return 1")
     b.wait(mut r, 0.5)
@@ -59,11 +66,22 @@ fn one_link(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
     b.end(mut r, id)
 }
 
+/// The window reads its input in two places: `Widgets.hears`.
+fn no_click_is_lost(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.show(mut r, "$BLINKS<script>let d=0,u=0;onmousedown=()=>d++;onmouseup=()=>u++</script>", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.wait(mut r, 0.5)
+    Probe.mouse(window, Probe.where(window, 0) + 100.0, Probe.where(window, 1) + 70.0, 1)
+    b.wait(mut r, 0.3)
+    let _ = Probe.linux(window, 4, "")
+    b.wait(mut r, 3.0)
+    b.becomes(mut r, "400 quick clicks in a widget that moves: down and up", "\"400 400\"", id, "return d+' '+u")
+    b.end(mut r, id)
+}
+
 fn copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let field = "<input id=t style='display:block;width:300px;height:40px'>"
-    // The part before may have left the page scrolled.
-    Probe.wheel(window, 300.0, 300.0, 0, -6000, 0)
-    b.wait(mut r, 0.5)
+    b.to_top(mut r, window)
     for text in ["first", "second"] {
         let id = b.show(mut r, "$field<script>t.value='$text'</script>", webferatu.Options {})
         let _ = b.ask(mut r, id, "return 1")

@@ -99,7 +99,6 @@ Each page is a process of its own, as on macOS, so a broken one does not touch t
 - A widget is at most 32000 pixels high.
 - `devicePixelRatio` is always 1. Text and shapes are sharp at other scales, a `srcset` image takes the small file.
 - While a window waits, it wakes up 10 times a second.
-- An event that arrives in the instant between our look and that of `ui` goes to `ui`. In the check, a program that sent a move and a click in the same instant lost a click that way once. It is fixed for that case.
 - A real graphics card, touch, pen and screen readers: not tried. Wayland: tried by hand in weston only, with mouse, keys, copy and paste.
 
 ## License
@@ -113,4 +112,4 @@ webferatu-check FOLDER            all, in a window of an X server, with real mou
 webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets or apart
 ```
 
-`tools/linux.sh PROGRAM` runs all of it with `xvfb-run` and `openbox`, without a screen. The gate on GitHub does so too. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).
+`tools/linux.sh PROGRAM` runs all of it with `xvfb-run`, without a screen and without a window manager (`openbox` swallows some quick clicks). The gate on GitHub does so too. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).

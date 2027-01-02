@@ -25,7 +25,7 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "breaks" => breaks(mut b, mut r, window)
             "spellings" => spellings(mut b, mut r)
             "ends" => loops_end(mut b, mut r, window)
-            "clicks" => one_link(mut b, mut r, window)
+            "clicks" => { one_link(mut b, mut r, window); no_click_is_lost(mut b, mut r, window) }
             "copies" => copies(mut b, mut r, window)
             "unseen" => unseen(mut b, mut r, window)
             "heavy" => heavy(mut b, mut r, window)

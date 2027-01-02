@@ -11,6 +11,12 @@ const BLIND: u64 = 30
 /// The longest wait at all. How long the app wants it to be at most (`set_idle_wait_ms`), only the runner knows.
 const REST: u64 = 100
 
+/// How many events the runner takes at once (`PER_WINDOW_EVENT_CAP` in `ui`).
+const FULL: u64 = 64
+
+/// A kind of event that `ui` does not know, and so passes over.
+const NOTHING: u64 = 0
+
 /// Reads the input before `ui` does. The widgets take what is theirs, and `ui` gets the rest. False: it has nothing to read.
 /// `ui` has no place where an app could look at its input first, so this waits in place of the runner, as long as that would.
 fn Widgets.hears<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>) -> bool needs { Engine, ui.WindowHost } {
@@ -19,21 +25,29 @@ fn Widgets.hears<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Ru
     let clocks = clocks(mut r, began, w.ran_at)
     if clocks.scripted { return true }
     if w.heard.is_empty() { w.heard = Vec.filled(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }) }
-    w.left.clear()
-    // Until there is no more: what comes between this and the runner does not pass by the widgets.
-    let wait = clocks.wait
+    let wait = if w.left.is_empty() { clocks.wait } else { 0 }
     loop {
         let count = ui.WindowHost.poll(w.window, wait, mut w.heard)
         for i in 0..Engine.hear(w.window, mut w.heard, count) { w.left.push(w.heard[i]) }
-        if count == 0 || w.left.len() >= 128 { break }
+        if count == 0 || w.left.len() >= 2 * FULL { break }
         wait = 0
     }
-    for e in w.left { let _ = ui.WindowHost.post_event(w.window, e.kind.to_u64(), e.mods.to_u64(), e.a.to_i64(), e.b.to_i64()) }
     let now = ui.WindowHost.now_ns()
     let rang = clocks.due || (clocks.wait > 0 && now >= began + clocks.wait * 1_000_000) || (clocks.blind && now >= w.ran_at + BLIND * 1_000_000)
     if w.left.is_empty() && !rang { r.sample_clock(); return false }
     w.ran_at = now
-    // All input is read: the runner only takes what was given back.
+    // The runner reads once more. It is given as much as it takes, so an event that came just now stays for the next time.
+    for i in 0..FULL {
+        if i < w.left.len() {
+            let e = w.left[i]
+            let _ = ui.WindowHost.post_event(w.window, e.kind.to_u64(), e.mods.to_u64(), e.a.to_i64(), e.b.to_i64())
+        } else {
+            let _ = ui.WindowHost.post_event(w.window, NOTHING, 0, 0, 0)
+        }
+    }
+    let rest: Vec<ui.engine.HostEvent> = []
+    for i in FULL..w.left.len() { rest.push(w.left[i]) }
+    w.left = move rest
     r.wake_now()
     true
 }

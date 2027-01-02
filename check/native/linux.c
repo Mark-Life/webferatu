@@ -221,8 +221,14 @@ static bool knows(pid_t pid, const uint8_t *text, size_t len) {
     if (f) fclose(f);
     return n && memmem(all, n, text, len);
 }
+// 400 clicks where the pointer is, at moments that the app does not choose.
+static void *clicks(void *unused) {
+    for (int i = 0; i < 400; i++) { button(1, 1); send(); usleep(500 + i * 37 % 1500); button(1, 0); send(); usleep(500 + i * 53 % 3000); }
+    return NULL;
+}
 uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) {
     Window *w = wf_window(h);
+    if (what == 4) { pthread_t t; return !pthread_create(&t, NULL, clicks, NULL) && !pthread_detach(t); }
     if (what == 0) return w ? megabytes(w->pid) : 0;
     DIR *all = opendir("/proc");
     uint32_t sum = 0;

@@ -1,11 +1,12 @@
 #!/bin/sh
 # tools/linux.sh packages: installs what a window of `ui` and the check need. Only for a computer of CI.
-# tools/linux.sh PROGRAM: the widgets, with real mouse and keys, in an X server that nobody sees. Needs Xvfb, openbox and WebKitGTK 4.1.
+# tools/linux.sh PROGRAM: the widgets, with real mouse and keys, in an X server that nobody sees. Needs Xvfb and WebKitGTK 4.1.
+# No window manager: openbox swallows some quick clicks.
 set -eu
 if [ "$1" = packages ]; then
     sudo apt-get update -q >/dev/null
     sudo apt-get install -qy --no-install-recommends libwayland-dev libxcb1-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev \
-        mesa-vulkan-drivers fonts-dejavu-core xvfb xauth openbox ffmpeg bubblewrap libwebkit2gtk-4.1-0 >/dev/null
+        mesa-vulkan-drivers fonts-dejavu-core xvfb xauth ffmpeg bubblewrap libwebkit2gtk-4.1-0 >/dev/null
     # `ui` draws with this library.
     work=$(mktemp -d)
     trap 'rm -r "$work"' EXIT
@@ -24,7 +25,7 @@ export WEB_CHECK_KEY=secret program shots
 # In a few programs, so that a broken one does not hide the others.
 for parts in "first messages heights hand system" "moves files missing copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets"; do
     echo "widgets: $parts"
-    parts="$parts" timeout 240 xvfb-run -a -s "-screen 0 1280x900x24" sh -c 'openbox >/dev/null 2>&1 & sleep 1; "$program" "$shots" $parts' 2>&1 | grep -v 'GLib-GIO\|^$' || true
+    parts="$parts" timeout 240 xvfb-run -a -s "-screen 0 1280x900x24" sh -c '"$program" "$shots" $parts' 2>&1 | grep -v 'GLib-GIO\|^$' || true
 done | tee "$shots/log.txt"
 [ "$(grep -c ' of .* right$' "$shots/log.txt")" = 4 ] && ! grep -q '^WRONG' "$shots/log.txt" || bad=1
 exit $bad
