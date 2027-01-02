@@ -48,7 +48,7 @@ fn more(mut s: State, mut web: webferatu.Widgets) {
     for p in parts(ANSWER[0..s.arrived]) {
         if p is .Html { html, done: true } {
             blocks += 1
-            if blocks > s.widgets.len() { s.widgets.push(web.open(html, webferatu.Options { radius: 10.0, theme: webferatu.Theme.dark() })) }
+            if blocks > s.widgets.len() { s.widgets.push(web.open(html, webferatu.Options { radius: 10.0 })) }
         }
     }
 }

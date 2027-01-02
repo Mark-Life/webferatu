@@ -232,6 +232,8 @@ We look at the picture, not at the scripts: a canvas, WebGL and CSS move in diff
 
 The web view has no background, so the picture is painted on the color `background` of the theme. Our script world turns that color into numbers, as it can be any CSS.
 
+**The text of an error.** JavaScriptCore, the engine of WebKit on macOS and Linux, has a short way for a script that is only calls and values, such as `draw([1, 2])`: it was made for JSONP. An error there has no place in a file. So WebKit takes it for one of another site, and says only `Script error.` Our script sees each inline script before it runs, and puts the comment `/**/` before one that could go the short way. Then the error has its text and its line. A comment at the start changes nothing else: an unfinished script keeps its error, and the rest of a script that has only half arrived still lands behind it. When the page is read, the comments are taken out again. A page with a `Content-Security-Policy` of its own is left alone, as it may allow only the exact text. Chromium has no such short way, so on Windows nothing is added.
+
 A page can name missing addresses without end, so only 200 are kept, each cut to 2000 letters. Without that limit, 1500 texts of 0.5 MB filled the app with 800 MB. It was no leak: after the close nothing of ours was left, but the memory functions of macOS kept the freed pages.
 
 When the program is killed, macOS ends the process of its page, also one with an endless script: within 1 second in 6 runs.

@@ -48,7 +48,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, webferatu.System } {
         let web = webferatu.Widgets.new()
         let html = "<button onclick='webferatu.send(1)'>Press me</button> <a href='https://example.com'>A link</a>"
-        let s = State { widget: web.open(html, webferatu.Options { theme: webferatu.Theme.dark() }) }
+        let s = State { widget: web.open(html, webferatu.Options {}) }
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
         defer r.close()
         while web.next(mut r, ui.app.MAIN, mut s,
@@ -73,7 +73,7 @@ blood pkg lock
 blood build my.app.main -o example-app && ./example-app
 ```
 
-The window of `ui` is dark if you do not say else, and a widget is light. So give it the theme of your app: `Theme.dark()`, `Theme.light()`, or `Theme.of(dark, colors)` with your own `ui.Theme`. On Linux `ui` needs some packages before it can open a window: see [Linux](docs/linux.md#what-the-computer-needs).
+A widget has the colors of `ui`, light or dark as your window. For colors of your own see [the option `theme`](docs/widgets.md#what-it-does). On Linux `ui` needs some packages before it can open a window: see [Linux](docs/linux.md#what-the-computer-needs).
 
 ## What you can do
 

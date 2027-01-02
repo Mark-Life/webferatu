@@ -3,7 +3,7 @@ namespace webferatu.preview
 
 /// Put your model in place of these two answers. The first one calls a function that is not there.
 const ANSWERS: [str; 2] = [
-    r#"<h3>Rain</h3><svg id=s viewBox="0 0 300 100" width="100%"></svg><script>const rain = [40,80,20,60]; drawBars(rain)</script>"#,
+    r#"<h3>Rain</h3><svg id=s viewBox="0 0 300 100" width="100%"></svg><script>drawBars([40,80,20,60])</script>"#,
     r#"<div style="padding:16px;background:var(--card);border-radius:var(--radius)"><h3 style="margin:0">Rain</h3>
 <svg id=s viewBox="0 0 300 100" width="100%" fill="var(--primary)"></svg></div>
 <script>document.getElementById('s').innerHTML=[40,80,20,60].map((h,i)=>`<rect x=${i*75+10} y=${100-h} width=55 height=${h} rx=4 />`).join('')</script>"#,
@@ -17,37 +17,23 @@ enum Msg { None }
 
 struct State { tries: u64 = 0, looks: Option<webferatu.Id> = .None, widget: Option<webferatu.Id> = .None, said: Vec<str> = [] }
 
-fn options() -> webferatu.Options { webferatu.Options { radius: 10.0, theme: webferatu.Theme.dark() } }
-
 /// The next answer of the model. Nobody sees it yet.
 fn look(mut s: State, mut web: webferatu.Widgets) {
-    s.looks = .Some(web.picture(ANSWERS[s.tries], options(), webferatu.Shot { width: WIDTH, scale: 2.0 }))
+    s.looks = .Some(web.picture(ANSWERS[s.tries], webferatu.Options { radius: 10.0 }, webferatu.Shot { width: WIDTH, scale: 2.0 }))
     s.tries += 1
-}
-
-/// In words that a model can use. Empty: all is well.
-fn wrong(p: webferatu.Picture) -> Vec<str> {
-    let all: Vec<str> = []
-    if p.end is .Stopped { why } { all.push("There is no picture: $why") } else if p.content == 0.0 { all.push("The page is empty") }
-    if p.end is .Waiting | .TimeUp { all.push("The page was not done in time") }
-    if p.wide >= p.width + 1.0 { all.push("The page is ${p.wide} points wide, but has only ${p.width}") }
-    for e in p.errors { all.push(e.clone()) }
-    for a in p.missing { all.push("Not loaded: $a") }
-    all
 }
 
 fn judge(mut s: State, mut web: webferatu.Widgets, p: webferatu.Picture) {
     s.looks = .None
     if p.end == (.Stopped { why: .NotSupported }) { s.said.push("This computer cannot show widgets."); return }
-    let all = wrong(p)
-    if all.is_empty() {
-        // `p.png` is for a model that can see: ask it if this is what it meant.
-        s.said.push("Answer ${s.tries}: no errors, ${p.width} x ${p.height} points, a picture of ${p.png.len()} bytes. Now the person sees it:")
-        s.widget = .Some(web.open(ANSWERS[s.tries - 1], webferatu.Options { first: p.height, ..options() }))
+    if p.wrong() is .Some(why) {
+        s.said.push("Answer ${s.tries}, back to the model:\n$why")
+        if s.tries < ANSWERS.len() { look(mut s, mut web) } else { s.said.push("The model gave no widget that works.") }
         return
     }
-    for a in all { s.said.push("Answer ${s.tries}, back to the model: $a") }
-    if s.tries < ANSWERS.len() { look(mut s, mut web) } else { s.said.push("The model gave no widget that works.") }
+    // `p.png` is for a model that can see: ask it if this is what it meant.
+    s.said.push("Answer ${s.tries}: nothing wrong, ${p.width} x ${p.height} points, a picture of ${p.png.len()} bytes. Now the person sees it:")
+    s.widget = .Some(web.show(p))
 }
 
 fn draw(s: State, web: webferatu.Widgets, mut v: ui.View<Msg>) {

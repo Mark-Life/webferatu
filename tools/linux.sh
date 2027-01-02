@@ -41,7 +41,7 @@ part() {
 # An agent uses pages: this mostly waits.
 (part leftovers leftovers; part hands hands; part "act aim" act) &
 # These need the mouse, or time it: one after the other.
-for parts in "first messages heights hand system" "moves files copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
+for parts in "first easy messages heights hand system" "moves files copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
 wait
 # These mostly wait: four at a time.
 (part "drags rows" drags; part "clipboard point" clipboard) &

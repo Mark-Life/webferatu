@@ -14,6 +14,7 @@ pub enum Height {
     Fixed { points: f32 }
 }
 
+@derive(Eq, Show)
 pub struct Options {
     /// Scripts, styles, pictures and requests from the web.
     pub network: bool = true
@@ -23,7 +24,7 @@ pub struct Options {
     /// The place it holds until its page tells its height. Give an old widget the `points` of its last `Height`: then the text does not move when it loads.
     pub first: f32 = 120.0
     pub radius: f32 = 0.0
-    pub theme: Theme = Theme.light()
+    pub theme: Theme = Theme.app()
     /// The value that `Saved` brought for this widget, as JSON: its page finds it in `webferatu.saved`.
     pub saved: Option<str> = .None
 }
@@ -78,6 +79,9 @@ pub struct Picture {
     pub missing: Vec<str>
     /// Addresses that had no answer yet, when `end` is `Waiting` or `TimeUp`. One that the page gave up itself can be among them.
     pub open: Vec<str>
+    /// What it is a picture of: `Widgets.show` makes a widget of it.
+    pub html: str = ""
+    pub options: Options = Options {}
 }
 
 /// The page is higher or wider than the picture shows.

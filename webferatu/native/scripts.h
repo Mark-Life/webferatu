@@ -28,9 +28,22 @@
      "addEventListener('error',e=>{const at=e.target;say('error',at&&at!==window&&(at.src||at.href)?'not loaded: '+(at.src||at.href):e.message+' (line '+e.lineno+')')},true);" \
      "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
 
+// JavaScriptCore runs a script of only calls and values, as `draw([1,2])`, by a short way for JSONP. An error there has no place,
+// so WebKit hides its text as that of another site. A comment before such a script sends it the long way. It changes nothing else:
+// a script that has only half arrived goes on behind it. Later it is taken out again. A page with a policy of its own may allow only the exact text, so it is left alone.
+// Chromium has no such short way.
+#ifdef _WIN32
+#define WF_ERRORS_JS ""
+#else
+#define WF_ERRORS_JS \
+    "{const ours=[],see=new MutationObserver(all=>{if(document.querySelector('meta[http-equiv=\"content-security-policy\" i]:not(#webferatu-closed)'))return;for(const a of all)for(const s of a.addedNodes)" \
+    "if(s.localName==='script'&&!s.hasAttribute('src')&&(!s.type||/javascript/i.test(s.type))&&s.text.length<20000&&/^(?=[^]*[(=])[\\s\\w$.,:;()[\\]{}=+-]+$/.test(s.text.replace(/\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'/g,'0'))){const note=document.createTextNode('/**/');ours.push(note);s.prepend(note)}});" \
+    "see.observe(document,{childList:true,subtree:true});addEventListener('DOMContentLoaded',()=>{see.disconnect();for(const note of ours)note.remove()},{capture:true,once:true})}"
+#endif
+
 // What a page may use: `webferatu.send(value)`, `webferatu.save(value)`, `webferatu.saved` and `webferatu.onmessage = value => {}`. And its console.
 #define WF_PAGE_JS \
-    "(()=>{" WF_CONSOLE("webferatu") \
+    "(()=>{" WF_CONSOLE("webferatu") WF_ERRORS_JS \
     "Object.defineProperty(window,'webferatu',{value:Object.seal({send(value){const s=text(value)??'null';s.length>1048576?say('error','webferatu: a text longer than 1 MB was dropped'):post('message:'+s)},save(value){let s;try{s=text(value)??'null'}catch(e){post('unsaved:'+show(e));return}s.length>1048576?post('unsaved:the value is longer than 1 MB'):post('saved:'+s)},saved:null,onmessage:null})})})()"
 
 #define WF_USED_JS "for(const what of ['click','input','gesturestart'])addEventListener(what,e=>{if(e.isTrusted)webkit.messageHandlers.used.postMessage(1)},true)"
