@@ -34,6 +34,8 @@ typedef struct Panel {
     char *browser;
     // Each load of the page itself has a number: the newest, the newest that the app asked for, the newest that it gave an address for, and the last that has begun.
     uint32_t load, own, sent, begun;
+    // How often this load was tried again.
+    int tries;
     // `begun` before there was a page. `stays`: it asked to stay, and may. `halt`: stop as soon as it begins. `led`: the app said where to go.
     bool stays, halt, led;
     // To a place in the same page: nothing loads, so only the end of `is-loading` tells of it.
@@ -54,7 +56,8 @@ typedef struct Panel {
     // When it was allowed to go somewhere, until that begins.
     uint64_t goes;
     // `points`: the app's mouse is for who picks something in it. `works`: an agent uses it, so nothing may open. The last key of an agent, by its time.
-    bool points, works;
+    // `dragging`: an agent holds the button down.
+    bool points, works, dragging;
     uint32_t agent_key;
     // agent.c: what is drawn above the page, in points: nothing, a frame, or the pointer of the agent too.
     struct { int what; double x, y, w, h, at_x, at_y; } marks;

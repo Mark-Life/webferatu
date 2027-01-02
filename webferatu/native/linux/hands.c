@@ -118,6 +118,7 @@ void wf_agent_touches(Page *p) { begins(p); by_agent = true; }
 void wf_agent_mouse(Page *p, int kind, double x, double y, uint32_t button, int clicks) {
     // WebKit counts two clicks as a double one when they come within this time.
     enum { APART = 1000 };
+    if (kind != MOVE) p->panel->dragging = kind == PRESS;
     if (!gtk_widget_get_window(p->view)) return;
     double own = gtk_widget_get_scale_factor(p->view);
     uint32_t bit = (uint32_t)BUTTON_1 << (button - 1);

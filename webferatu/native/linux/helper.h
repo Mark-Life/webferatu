@@ -24,6 +24,9 @@ typedef struct Page {
     uint64_t heard;
     // What it said since `since`, for each ms of its own clock. Times `behind` that is about what lies here unread.
     double since, pace;
+    // What it saved, and then could not, while the line to the app was full.
+    char *save;
+    bool unsaved;
     // In pixels of the picture. `dots`: how many make a pixel of the page.
     int w, h;
     double dots;
@@ -61,6 +64,9 @@ typedef struct Page {
     struct Text *missing;
     int missing_count;
 } Page;
+
+// The console script lets a page say some more once a turn of this has come back. Here it comes back when all that was said before it is read, so what lies here unread stays small.
+#define WF_TURN_JS "ends=window.webkit.messageHandlers.webferatuTurn,MessageChannel=function(){this.port1={};this.port2={postMessage:()=>ends.postMessage(0).then(()=>this.port1.onmessage(),()=>{})}}"
 
 // What the pointer looks like, for each frame. And no drag, which would be one of the system: for an agent its guard in act_js.h plays it.
 #define WF_CURSOR_JS \

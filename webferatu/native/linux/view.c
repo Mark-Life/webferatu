@@ -180,6 +180,16 @@ void wf_add_script(Page *p, const char *text, int frames, const char *world) {
     webkit_user_script_unref(s);
 }
 
+// A page can send long texts here too.
+static int hears_turn(Object *m, Object *value, void *reply, void *data) {
+    (void)data;
+    if (jsc_value_is_number(value)) { webkit_script_message_reply_return_value(reply, value); return 1; }
+    char *t = jsc_value_to_string(value);
+    for (Page *p = wf_pages(); p; p = p->next) if (p->manager == m) { wf_hears(p, strlen(t), 0); break; }
+    g_free(t);
+    return 0;
+}
+
 bool wf_hear_scripts(Page *p) {
     uint8_t noise[16];
     if (getrandom(noise, sizeof noise, 0) != sizeof noise) return false;
@@ -188,7 +198,9 @@ bool wf_hear_scripts(Page *p) {
     ON(m, "script-message-received::webferatu", p->panel ? hears_family : hears_page, p->panel ? NULL : p);
     ON(m, "script-message-received::used", p->panel ? family_uses : hears_use, p->panel ? NULL : p);
     if (!p->panel) ON(m, "script-message-received::size", hears_size, p);
+    ON(m, "script-message-with-reply-received::webferatuTurn", hears_turn, NULL);
     if (!webkit_user_content_manager_register_script_message_handler(m, "webferatu")) return false;
+    if (!webkit_user_content_manager_register_script_message_handler_with_reply(m, "webferatuTurn", NULL)) return false;
     if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "size", WF_WORLD)) return false;
     if (!webkit_user_content_manager_register_script_message_handler_in_world(m, "used", WF_WORLD)) return false;
     return true;
@@ -196,8 +208,8 @@ bool wf_hear_scripts(Page *p) {
 
 static bool listens(Page *p) {
     if (!wf_hear_scripts(p)) return false;
-    char own[sizeof WF_PAGE_JS + 300];
-    snprintf(own, sizeof own, "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,secret='%s',webkit={messageHandlers:{webferatu:{postMessage:s=>raw(secret+now()+' '+s)}}};%s}", p->secret, WF_PAGE_JS);
+    char own[sizeof WF_PAGE_JS + sizeof WF_TURN_JS + 300];
+    snprintf(own, sizeof own, "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,secret='%s',webkit={messageHandlers:{webferatu:{postMessage:s=>raw(secret+now()+' '+s)}}}," WF_TURN_JS ";%s}", p->secret, WF_PAGE_JS);
     if (!(p->online && p->local)) wf_add_script(p, WF_GUARD_JS, ALL_FRAMES, NULL);
     wf_add_script(p, WF_NO_QUESTIONS_JS NO_CAMERA_JS, ALL_FRAMES, NULL);
     wf_add_script(p, own, TOP_FRAME, NULL);

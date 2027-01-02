@@ -147,7 +147,7 @@ fn answers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     let three = b.web.act(id, .Click { on: .Name { name: "e1" } })
     let got = b.until(mut r, id, 25.0) { w => if w is .Did { ticket, .. } { ticket == three } else { false } }
     Probe.deaf(0)
-    b.is("a page that never answers: the act has an answer", "${webferatu.Obstacle.NotReady { say: "the page does not answer" }}", (if got is .Some(w) && w is .Did { did: d, .. } { did(d) } else { "nothing" }).replace("the page has stopped", "the page does not answer"))
+    b.is("a page that never answers: the act has an answer", "${webferatu.Obstacle.NotReady { say: "the page does not answer" }}", (if got is .Some(w) && w is .Did { did: d, .. } { did(d) } else { "nothing" }).replace(if Probe.mac() == 3 { "the page has stopped" } else { "-" }, "the page does not answer"))
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "  the next page", "page b", id)
     let t = b.put(mut r, id, "<button onclick='n++'>Count</button>")

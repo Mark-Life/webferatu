@@ -5,6 +5,7 @@
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
+#include <locale.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
@@ -46,9 +47,12 @@ static void leave(void) {
 
 uint64_t wf_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000; }
 
+static void say_saves(void);
 static int push(int fd, int what, void *data) {
     (void)fd; (void)what; (void)data;
-    bool all = wf_flush(&wf_wire);
+    wf_flush(&wf_wire);
+    say_saves();
+    bool all = !wf_wire.out_len;
     if (wf_wire.over) { leave(); return 0; }
     if (all) pushes = false;
     return !all;
@@ -74,10 +78,29 @@ static bool of_use(Page *p, uint32_t kind, const char *text) {
     return p->lines[sort]++ < LINES;
 }
 
+static bool is_full(void) { return wf_wire.out_len - wf_wire.out_at > HEAVIEST; }
+
+// What a page saved while the line was full. Only the newest counts, so a page that saves without end does not hold up the others.
+static void say_save(Page *p) {
+    char *text = p->save;
+    bool lost = p->unsaved;
+    p->save = NULL; p->unsaved = false;
+    if (text) send_it((Head){ .n = p->n, .kind = SAVED, .len = strlen(text) }, text, -1);
+    if (lost) send_it((Head){ .n = p->n, .kind = UNSAVED }, NULL, -1);
+    free(text);
+}
+static void say_saves(void) { for (Page *p = pages; p && !is_full(); p = p->next) say_save(p); }
+
 void wf_say(Page *p, uint32_t kind, double a, double b, double c, double d, const char *text) {
     if (!p || (p->for_picture && !of_use(p, kind, text))) return;
+    // While pages talk without end, `push` has its turn too seldom to empty the line.
+    if (is_full()) { wf_flush(&wf_wire); say_saves(); }
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
-    if (talk && wf_wire.out_len > HEAVIEST) return;
+    if (talk && is_full()) return;
+    if (kind == SAVED) { free(p->save); p->save = NULL; p->unsaved = false; }
+    if (kind == SAVED && is_full()) { p->save = strndup(text, LONGEST + 1); return; }
+    if (kind == UNSAVED && is_full()) { p->unsaved = true; return; }
+    if (kind == STOPPED || kind == DROPPED || kind == UNSAVED) say_save(p);
     // The app takes no longer one, and says so.
     size_t len = text ? strlen(text) : 0;
     if (len > LONGEST) len = LONGEST + 1;
@@ -113,7 +136,7 @@ static Used megabytes(void) {
 // WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is, nor of which page.
 // But a page with much in there is heard late, and was quick to say it. Only one with a good part of it can be the cause. So that one is ended, and one that is heard at once never, however much it says.
 static void look_for_floods(void) {
-    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 256 << 20, STRANGE = 1 << 20, NEXT = 300, LONG = 3000, FAR = 256, SOME = 128 << 20 };
+    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 256 << 20, STRANGE = 1 << 20, NEXT = 100, LONG = 3000, FAR = 256, SOME = 128 << 20 };
     static uint64_t halved, above, ended;
     uint64_t now = wf_now();
     Page *worst = NULL, *first = NULL;
@@ -172,7 +195,7 @@ static void close_page(Page *p) {
     wf_end(p);
     while (p->waiting) { Script *x = p->waiting; p->waiting = x->next; free(x->text); free(x); }
     wf_forget_loads(p);
-    free(p->html);
+    free(p->html); free(p->save);
     free(p);
 }
 
@@ -312,6 +335,8 @@ static const char *begin(bool for_pictures) {
     // On the screen of the person a picture has the letters of the widgets. A page for a picture also does without one.
     bool screen = (getenv("DISPLAY") || getenv("WAYLAND_DISPLAY")) && gtk_init_check(NULL, NULL);
     if (!screen && !(for_pictures && wf_no_screen() && gtk_init_check(NULL, NULL))) return "there is no screen";
+    // GTK takes the language of the person. But numbers go to agent/*.js and back as text, with a point.
+    setlocale(LC_NUMERIC, "C");
     no_windows();
     wf_hear_copies(for_pictures);
     // GTK asks the X server about our windows, which it does not know. One such error would end the program.

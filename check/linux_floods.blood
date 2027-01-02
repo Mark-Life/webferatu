@@ -18,7 +18,7 @@ const LOUD_PAGE: str = "<p>x<script>const s='x'.repeat(900000),door=webkit.messa
 
 struct Flood { most: u32, above: u64, took: u64 }
 
-/// Until all have ended, or for 15 seconds and as long as the helper is above its limit: the most memory, and how long it was above without a break, in ms.
+/// Until all have ended, or for 8 seconds and as long as the helper is above its limit: the most memory, and how long it was above without a break, in ms.
 fn Bench.flood(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, ids: [webferatu.Id]) -> Flood needs { ui.WindowHost, webferatu.Engine, Probe } {
     let from = ui.WindowHost.now_ns()
     let (most, above, since) = (0u32, 0u64, from)
@@ -30,7 +30,7 @@ fn Bench.flood(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64
         above = std.num.max(above, (now - since) / 1000000)
         let left = 0u64
         for id in ids { if b.web.stopped(id) is .None { left += 1 } }
-        if left == 0 || (now - from > 15000000000 && own <= LIMIT) { break }
+        if left == 0 || (now - from > 8000000000 && own <= LIMIT) { break }
     }
     Flood { most, above, took: (ui.WindowHost.now_ns() - from) / 1000000 }
 }
@@ -94,26 +94,29 @@ fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
     b.seen.clear()
 }
 
-/// None of them alone has so much there that it must be the cause.
+/// Six at once, which fill it faster than it can be read. How much lies there then and how long depends on the computer, so that is only told. When it is too much the helper ends, and the calm page with it.
 fn many_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    b.seen.clear()
-    let calm = b.web.open("<p>calm", webferatu.Options {})
-    let _ = b.ask(mut r, calm, "return 1")
-    let ids: Vec<webferatu.Id> = []
-    for _ in 0..6u64 { ids.push(b.web.open(LOUD_PAGE.replace("SCRIPT", "webferatu.save(n+++s)"), webferatu.Options {})) }
-    b.page.show = [calm]
-    for id in ids { b.page.show.push(id) }
-    r.invalidate(ui.app.MAIN)
-    let f = b.flood(mut r, window, ids)
-    let ended = 0u64
-    for id in ids { if b.web.stopped(id) is .Some(_) { ended += 1 } }
-    b.yes("six pages that save without end: $ended ended in ${f.took} ms, their helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", ended > 0 && f.most > LIMIT && f.most < 2400 && f.above < MOMENT)
-    b.is("  the calm one beside them goes on", "1, not stopped", "${b.ask(mut r, calm, "return 1")}, ${if b.web.stopped(calm) is .Some(why) { "$why" } else { "not stopped" }}")
-    for id in ids { b.web.close(id) }
-    b.yes("  and the memory comes back", b.until_true(mut r) { Probe.linux(window, 0, "") < 700 })
-    b.web.close(calm)
-    b.page.show = []
-    r.invalidate(ui.app.MAIN)
-    b.wait(mut r, 0.5)
+    for (name, script, brake) in [("save", "webferatu.save(n+++s)", true), ("speak to the door itself", "door.postMessage(n+++s)", false)] {
+        b.seen.clear()
+        let calm = b.web.open("<p>calm", webferatu.Options {})
+        b.page.show = [calm]
+        let _ = b.ask(mut r, calm, "return 1")
+        let ids: Vec<webferatu.Id> = []
+        for _ in 0..6u64 { ids.push(b.web.open(LOUD_PAGE.replace("SCRIPT", script), webferatu.Options {})) }
+        for id in ids { b.page.show.push(id) }
+        r.invalidate(ui.app.MAIN)
+        let f = b.flood(mut r, window, ids)
+        let ended = 0u64
+        for id in ids { if b.web.stopped(id) is .Some(_) { ended += 1 } }
+        b.say("six pages that $name without end: $ended ended in ${f.took} ms, their helper had at most ${f.most} MB, and was above its limit for ${f.above} ms")
+        if brake { b.yes("  each waits until what it said is read, so it stays below the limit", ended == 0 && f.most > 0 && f.most < LIMIT) } else { b.is("  each of them is ended", "6", "$ended") }
+        b.is("  the calm one beside them goes on", "1, not stopped", "${b.ask(mut r, calm, "return 1")}, ${if b.web.stopped(calm) is .Some(why) { "$why" } else { "not stopped" }}")
+        for id in ids { b.web.close(id) }
+        b.yes("  and the memory comes back", b.until_true(mut r) { Probe.linux(window, 0, "") < 700 })
+        b.web.close(calm)
+        b.page.show = []
+        r.invalidate(ui.app.MAIN)
+        b.wait(mut r, 0.5)
+    }
     b.seen.clear()
 }

@@ -13,7 +13,7 @@
 // The app may hold keys and passwords in its environment. A page that breaks out of WebKit finds only these there.
 static bool is_for_helper(const char *v) {
     static const char *const BEGINS[] = { "LC_", "XDG_", "GDK_", "GTK_", "GIO_", "GSETTINGS_", "GST_", "WEBKIT_", "WEBFERATU_", "FONTCONFIG_", "FREETYPE_", "LIBGL_", "MESA_", "GALLIUM_", "LP_", "EGL_", "__EGL_", "__GLX_", "__NV_", "VK_", "LIBVA_", "PULSE_", "PIPEWIRE_" };
-    static const char *const NAMES[] = { "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "HOME", "USER", "LOGNAME", "PATH", "LANG", "LANGUAGE", "TZ", "TZDIR", "TMPDIR", "LD_LIBRARY_PATH", "LD_PRELOAD", "DRI_PRIME", "ICU_DATA", "SSL_CERT_FILE", "SSL_CERT_DIR", "SNAP", "SNAP_NAME", "SNAP_INSTANCE_NAME", "FLATPAK_ID", "http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY" };
+    static const char *const NAMES[] = { "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "HOME", "USER", "LOGNAME", "PATH", "LANG", "LANGUAGE", "LOCPATH", "TZ", "TZDIR", "TMPDIR", "LD_LIBRARY_PATH", "LD_PRELOAD", "DRI_PRIME", "ICU_DATA", "SSL_CERT_FILE", "SSL_CERT_DIR", "SNAP", "SNAP_NAME", "SNAP_INSTANCE_NAME", "FLATPAK_ID", "http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY" };
     for (size_t i = 0; i < sizeof BEGINS / sizeof *BEGINS; i++) if (!strncmp(v, BEGINS[i], strlen(BEGINS[i]))) return true;
     for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++) { size_t n = strlen(NAMES[i]); if (!strncmp(v, NAMES[i], n) && v[n] == '=') return true; }
     return false;

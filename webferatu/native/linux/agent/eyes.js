@@ -49,7 +49,7 @@ heard.see = async (n, ticket) => {
     const nothing = now_of(p).gone, look = nothing ? 0 : ++p.looks, r = nothing ? null : await within(ANSWERS, words_in(p, look)), s = now_of(p);
     if (!s.lives) return;
     const lines = r?.lines;
-    host('sight', p.n, SAW, ticket, lines ? s.w : 0, lines ? s.h : 0, (r?.cut ? 1 : 0) + (lines || s.gone ? 0 : 2) + (lines ? look * 4 : 0), lines?.join('\n') ?? '', 0, 0, lines ? s.w : 0, lines ? s.h : 0);
+    host('sight', p.n, SAW, ticket, lines ? s.w : 0, lines ? s.h : 0, (r?.cut ? 1 : 0) + (lines || s.gone ? 0 : 2) + (lines ? look * 4 : 0), whole_letters(lines?.join('\n') ?? ''), 0, 0, lines ? s.w : 0, lines ? s.h : 0);
 };
 
 // What stands at a point of the page. `rect`: where, in the page itself.
@@ -124,7 +124,7 @@ const picks = async (p, k, x, y) => {
         const text = [f.name, f.selector, f.text, f.html, f.address, ...from].map(v => String(v).replace(/\p{Cc}/gu, ' ')).join('\x1f');
         over(p, k, DOUBLE);
         p.picked = [x, y, now()];
-        host('sight', p.n, PICKED, ...r, text, ...(picture ? r.map(v => v * z) : [0, 0, 0, 0]));
+        host('sight', p.n, PICKED, ...r, whole_letters(text), ...(picture ? r.map(v => v * z) : [0, 0, 0, 0]));
     };
     later(POINTS).then(() => { if (k.picked && k.clicks === click) done(false); });
     const d = await at(p, x / s.zoom, y / s.zoom, true);

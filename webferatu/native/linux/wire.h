@@ -32,8 +32,8 @@ enum { TILE = 256, SOCKET = 3, FIRST = 480 };
 
 // A file on its way: it goes with the byte `at` of `out`.
 typedef struct { int fd; size_t at; } Gift;
-// One end of the line between the two. Nothing in it waits: what cannot go now goes later.
-typedef struct { int fd; uint8_t *out, *in; size_t out_len, out_room, in_len, in_room; int fds[16], fd_count; Gift *gifts; size_t gift_count, gift_room; bool over; } Wire;
+// One end of the line between the two. Nothing in it waits: what cannot go now goes later. `out` has gone up to `out_at`.
+typedef struct { int fd; uint8_t *out, *in; size_t out_at, out_len, out_room, in_len, in_room; int fds[16], fd_count; Gift *gifts; size_t gift_count, gift_room; bool over; } Wire;
 void wf_send(Wire *w, Head h, const void *text, int fd);
 bool wf_flush(Wire *w);
 // Reads what is there, at most about `most` bytes.

@@ -41,7 +41,7 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "point" => point(mut b, mut r)
             "aim" => aim(mut b, mut r)
             "act" => act(mut b, mut r)
-            "hands" => hands(mut b, mut r)
+            "hands" => { hands(mut b, mut r); hands_on_linux(mut b, mut r) }
             "rows" => rows(mut b, mut r)
             "drags" => drags(mut b, mut r)
             "leftovers" => leftovers(mut b, mut r)

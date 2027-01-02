@@ -45,7 +45,7 @@ T => {
             does(JSON.parse(task));
         }
     };
-    addEventListener('pagehide', () => { turn++; says.postMessage(me); });
-    addEventListener('pageshow', e => { if (e.persisted) run(); });
+    addEventListener('pagehide', e => { if (!e.isTrusted) return; turn++; says.postMessage(me); });
+    addEventListener('pageshow', e => { if (e.isTrusted && e.persisted) run(); });
     run();
 }

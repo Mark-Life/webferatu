@@ -17,7 +17,9 @@ const now_of = p => {
     const [numbers, doors, item, address, site] = host('state', p.n).split('\x1f'), n = numbers.split(' ').map(Number);
     return { lives: !!n[0], gone: !!n[1], hidden: !!n[2], loads: !!n[3], goes: !!n[4], still: !!n[5], hung: !!n[6], asks: !!n[7], open: !!n[8], quiet: n[9] / 1000, w: n[10], h: n[11], zoom: n[12], family: n[13], doors, item, address, site };
 };
-const note = (p, kind, a = 0, b = 0, c = 0, d = 0, text = '') => host('note', p.n, kind, a, b, c, d, text);
+// A page can have half a letter in its words, and a text with one would not arrive.
+const whole_letters = text => String(text).replace(/\p{Cs}/gu, '\ufffd');
+const note = (p, kind, a = 0, b = 0, c = 0, d = 0, text = '') => host('note', p.n, kind, a, b, c, d, whole_letters(text));
 
 heard.opens = n => pages.set(n, { n, looks: 0, first: 0, names: 0, changed: 0, person: -100, acts: [], count: 0, guarded: new Map, owed: 0, sought: false, strayed: false });
 heard.closes = n => { const p = pages.get(n); if (!p) return; pages.delete(n); stop(p); };
@@ -31,6 +33,9 @@ heard.ends = (n, dead) => {
     p.top = null;
     if (dead && family < 2) heard.shuts(doors);
 };
+
+// Its page could not load. The acts go on: each of them finds that out, and says so.
+heard.fails = n => { const p = pages.get(n); ends_picking(p); p.top = null; };
 
 // A frame: its doors are those of its page, and of the windows that this opened.
 heard.asks = (doors, text, door) => {

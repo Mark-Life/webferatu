@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 // As in view.c, but from each frame. What it says with the secret is no proof: it is a line for the console.
-static const char CONSOLE[] = "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,webkit={messageHandlers:{webferatu:{postMessage:s=>raw('%s'+now()+' '+(top===self?location.href:'')+'\\n'+s)}}};(()=>{" WF_CONSOLE("webferatu") "})()}";
+static const char CONSOLE[] = "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,webkit={messageHandlers:{webferatu:{postMessage:s=>raw('%s'+now()+' '+(top===self?location.href:'')+'\\n'+s)}}}," WF_TURN_JS ";(()=>{" WF_CONSOLE("webferatu") "})()}";
 // WebKit does not tell which frame opened a dialog. So those of the page's own site, which can look at it, put a key in front. It stays inside of these functions: no page can read it.
 static const char DIALOGS[] = "(key=>{try{top.location.href}catch{return}const call=Reflect.apply,w=window;for(const n of ['alert','confirm','prompt']){const own=w[n];w[n]={[n](...a){const s=a.length&&(n==='alert'||a[0]!==undefined)?`${a[0]}`:'';return n==='prompt'?call(own,w,[key+s,a[1]===undefined?'':`${a[1]}`]):call(own,w,[key+s])}}[n]}})('%s')";
 const char *wf_dialog_key(void) {

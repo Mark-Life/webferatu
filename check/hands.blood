@@ -112,6 +112,9 @@ fn meant(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
     b.is("two acts at once, the first changes what the second is for", gone("it says \"Delete Ann\" now"), b.came(mut r, id, two))
     b.is("  not clicked", "\"none\"", b.ask(mut r, id, "return hit"))
 
+    let t1 = b.put(mut r, id, "<button style='position:absolute;left:0;top:200px;width:200px;height:60px'>Low</button>")
+    b.acts(mut r, "the mouse above a button, in a page without a doctype", "done", id, .Hover { on: on(t1, "\"Low\"") })
+
     b.web.hands(id, .Asks)
     let t2 = b.put(mut r, id, "<button id=x style='position:absolute;left:0;top:0;width:200px;height:60px' onclick='hit=this.textContent'>Cancel</button><input type=password aria-label=Word style='position:absolute;top:90px'>")
     let three = b.web.act(id, .Click { on: on(t2, "\"Cancel\"") })

@@ -200,6 +200,8 @@ bool wf_agent_works(Page *p) { if (!p->panel || !p->panel->works) return false; 
 bool wf_agent_hears(Page *p, Head h) {
     enum { ESCAPE = 27, MOVED = 0, DOWN, UP, AWAY, SCROLLED, ENDS };
     if (h.kind == STAND && !h.d) wf_agent(p, "hides", 0, 0, 0);
+    // A page has one mouse: a move of the person would lead the drag of the agent elsewhere.
+    if (p->panel->dragging && (h.kind == MOVE || h.kind == LEAVE)) return true;
     if (!p->panel->points) { if (h.kind == PRESS || h.kind == TYPE || h.kind == PASTE) wf_agent(p, "person", 0, 0, 0); return false; }
     double own = gtk_widget_get_scale_factor(p->view), x = h.a / p->scale, y = h.b / p->scale;
     switch (h.kind) {

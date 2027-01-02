@@ -126,7 +126,7 @@ static void page_began(Page *p) {
 // The page before would stand under an address that is not its own.
 void wf_fails(Page *p, int trouble, const char *address, const char *why) {
     Panel *q = p->panel;
-    wf_agent(p, "ends", 0, 0, 0);
+    wf_agent(p, "fails", 0, 0, 0);
     char *at = strdup(address ? address : "");
     q->trouble = trouble; set(&q->lost, at); set(&q->why, why);
     free(at);
@@ -153,7 +153,7 @@ static int look(void *data) { Page *p = wf_page((uint32_t)(uintptr_t)data); if (
 void wf_go(Page *p, int how, const char *to) {
     enum { SOON = 100 };
     Panel *q = p->panel;
-    q->spent = true; q->halt = false;
+    q->spent = true; q->halt = false; q->tries = 0;
     wf_goes_away(p, how == HALT);
     q->doubted = false;
     if (how != HALT) q->stays = false;
@@ -265,6 +265,10 @@ static int fails(Object *view, int event, const char *address, Error *e, Page *p
     // One that a newer one has ended. A page that is there stays when what follows is cut off.
     bool old = q->load != q->begun && (trouble == HALTED || !q->wanted || !address || strcmp(address, q->wanted));
     if (event == COMMITTED || old) { wf_changed(p); return 1; }
+    // After a no to a certificate, WebKit can cut off the next try by itself, before it looks at the certificate.
+    enum { CUT_OFF = 19, TRIES = 5 };
+    bool cut = event == STARTED && e->code == CUT_OFF && !strcmp(g_quark_to_string(e->domain), "g-io-error-quark");
+    if (cut && q->wanted && q->sent == q->load && q->tries < TRIES) { q->tries++; load(p, q->wanted); return 1; }
     q->begun = q->load; q->quiet = false;
     wf_unask(p, SIGN_IN, CERTIFICATE);
     // Where a page is, a load that was stopped or became a file changes nothing.

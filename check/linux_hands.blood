@@ -29,3 +29,36 @@ fn keys_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfe
     b.is("  a no to all", "${webferatu.Obstacle.Refused}", b.came(mut r, id, one))
     b.web.hands(id, .Free)
 }
+
+/// What an act meets on Linux: a server that is not there, the mouse of the person, and pages that try to blind the agent.
+fn hands_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    let t = b.put(mut r, id, "<style>button{position:absolute;left:20px;width:120px;height:40px}</style><button style='top:10px'>Card</button><button style='top:200px'>Zone</button><button style='top:400px;left:200px'>Delete</button>")
+    let _ = b.ask(mut r, id, "self.drops=[];self.down=false;self.last='';onmousedown=()=>down=true;onmousemove=e=>{if(down)last=document.elementFromPoint(e.clientX,e.clientY)?.textContent};onmouseup=()=>{if(down)drops.push(last);down=false};return 1")
+    let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+    b.becomes(mut r, "the agent drags", "true", id, "return down")
+    for i in 0..80u64 { Probe.move_to(window, 640.0 + (i % 5).to_f32(), 420.0); b.wait(mut r, 0.015) }
+    b.is("  the person moves the mouse above something else", "done", b.came(mut r, id, one))
+    b.is("  and it drops where the agent meant", "[\"Zone\"]", b.ask(mut r, id, "return drops"))
+    let _ = b.ask(mut r, id, "document.body.innerHTML=\"<button id=x style='position:absolute;left:0;top:0;width:200px;height:60px'></button>\";x.textContent='Half '+String.fromCharCode(0xd800);x['__reactFiber$'+'a']={_debugOwner:null,type:{displayName:'A'+String.fromCharCode(0xd800)},_debugSource:{fileName:'f',lineNumber:1}};return 1")
+    b.yes("a page with half a letter in it is seen", if b.sight(mut r, id) is .Some(s) { s.text.contains("button \"Half") } else { false })
+    b.is("  and can be picked", "#x", if b.picks(mut r, id, 50.0, 30.0) is .Some(f) { f.selector } else { "nothing" })
+    b.wait(mut r, 0.5)
+    let t = b.put(mut r, id, "<a href='http://127.0.0.1:9/'>Dead</a> <button>Other</button>")
+    let dead = b.web.act(id, .Click { on: on(t, "\"Dead\"") })
+    let behind = b.web.act(id, .Click { on: on(t, "\"Other\"") })
+    b.is("a link to a server that is not there", "done moved", b.came(mut r, id, dead))
+    b.is("  the act behind it has an answer too", "${webferatu.Obstacle.NotReady { say: "there is no page" }}", b.came(mut r, id, behind))
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "  the next page", "page b", id)
+    let t = b.put(mut r, id, "<button>Count</button>")
+    let _ = b.ask(mut r, id, "dispatchEvent(new Event('pagehide'));return 1")
+    b.acts(mut r, "a page that plays its own end", "done", id, .Click { on: on(t, "\"Count\"") })
+    b.web.close(id)
+    b.page.side = .None
+}
