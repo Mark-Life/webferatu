@@ -6,7 +6,7 @@ HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/b
 
 ## State
 
-Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets and their pictures on [Windows](docs/windows.md) and [Linux](docs/linux.md) too. Panels on macOS and Windows, but on Windows no agent can act in one yet.
+Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets, their pictures and panels on [Windows](docs/windows.md) and [Linux](docs/linux.md) too. But on Windows no agent can act in a panel yet, and on Linux none can look at one either.
 
 ## Quick start
 
@@ -206,10 +206,10 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 
 | Field of `Panel` | Default | |
 |---|---|---|
-| `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14 or Windows. Programs without a bundle share it when their files have the same name: give each its own, as `.Named { name: "com.example.shop" }`. `.Memory`: gone when the panel is closed |
+| `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14, Windows or Linux. Programs without a bundle share it when their files have the same name: give each its own, as `.Named { name: "com.example.shop" }`. `.Memory`: gone when the panel is closed |
 | `zoom`, `radius` | 1, 0 | |
 | `hands` | `.Free` | May an agent act in it: `.Free`, `.Asks`, `.Off` |
-| `browser` | that of Safari, on Windows of Edge | The name that sites see after `AppleWebKit/... `. Some refuse one they do not know |
+| `browser` | that of Safari, on Windows of Edge, on Linux of WebKitGTK | The name that sites see after `AppleWebKit/... `. Some refuse one they do not know |
 
 | `trouble` | |
 |---|---|
@@ -369,7 +369,7 @@ Limits:
 - In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false. A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`. On a page that is busy for more than 3 seconds, `Type` and `Choose` can say `Done` before the page has done it.
 - `Cannot` for a key with Command when the page shows no sign of using it, for copy, cut and paste (they would use the clipboard of the person), and for letters with only Shift or Option: use `Type`. For what the browser itself drags (links, pictures, `draggable`) the page gets `dragstart` from macOS and the rest from here, so `isTrusted` is false there. But a page itself can write to the clipboard of the person, as after any click, key or choice. After the person has searched with `web.find`, a `Key` gets `Gone` until the agent has clicked: it would go to the words that were found. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
 
-Limits of panels, with more for Windows in [docs/windows.md](docs/windows.md#panels):
+Limits of panels, with more for [Windows](docs/windows.md#panels) and [Linux](docs/linux.md#panels):
 
 - The store belongs to your app, not to Safari: a person signs in once more. Cookies without an end date are gone when the app ends.
 - Passkeys need a right that Apple gives only to browsers. Google may refuse "Sign in with Google" in a view inside an app. Not tried.

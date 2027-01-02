@@ -67,7 +67,8 @@ uint32_t check_unseen(uint64_t h) { (void)h; uint32_t n = 0; for (Slot *s = wf_s
 uint32_t check_kill_unseen(uint64_t h) {
     (void)h;
     uint32_t killed = 0;
-    for (Window *w = wf_windows(); w; w = w->next) if (w->for_pictures) killed += linux_kill_pages(w->pid);
+    pid_t last = 0;
+    for (Slot *s = wf_slots(); s; s = s->next) if (s->by && s->by->kind == FOR_PICTURES && s->by->pid != last) killed += linux_kill_pages(last = s->by->pid);
     return killed;
 }
 uint32_t check_on_screen(void) { return check_windows(); }

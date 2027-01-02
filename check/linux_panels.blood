@@ -1,0 +1,87 @@
+/// Panels on Linux: what needs a hand, what WebKit would open, and what stands on the disk.
+namespace webferatu.check
+
+/// A panel beside a widget: who gets the wheel and the keys, and what the page may not open.
+fn beside_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = Probe.windows()
+    let at = open_site(mut b)
+    b.page.lines = 60
+    let widget = b.show(mut r, "<style>body{background:#0f0;height:100px}</style>", webferatu.Options {})
+    b.is("a widget", "1", b.ask(mut r, widget, "return 1"))
+    let id = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory, radius: 20.0 })
+    b.titled(mut r, "a panel beside it", "gray", id)
+    b.is("  has no sound before a click", "\"NotAllowedError\"", b.ask(mut r, id, PLAYS))
+    b.wait(mut r, 0.7)
+    let _ = Probe.picture(window, "$folder/panel.png")
+    b.is("the screen shows it in its place", "${0x123456u32}", "${Probe.color(window, 560.0, 300.0)}")
+    b.is("  down to the last row", "${0x123456u32}", "${Probe.color(window, 560.0, 576.0)}")
+    b.yes("  with round corners", Probe.color(window, 382.0, 2.0) != 0x123456)
+    b.is("  and the widget beside it", "${0x00ff00u32}", "${Probe.color(window, 100.0, 120.0)}")
+    b.web.go(id, .To { address: "http://127.0.0.1:9/" })
+    b.fails(mut r, "a page that fails", .Other { why: "Not allowed to use restricted network port" }, id)
+    b.wait(mut r, 0.3)
+    b.yes("  is not seen", Probe.color(window, 560.0, 300.0) != 0x123456)
+    b.web.go(id, .To { address: "$at/tall" })
+    b.titled(mut r, "a high page", "tall", id)
+    b.wait(mut r, 0.6)
+    Probe.wheel(window, 560.0, 300.0, 0, 120, 0)
+    b.becomes(mut r, "the wheel over the panel scrolls its page", "true", id, "return scrollY>0")
+    let y = b.ask(mut r, id, "await new Promise(d=>setTimeout(d,500));return scrollY")
+    Probe.wheel(window, 100.0, 300.0, 0, 120, 0)
+    b.wait(mut r, 0.5)
+    b.is("  the wheel over Blood does not", y, b.ask(mut r, id, "return scrollY"))
+    click(mut b, mut r, 460.0, 30.0)
+    b.yes("a click gives the panel the keys", Probe.focused(window) == 1)
+    Probe.key(window, 'B', 0, 0)
+    b.becomes(mut r, "  and a letter goes into the field", "\"b\"", id, "return i.value")
+    b.end(mut r, widget)
+    b.is("sound and video load", "1", b.ask(mut r, id, LOADS))
+    nothing_opens(mut b, mut r, id, at)
+    not_here_yet(mut b, mut r, id)
+    b.web.close(id)
+    b.page.side = .None
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
+}
+
+fn nothing_opens(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.web.go(id, .To { address: "$at/where" })
+    let _ = b.replies(mut r, "a page that wants to know where the person is asks the app", .Place, id, .No)
+    b.titled(mut r, "  no", "no place", id)
+    b.is("no print", "0", b.ask(mut r, id, "self.prints=0;onbeforeprint=()=>prints++;print();await new Promise(d=>setTimeout(d,700));return prints"))
+    b.is("notifications: no, without a question", "\"denied\"", b.ask(mut r, id, "return await Notification.requestPermission()"))
+    let _ = b.ask(mut r, id, "document.body.innerHTML='<input type=color style=\"position:fixed;inset:0;width:100%;height:100%\">'")
+    b.press(mut r)
+    b.wait(mut r, 0.5)
+    b.is("a field for a color opens no window", "0", "${Probe.windows()}")
+    b.is("no file of this computer in a frame", "\"nothing\"", b.ask(mut r, id, "const f=document.createElement('iframe');f.src='file:///etc/passwd';document.body.append(f);await new Promise(d=>setTimeout(d,500));try{return f.contentDocument?.body?.innerText||'nothing'}catch{return 'nothing'}"))
+    let _ = b.ask(mut r, id, "document.body.innerHTML='<a style=\"position:fixed;inset:0\">x</a>';onclick=()=>{onclick=null;location='apt:hello'};return 1")
+    b.seen.clear()
+    b.press(mut r)
+    b.yes("an address of another program is told", b.until(mut r, id, LONG) { w => w == .Link { address: "apt:hello" } } is .Some(_))
+    b.is("  no window", "0", "${Probe.windows()}")
+}
+
+/// What is missing says so.
+fn not_here_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let mine = b.web.act(id, .Key { key: "Escape" })
+    let did = b.until(mut r, id, LONG) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }
+    b.yes("an agent cannot act yet, and hears that", if did is .Some(w) { "$w".contains("in a panel on Linux yet") } else { false })
+    b.is("  nobody can look for words yet", "webferatu: no act and no search in a panel on Linux yet", b.finds(mut r, id, "page", .Next))
+    let _ = b.web.see(id)
+    b.yes("  nor see", b.until(mut r, id, LONG) { w => w is .Saw { .. } } is .Some(_))
+}
+
+/// A cookie without an end lives as long as the program. Two names that a folder cannot have are two stores.
+fn keeps_to_itself(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = open_site(mut b)
+    let odd = "../webferatu check/${ui.WindowHost.now_ns()}"
+    b.sees(mut r, "a store with a name that is a way out of the folder", "set", "$at/session", named(odd))
+    b.sees(mut r, "  keeps all", "kept=yes; short=yes|yes", "$at/get", named(odd))
+    b.sees(mut r, "  apart from one that is nearly the same", "|undefined", "$at/get", named("$odd "))
+    b.web.forget(odd)
+    b.web.forget("$odd ")
+    b.page.side = .None
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 4.0)
+}
