@@ -29,16 +29,16 @@ static NSString *const PLAN_JS = @BASE_JS SAYS_JS MINE HIT OPENS AS
     "const what_it_is=judge(it(e));if(what_it_is.why||kind==='scroll')return what_it_is;"
     "if(P(Element,'matches')(e,':disabled')||attr(e,'aria-disabled')==='true')return {why:5,say:'it is disabled'};"
     "const l=near(e,'label'),what=opener(near(e,'select')??e)||(l&&!near(e,'a[href],button,input,select,textarea')?opener(P(HTMLLabelElement,'control')(l)):'');"
-    "if(what&&kind==='click'||what==='menu'&&kind==='type')return {why:5,say:WHY[what]};const more={...what_it_is,own:!!what};if(fixed)return more;"
-    "const boxes=()=>[...P(Element,'getClientRects')(e)].filter(b=>b.width>0&&b.height>0);let b=boxes()[0];if(!b)return {why:3,say:'it has no size'};"
-    "const away=b=>b.x+b.width/2<0||b.y+b.height/2<0||b.x+b.width/2>W||b.y+b.height/2>H;if(away(b)||b.bottom>H&&b.height<H){P(Element,'scrollIntoView')(e,{block:'center',inline:'center',behavior:'instant'});b=boxes()[0]??b}"
-    "let by='';for(const [i,j] of [[.5,.5],[.25,.5],[.75,.5],[.5,.25],[.5,.75],[.05,.1],[.95,.1],[.05,.9],[.95,.9]]){const x=b.x+b.width*i,y=b.y+b.height*j;if(x<0||y<0||x>=W||y>=H)continue;const h=deep(x,y),use=kind==='click'&&inner_use(h,e);if(use){by||=say(use);continue}if(over(h,e))return {x:(x-dx)*z,y:(y-dy)*z,box:[(b.x-x)*z,(b.y-y)*z,b.width*z,b.height*z],...more};by||=say(h)}"
+    "const press=['click','right','drag'].includes(kind);if(what&&(kind==='click'||kind==='drag')||what==='menu'&&kind==='type')return {why:5,say:WHY[what]};const more={...what_it_is,own:!!what};if(fixed)return more;"
+    "const BOTH='both ends are not in sight at once',boxes=()=>[...P(Element,'getClientRects')(e)].filter(b=>b.width>0&&b.height>0);let b=boxes()[0];if(!b)return {why:3,say:'it has no size'};"
+    "const away=b=>b.x+b.width/2<0||b.y+b.height/2<0||b.x+b.width/2>W||b.y+b.height/2>H;if(still&&away(b))return {why:3,say:BOTH};if(!still&&(away(b)||b.bottom>H&&b.height<H)){P(Element,'scrollIntoView')(e,{block:'center',inline:'center',behavior:'instant'});b=boxes()[0]??b}"
+    "let by='';for(const [i,j] of [[.5,.5],[.25,.5],[.75,.5],[.5,.25],[.5,.75],[.05,.1],[.95,.1],[.05,.9],[.95,.9]]){const x=b.x+b.width*i,y=b.y+b.height*j;if(x<0||y<0||x>=W||y>=H)continue;const h=deep(x,y),use=press&&inner_use(h,e);if(use){by||=say(use);continue}if(over(h,e))return {x:(x-dx)*z,y:(y-dy)*z,box:[(b.x-x)*z,(b.y-y)*z,b.width*z,b.height*z],...more};by||=say(h)}"
     "return by?{why:2,say:by}:{why:3,say:'it cannot be brought into view'}";
 // The same point, seen from the page around the frame.
 static NSString *const AROUND_JS = @BASE_JS HIT
     "const e=[...all(document,'iframe')].find(f=>frame(f)===k);if(!e||window.length!==count)return {why:3,say:'its frame cannot be found'};if(turned(e))return {why:5,say:'its frame is turned'};"
     "const s=getComputedStyle(e),n=k=>parseFloat(s[k])||0,to=()=>{const b=box(e),w=b.width/P(HTMLElement,'offsetWidth')(e),h=b.height/P(HTMLElement,'offsetHeight')(e);return [b.x+(n('borderLeftWidth')+n('paddingLeft')+x)*w,b.y+(n('borderTopWidth')+n('paddingTop')+y)*h]};let [px,py]=to();"
-    "if(px<0||py<0||px>=W||py>=H){scrollBy({left:px<0||px>=W?px-W/2:0,top:py<0||py>=H?py-H/2:0,behavior:'instant'});[px,py]=to()}"
+    "if(still&&(px<0||py<0||px>=W||py>=H))return {why:3,say:'both ends are not in sight at once'};if(px<0||py<0||px>=W||py>=H){scrollBy({left:px<0||px>=W?px-W/2:0,top:py<0||py>=H?py-H/2:0,behavior:'instant'});[px,py]=to()}"
     "if(px<0||py<0||px>=W||py>=H)return {why:3,say:'it cannot be brought into view'};const h=deep(px,py);if(h!==e)return {why:2,say:say(h)};const r=box(e);return {x:(px-dx)*z,y:(py-dy)*z,w:r.width/P(HTMLElement,'offsetWidth')(e)*z,h:r.height/P(HTMLElement,'offsetHeight')(e)*z}";
 static NSString *const TYPE_JS = @BASE_JS MINE OPENS
     "if(P(Element,'matches')(e,':disabled')||has(e,'readonly'))return {why:5,say:'it cannot be changed'};"
@@ -69,10 +69,22 @@ static NSString *const HOLDS_JS = @BASE_JS HIT "const a=back.get(id)?.deref(),b=
 // While an agent acts, a click or a key must not open a menu or a window of macOS, also not by a script of the page. `hit`: what got the press instead of the element.
 static NSString *const GUARD_JS = @BASE_JS HIT OPENS
     "const G=Symbol.for('webferatu.guard');globalThis[G]?.end();if(!on){globalThis[G]=undefined;return {}}const target=id?back.get(id)?.deref():null,g=globalThis[G]={shut:false,hit:''},shut=()=>g.shut=true;let first=true;"
-    "const hear=ev=>{const e=P(Event,'composedPath')(ev)[0];if(!e||type(e)!==1)return;if(target&&first&&ev.type==='mousedown'){first=false;const use=inner_use(e,target);if(use||!over(e,target)&&!over(target,e))g.hit=say(use||e)}const t=near(e,'select')??e,o=opener(t);"
-     "if(o&&(ev.type==='mousedown'||ev.type==='click'&&o==='own'||ev.type.startsWith('key')&&opens(t,ev.key))){ev.preventDefault();shut()}};"
-    "const kinds=['mousedown','click','keydown','keypress'];for(const k of kinds)window.addEventListener(k,hear,true);document.addEventListener('webferatu:shut',shut);g.end=()=>{for(const k of kinds)window.removeEventListener(k,hear,true);document.removeEventListener('webferatu:shut',shut)};return {}";
-static NSString *const CAME_JS = @"const g=globalThis[Symbol.for('webferatu.guard')];return g?{shut:g.shut,hit:g.hit}:{}";
+    "const hear=ev=>{if(ev.type==='keydown')g.heard=true;const e=P(Event,'composedPath')(ev)[0];if(!e||type(e)!==1)return;if(target&&first&&ev.type==='mousedown'){first=false;const use=inner_use(e,target);if(use||!over(e,target)&&!over(target,e))g.hit=say(use||e)}const t=near(e,'select')??e,o=opener(t);"
+     "if(o&&(ev.type==='mousedown'&&!ev.button||ev.type==='click'&&o==='own'||ev.type.startsWith('key')&&opens(t,ev.key))){ev.preventDefault();shut()}};"
+    "const ends=[],listen=(k,f,first)=>{window.addEventListener(k,f,first);ends.push(()=>window.removeEventListener(k,f,first))};for(const k of ['mousedown','click','keydown','keypress'])listen(k,hear,true);"
+    // `last`: behind all that the page does with it, also where the page lets it go no further.
+    "const path=P(Event,'composedPath'),last=(k,f)=>{let tied=[];const go=ev=>{if(ev.currentTarget===window||ev.cancelBubble)f(ev)},free=()=>{for(const n of tied)P(EventTarget,'removeEventListener')(n,k,go);tied=[]};"
+     "listen(k,ev=>{free();tied=[...path(ev)];for(const n of tied)P(EventTarget,'addEventListener')(n,k,go)},true);ends.push(free)};"
+    "g.unused=true;last('contextmenu',ev=>{if(ev.defaultPrevented)g.unused=false;else ev.preventDefault()});"
+    // macOS would drag what the browser can drag with the real mouse. So the page gets these events from here, for each move of ours.
+    "const fire=(k,e,ev)=>!P(EventTarget,'dispatchEvent')(e,new DragEvent(k,{bubbles:true,composed:true,cancelable:k!=='dragend'&&k!=='dragleave',clientX:ev.clientX,clientY:ev.clientY,screenX:ev.screenX,screenY:ev.screenY,dataTransfer:g.drag.data}));"
+    "last('dragstart',ev=>{if(ev.defaultPrevented)return;const data=new DataTransfer(),from=ev.dataTransfer;for(const t of from.types)if(t!=='Files')data.setData(t,from.getData(t));ev.preventDefault();g.drag={data,e:path(ev)[0]}});"
+    "const above=ev=>{const d=g.drag,h=deep(ev.clientX,ev.clientY),was=d.h;fire('drag',d.e,ev);d.h=h;if(h!==was){if(h)fire('dragenter',h,ev);if(was)fire('dragleave',was,ev)}d.takes=!!h&&fire('dragover',h,ev)};"
+    "const leave=ev=>{const d=g.drag;if(d.h)fire('dragleave',d.h,ev);fire('dragend',d.e,ev);g.drag=null};"
+    "const moved=ev=>{if(!g.drag&&!(ev.type==='click'&&g.dropped))return;ev.stopImmediatePropagation();if(ev.type==='click'){ev.preventDefault();g.dropped=false}if(ev.type==='mousemove')above(ev);if(ev.type==='mouseup'){above(ev);const d=g.drag;g.dropped=true;if(d.takes){fire('drop',d.h,ev);d.h=null}else g.nodrop=true;leave(ev)}};"
+    "for(const k of ['pointermove','mousemove','pointerup','mouseup','click'])listen(k,moved,true);"
+    "document.addEventListener('webferatu:shut',shut);g.end=()=>{if(g.drag)leave({});for(const f of ends)f();document.removeEventListener('webferatu:shut',shut)};return {}";
+static NSString *const CAME_JS = @"const g=globalThis[Symbol.for('webferatu.guard')];return g?{shut:g.shut,hit:g.hit,heard:!!g.heard,unused:!!g.unused,nodrop:!!g.nodrop}:{}";
 // The same for what a page can call. This one runs in the world of the page.
 static NSString *const PICKERS_JS = @"const W=Symbol.for('webferatu.was');for(const [C,k] of [[self.HTMLInputElement,'showPicker'],[self.HTMLSelectElement,'showPicker'],[self.Navigator,'share']]){const o=C?.prototype,f=o?.[k];if(typeof f!=='function')continue;"
     "if(!on){if(f[W])o[k]=f[W];continue}if(f[W])continue;const g={[k](...a){if(this?.type==='file')return f.apply(this,a);document.dispatchEvent(new Event('webferatu:shut'));const e=new DOMException('not for an agent','NotAllowedError');if(k==='share')return Promise.reject(e);throw e}}[k];Object.defineProperty(g,W,{value:f});o[k]=g}";

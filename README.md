@@ -199,6 +199,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `web.pick(id, true)`, `web.picking(id)` | The person points at something in the page: see below |
 | `web.reply(question, answer)`, `web.stop_file(question)` | Answers what the page asks, and stops a download: see below |
 | `web.act(id, act)`, `web.allow(ticket, yes)`, `web.hands(id, how)` | An agent uses the page: see below |
+| `web.find(id, text, .Next)` | The person looks for words: marks the next place, or the one before with `.Previous`, also in frames. An empty text takes the mark away. Gives a ticket: `Found { ticket, found }` says if there is one. How many there are, and which one this is, macOS does not tell |
 | `web.zoom(id, 1.25)` | 0.25 to 5 |
 | `web.forget("panels")` | Takes all that sites stored under this name off the disk. Its folder goes too, but for an empty one when a panel or a service worker still uses it |
 | `run`, `close`, `reload`, `stopped`, `events` | As for a widget. `tell`, `resize`, `restyle`, `unselect` and the pictures do nothing for a panel |
@@ -280,8 +281,7 @@ All of this is what the page says of itself. A page can show one thing and say a
 - A password is never given, only that the field is filled. What a page keeps elsewhere, such as in its console, is not hidden.
 - Not seen: a closed shadow root, what is drawn in a canvas, and the inside of a frame in a shadow root. There you get the element around it. In a frame that CSS has turned you get the frame itself.
 - ` unseen` stands after words that nobody sees: outside of the page, with size 0, or in a box cut to nothing. White on white, or words below something else, are not marked. What is fully clear or hidden is left out, but fields stay, as many pages draw their own over them.
-- `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`.
-- Not yet: find in page, tools for developers.
+- `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`. Not yet: tools for developers.
 
 ### Questions and files
 
@@ -337,9 +337,10 @@ let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name fr
 
 | `Act` | |
 |---|---|
-| `Click`, `DoubleClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel |
+| `Click`, `DoubleClick`, `RightClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel. `RightClick` is for a page with a menu of its own: that of macOS does not open |
+| `Drag { on, to }` | With the left button. Both ends must fit into the panel at once, and be in the same frame |
 | `Type { on, text, add }` | Instead of what is there, or with `add` behind it. A day as `2027-01-31`, a color as `#ff0000` |
-| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is |
+| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is. Also with `Command`, `Control`, `Option` and `Shift`: `Shift+Tab`, `Command+K`. Only the page gets them, never the menu bar of your app or macOS |
 | `Choose { on, option }` | In a `<select>`. Its menu does not open: it would stop your app |
 | `Scroll { on, right, down }` | The page, or the list around an element |
 | `Wait { until, seconds }` | `.Text`, `.Element { selector }`, `.Address { part }` or `.Quiet` |
@@ -365,9 +366,8 @@ What a click of the agent causes, such as a question, a download or a new window
 Limits:
 
 - While the person has the keys, a page that an agent uses gets `focusin` and `focusout`, but no `focus` and `blur`, and `document.hasFocus()` is false.
-- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false.
-- A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
-- No drag, no right click, no keys with Command or Control. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
+- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false. A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
+- `Cannot` for a key with Command that the page does not use, for copy, cut and paste (the clipboard is that of the person), and for letters with only Shift or Option: use `Type`. For what the browser itself drags (links, pictures, `draggable`) the page gets `dragstart` from macOS and the rest from here, so `isTrusted` is false there. A page that hides a right click from all others (`stopImmediatePropagation`) can open a menu of macOS for a moment: it is closed at once. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
 
 Limits of panels:
 

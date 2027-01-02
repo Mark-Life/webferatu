@@ -109,6 +109,10 @@ pub extern service Probe {
     fn catch_menus() -> u32 = "check_catch_menus"
     /// Menus, color windows, and windows of WebKit that hang on this one.
     fn menus(window: u64) -> u32 = "check_menus"
+    /// 1: a menu bar that counts its keys stands there. 0: that of the app again. Gives the count.
+    fn menu_bar(on: u32) -> u32 = "check_menu_bar"
+    /// From now on macOS drags nothing for this program. Gives how often it should have.
+    fn drags() -> u32 = "check_drags"
     /// While on, no script for a page gets an answer.
     fn deaf(on: u32) = "check_deaf"
     /// A panel may go to a new page only so many seconds after it was allowed, as on a slow machine.

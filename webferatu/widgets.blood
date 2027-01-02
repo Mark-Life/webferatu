@@ -269,7 +269,7 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
             .Picture { png, width, height, end } => w.taken(i, move png, width, height, end)
             .Touched => w.list[i].used = true
             .Dropped { drawn } => { w.gone(i, drawn); if !drawn { changed = true } }
-            .Page { .. } | .Opened { .. } | .Closed | .Began | .Saw { .. } | .Picked { .. } | .Asks { .. } | .Settled { .. } | .File { .. } | .Did { .. } | .Wants { .. } | .Pressed { .. } | .Taken => ()
+            .Page { .. } | .Opened { .. } | .Closed | .Began | .Saw { .. } | .Picked { .. } | .Asks { .. } | .Settled { .. } | .File { .. } | .Did { .. } | .Wants { .. } | .Found { .. } | .Pressed { .. } | .Taken => ()
             .Stays => if w.list[i].stage == .Leaves || w.list[i].stage == .Returns { w.list[i].stage = .Live }
             .Unsaved => { w.list[i].used = true; w.list[i].saves = false }
             .Told { what } => {

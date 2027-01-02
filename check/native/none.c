@@ -106,6 +106,8 @@ uint32_t check_visible(uint64_t h) { return 0; }
 uint32_t check_kill(uint64_t h) { return 0; }
 float check_where(uint64_t h, uint32_t what) { return 0; }
 void check_key(uint64_t h, uint32_t letter, uint32_t code, uint32_t command) {}
+uint32_t check_menu_bar(uint32_t on) { return 0; }
+uint32_t check_drags(void) { return 0; }
 void check_mouse(uint64_t h, float x, float y, uint32_t kind) {}
 void check_wheel(uint64_t h, float x, float y, int32_t right, int32_t down, uint32_t phase) {}
 uint32_t check_picture(uint64_t h, const uint8_t *path, size_t len) { return 0; }

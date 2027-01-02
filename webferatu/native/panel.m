@@ -307,8 +307,16 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)otherMouseDown:(NSEvent *)e { [self touch]; [super otherMouseDown:e]; }
 - (void)willOpenMenu:(NSMenu *)menu withEvent:(NSEvent *)e {
     [super willOpenMenu:menu withEvent:e];
+    if (self.panel.agent_works) { [self.panel agent_opened]; [menu removeAllItems]; return; }
     for (NSMenuItem *i in menu.itemArray.copy)
         if ([@[@"WKMenuItemIdentifierDownloadImage", @"WKMenuItemIdentifierDownloadLinkedFile", @"WKMenuItemIdentifierDownloadMedia"] containsObject:i.identifier]) [menu removeItem:i];
+}
+// This would drag with the mouse of the person.
+- (NSDraggingSession *)beginDraggingSessionWithItems:(NSArray<NSDraggingItem *> *)items event:(NSEvent *)e source:(id<NSDraggingSource>)source {
+    if (!self.panel.agent_works) return [super beginDraggingSessionWithItems:items event:e source:source];
+    [self.panel agent_opened];
+    if ([source respondsToSelector:@selector(draggingSession:endedAtPoint:operation:)]) dispatch_async(dispatch_get_main_queue(), ^{ [source draggingSession:(id _Nonnull)nil endedAtPoint:NSEvent.mouseLocation operation:NSDragOperationNone]; });
+    return (id _Nonnull)nil;
 }
 @end
 
