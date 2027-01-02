@@ -80,8 +80,8 @@ const top_of = async p => {
     for (let i = 0; i < 25; i++) { const f = await top_now(p); if (f || !now_of(p).lives) return f; await later(0.02); }
     return null;
 };
-// Seconds that a frame has to come for its question.
-const BUSY = 0.2;
+// Seconds that a frame has to come for its question, and how often the page answers meanwhile: this program can have stood still itself.
+const BUSY = 0.2, TURNS_FOR_IT = 10;
 // The page and its frames: `k` and `of` are as the page around it counts them.
 const tree = async p => {
     const first = await top_of(p), { doors, family } = now_of(p);
@@ -90,16 +90,15 @@ const tree = async p => {
     if (mark) await ask(first, 'mark', { mark });
     const all = [...frames.values()].filter(f => f.doors === doors && !f.top), told = new Map;
     for (const f of all) ask(f, 'where').then(r => { if (r) told.set(f, r); });
-    // The page has one thread: who had the question before it and has not answered is gone. One that was busy gets it only when it asks for it, so the page is asked again then.
-    const began = now();
+    // Frames of other sites answer in any order, and one can be busy. Who is still silent when the page itself has answered often is gone.
+    const began = now(), silent = () => all.filter(f => frames.has(f.id) && !told.has(f));
     let own = null;
-    for (;;) {
-        const late = all.filter(f => frames.has(f.id) && f.tasks.length);
+    for (let turn = 1; ; turn++) {
         own = await ask(first, 'where');
         if (!own) return null;
-        if (!late.length) break;
+        if (!silent().length) break;
         // One that lives after all asks again, and is known again then.
-        if (now() - began > BUSY) { late.filter(f => f.tasks.length).forEach(lose); break; }
+        if (now() - began > BUSY && turn >= TURNS_FOR_IT) { silent().forEach(lose); break; }
         await later(0.005);
     }
     const known = new Map([['[]', { f: first, up: null, site: own.site, address: own.address, inner: [] }]]);
