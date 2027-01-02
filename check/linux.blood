@@ -6,11 +6,12 @@ const ON_LINUX: [str; 19] = ["first", "messages", "heights", "hand", "system", "
 const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
 
 fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let window = r.window_handle(ui.app.MAIN)
-    Probe.front(window)
+    Probe.front(r.window_handle(ui.app.MAIN))
     if !b.warm(mut r) { return }
     for part in ON_LINUX {
         if parts.len() > 0 && !asked(parts, part) { continue }
+        // A part can have closed the window and opened another.
+        let window = r.window_handle(ui.app.MAIN)
         match part {
             "first" => first_widget(mut b, mut r, window, folder)
             "messages" => messages(mut b, mut r)
