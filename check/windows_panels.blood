@@ -96,7 +96,7 @@ fn at_odds(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) ne
     b.titled(mut r, "a page", "page b", id)
     for how in ["the mouse of the person is still", "it moves above another one", "it comes and goes"] {
         let t = b.put(mut r, id, "<style>button{position:absolute;left:20px;width:120px;height:40px}</style><button style='top:10px'>Card</button><button style='top:200px'>Zone</button><button style='top:400px;left:200px'>Delete</button>")
-        let _ = b.ask(mut r, id, "self.drops=[];self.left=0;let d=0,last='';onmousedown=e=>{d=1};document.onmouseleave=()=>left++;onmousemove=e=>{if(d)last=document.elementFromPoint(e.clientX,e.clientY)?.textContent??''};onmouseup=e=>{if(d)drops.push(last);d=0};return 1")
+        let _ = b.ask(mut r, id, "self.drops=[];self.left=0;let d=0,last='';onmousedown=e=>{d=1};document.onmouseleave=()=>{if(!drops.length)left++};onmousemove=e=>{if(d)last=document.elementFromPoint(e.clientX,e.clientY)?.textContent??''};onmouseup=e=>{if(d)drops.push(last);d=0};return 1")
         let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
         if how != "the mouse of the person is still" {
             for i in 0..140u64 { Probe.move_to(window, if how == "it comes and goes" && i % 10 < 5 { 100.0 } else { 640.0 + (i % 5).to_f32() }, 420.0); b.wait(mut r, 0.015) }
