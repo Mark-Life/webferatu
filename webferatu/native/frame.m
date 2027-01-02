@@ -44,6 +44,8 @@ static id element_at(NSView *root, NSArray *all, NSRect at) {
     for (id e in all) {
         NSArray *inside = [e accessibilityChildren];
         if ((!inside.count || [inside.firstObject isKindOfClass:WKWebView.class]) && [[e accessibilityRole] isEqual:NSAccessibilityGroupRole] && near(from_top(root, [e accessibilityFrame]), at)) return e;
+        // Never a question to a page here: it may wait for this answer.
+        if ([inside.firstObject isKindOfClass:NSView.class]) continue;
         id found = element_at(root, inside, at);
         if (found) return found;
     }
