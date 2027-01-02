@@ -4,10 +4,10 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 11] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "missing"]
+const ON_WINDOWS: [str; 12] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "missing"]
 
 /// `parts`: none is all of them.
-fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
     let window = r.window_handle(ui.app.MAIN)
     Probe.front(window)
     if !b.warm(mut r) { return }
@@ -24,6 +24,7 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "network" => by_network(mut b, mut r)
             "localhost" => { localhost(mut b, mut r); dots(mut b, mut r) }
             "breaks" => breaks(mut b, mut r, window)
+            "pictures" => pictures_on_windows(mut b, mut r, folder)
             _ => not_yet(mut b, mut r)
         }
     }
@@ -276,19 +277,10 @@ fn breaks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) nee
 
 /// What is missing says so.
 fn not_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let unseen = b.web.picture("<p>x", webferatu.Options {}, webferatu.Shot {})
-    b.yes("a picture for the model: not supported", b.until(mut r, unseen, LONG) { w => no_picture(w) } is .Some(_))
-    let id = b.show(mut r, "<p>x", webferatu.Options {})
-    let _ = b.ask(mut r, id, "return 1")
-    b.web.picture_of(id)
-    b.yes("  also of an open widget", b.until(mut r, id, LONG) { w => no_picture(w) } is .Some(_))
-    b.end(mut r, id)
     let panel = b.web.browse("http://127.0.0.1:9/", webferatu.Panel {})
     b.yes("a panel: not supported", b.until(mut r, panel, LONG) { w => w == .Stopped { why: .NotSupported } } is .Some(_))
     b.web.close(panel)
 }
-
-fn no_picture(w: webferatu.What) -> bool { if w is .Picture { picture } { picture.end == .Stopped { why: .NotSupported } } else { false } }
 
 fn demo_on_windows(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let web = webferatu.Widgets.new()

@@ -10,6 +10,8 @@ pub extern service Probe {
     fn windows() -> u32 = "check_windows"
     /// For Windows: the timers of two windows at once.
     fn ticks(window: u64) = "check_ticks"
+    /// For Windows: the processor time of all browser processes until now, in ms.
+    fn busy() -> u32 = "check_busy"
     fn listen() -> u32 = "check_listen"
     /// Answers what waits for `/hold`.
     fn let_go() = "check_let_go"
@@ -266,9 +268,11 @@ fn Bench.end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu
 }
 
 /// The answer of a script as JSON, or the error in words.
-fn Bench.ask(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, script: str) -> str needs { ui.WindowHost, webferatu.Engine } {
+fn Bench.ask(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, script: str) -> str needs { ui.WindowHost, webferatu.Engine } { b.ask_within(mut r, id, script, LONG) }
+
+fn Bench.ask_within(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, script: str, seconds: f64) -> str needs { ui.WindowHost, webferatu.Engine } {
     let mine = b.web.run(id, script)
-    let got = b.until(mut r, id, LONG) { what => if what is .Answer { ticket, .. } { ticket == mine } else { false } }
+    let got = b.until(mut r, id, seconds) { what => if what is .Answer { ticket, .. } { ticket == mine } else { false } }
     match got {
         .Some(what) => match what { .Answer { result, .. } => match result { .Ok(s) => s.clone(), .Err(s) => "error: $s" }, _ => "" }
         .None => "no answer"
