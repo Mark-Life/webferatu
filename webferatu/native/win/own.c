@@ -28,9 +28,8 @@ static HANDLE job(void) {
 }
 
 void wf_own_browser(Slot *s) {
-    enum { VIEW_BROWSER = 37 };
     int b = wf_browser(s);
-    CALL(s->view, VIEW_BROWSER, (void *, UINT32 *), &s->process);
+    wf_know_process(s);
     if (!s->process || own[b].process) return;
     HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_SET_QUOTA | PROCESS_DUP_HANDLE, FALSE, s->process), its = NULL;
     if (!p) return;

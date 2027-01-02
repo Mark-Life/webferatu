@@ -56,7 +56,12 @@ static HRESULT STDMETHODCALLTYPE options_query(Options *o, const IID *iid, void 
     return known ? S_OK : E_NOINTERFACE;
 }
 static ULONG STDMETHODCALLTYPE options_hold(Options *o) { (void)o; return 1; }
-static HRESULT STDMETHODCALLTYPE options_arguments(Options *o, wchar_t **out) { return give(out, o->arguments); }
+// For the check: a camera that is made up.
+const wchar_t *wf_more_arguments = L"";
+static HRESULT STDMETHODCALLTYPE options_arguments(Options *o, wchar_t **out) {
+    wchar_t all[2000];
+    return swprintf(all, 2000, L"%ls%ls", o->arguments, wf_more_arguments) < 0 ? E_FAIL : give(out, all);
+}
 static HRESULT STDMETHODCALLTYPE options_none(Options *o, wchar_t **out) { (void)o; *out = NULL; return S_OK; }
 // The oldest runtime that has all that we call.
 static HRESULT STDMETHODCALLTYPE options_version(Options *o, wchar_t **out) { (void)o; return give(out, L"120.0.2210.55"); }
@@ -74,8 +79,10 @@ static const wchar_t *const ARGUMENTS[KINDS] = {
     (L"--host-resolver-rules=\"MAP webferatu.localhost ~NOTFOUND\"" NO_PICKERS QUIET),
     (L"--host-resolver-rules=\"MAP localhost ~NOTFOUND,MAP *.localhost ~NOTFOUND,MAP localhost. ~NOTFOUND,MAP *.localhost. ~NOTFOUND,MAP 127.* ~NOTFOUND,MAP 0.0.0.0 ~NOTFOUND,MAP ::1 ~NOTFOUND,MAP :: ~NOTFOUND,MAP ::ffff:* ~NOTFOUND\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp" NO_PICKERS QUIET),
     (L"--host-resolver-rules=\"MAP * ~NOTFOUND\"" DEAD NO_PICKERS QUIET),
+    // Panels: no rule for addresses. Left out is what would open a window of the system or of Edge, which the app could not answer.
+    (L"--disable-blink-features=FileSystemAccessLocal,WebUSB,WebHID,Serial,WebBluetooth,PaymentRequest,WebShare,EyeDropperAPI,FedCm,WebIdentityDigitalCredentials,WebOTP,DocumentPictureInPictureAPI,ScriptedSpeechRecognition,OnDeviceWebSpeechAvailable"),
 };
-static const wchar_t *const FOLDERS[KINDS] = { L"web", L"not-local", L"nothing" };
+static const wchar_t *const FOLDERS[KINDS] = { L"web", L"not-local", L"nothing", L"panels" };
 static Options options[BROWSERS];
 
 typedef HRESULT (STDAPICALLTYPE *Create)(const wchar_t *browser, const wchar_t *folder, void *options, void *when);
@@ -126,7 +133,7 @@ bool wf_runtime(void) {
     return false;
 }
 
-// Pages write nothing there, as they are private. But WebView2 wants a folder, one for each command line.
+// Widgets write nothing there, as they are private. But WebView2 wants a folder, one for each command line. That of the panels has their stores.
 static bool folder_of(int browser, uint32_t n, wchar_t *out, size_t size) {
     wchar_t home[MAX_PATH], program[MAX_PATH], number[16] = L"";
     DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", home, MAX_PATH);
@@ -135,6 +142,8 @@ static bool folder_of(int browser, uint32_t n, wchar_t *out, size_t size) {
     if (n) swprintf(number, 16, L"-%u", n + 1);
     return swprintf(out, size, L"%ls\\webferatu\\%ls\\%ls%ls%ls", home, name ? name + 1 : program, browser < KINDS ? L"" : L"pictures-", FOLDERS[browser % KINDS], number) > 0;
 }
+
+bool wf_panels_folder(wchar_t *out, size_t size) { return folder_of(PANELS, 0, out, size); }
 
 static void *environments[BROWSERS];
 static bool asked[BROWSERS];
@@ -154,7 +163,7 @@ static void come(int kind, void *environment, bool newest) {
         Slot *s = wf_living(lives[i]);
         if (!s) continue;
         s->again = false;
-        if (environments[kind]) wf_begin(s, environments[kind]); else { s->dead = true; wf_line(s, "error", "webferatu: WebView2 did not start"); wf_note(s, STOPPED, CRASHED, 0, 0, 0, NULL); }
+        if (environments[kind]) wf_begin(s, environments[kind]); else if (s->panel) wf_panel_stopped(s, CRASHED); else { s->dead = true; wf_line(s, "error", "webferatu: WebView2 did not start"); wf_note(s, STOPPED, CRASHED, 0, 0, 0, NULL); }
     }
 }
 
@@ -166,7 +175,9 @@ static void *come_table[] = { come_query, come_hold, come_hold, come_called };
 static Come comes[BROWSERS][TRIES];
 
 static wchar_t folders[BROWSERS][3 * MAX_PATH];
+// Copies of the app that run at the same time share the browser of the panels, as they have the same stores.
 static Come *own(int browser) {
+    if (browser == PANELS) return wf_panels_folder(folders[PANELS], 3 * MAX_PATH) ? &comes[PANELS][0] : NULL;
     for (uint32_t n = 0; n < TRIES; n++) {
         if (!folder_of(browser, n, folders[browser], 3 * MAX_PATH)) return NULL;
         if (wf_own_folder(browser, folders[browser])) return &comes[browser][n];
@@ -182,7 +193,7 @@ static void ask(int browser) {
     asks[browser]++;
     if (c) {
         *c = (Come){ come_table, browser, asks[browser] };
-        wf_sweep_profiles(folders[browser]);
+        wf_sweep_profiles(folders[browser], browser == PANELS);
         r = create ? create(NULL, folders[browser], &options[browser], c) : create_inside(true, 0, folders[browser], &options[browser], c);
     }
     if (FAILED(r)) come(browser, NULL, true);
@@ -193,7 +204,7 @@ void wf_environment(Slot *s) {
     if (!asked[b] && !environments[b]) ask(b);
     else if (!asked[b]) {
         enum { NOW_AND_THEN = 16 };
-        if (s->life % NOW_AND_THEN == 0) wf_sweep_profiles(folders[b]);
+        if (!s->panel && s->life % NOW_AND_THEN == 0) wf_sweep_profiles(folders[b], false);
         wf_begin(s, environments[b]);
     }
     s->tries_at = asks[b];
@@ -221,6 +232,13 @@ void wf_environment_leave(Slot *loud) {
         some = s->again = true;
     }
     if (some && !asked[browser]) ask(browser);
+}
+
+void wf_environment_silent(Slot *s) {
+    int b = wf_browser(s);
+    s->tries++;
+    asked[b] = false;
+    wf_environment_gone(b);
 }
 
 void *wf_environment_now(int browser) { return environments[browser]; }

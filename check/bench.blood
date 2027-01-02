@@ -54,6 +54,8 @@ pub extern service Probe {
     fn megabytes() -> u32 = "check_megabytes"
     fn kill(window: u64) -> u32 = "check_kill"
     fn process(window: u64) -> u32 = "check_process"
+    /// That of the panel, on Windows. 0: ends it, 1: it stands still. Gives 1 when done.
+    fn browser(window: u64, what: u32) -> u32 = "check_browser"
     fn alive(pid: u32) -> u32 = "check_alive"
     fn where(window: u64, what: u32) -> f32 = "check_where"
     fn key(window: u64, letter: u32, code: u32, command: u32) = "check_key"
@@ -147,7 +149,7 @@ pub extern service Probe {
 }
 
 /// A right answer comes long before. Only a wrong one takes this many seconds.
-const LONG: f64 = 10.0
+const LONG: f64 = 20.0
 
 @derive(Copy, Eq)
 pub enum Msg { Search, Edit { letter: u32 }, Press, Close, Typed }

@@ -47,7 +47,7 @@ static Window *with_tree(uint64_t id, HWND hwnd) {
 }
 
 // `ui` takes the upper of the two places that a window has for a picture tree. It is clear only if `ui` has one.
-static Window *window_of(uint64_t id) {
+Window *wf_window_of(uint64_t id) {
     HWND hwnd = blood_win_hwnd_for_host(id);
     Window *w = wf_window(id);
     if (w || !hwnd || !(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP)) return w;
@@ -72,7 +72,7 @@ HWND wf_keeper_parent(void) {
 }
 
 // For the pages that nobody sees: one window for all of an app, which is never opened. It stays, as a page can still be starting in it.
-static Window *room_of(uint64_t id) {
+Window *wf_room_of(uint64_t id) {
     Window *w = wf_window(id);
     if (w) return w;
     // In a program without a window of `ui` nobody has done this. In others it changes nothing.
@@ -111,14 +111,14 @@ static bool stand_ready(Slot *s) {
 
 static LONG px(float points, double scale) { return lround(points * scale); }
 
+static void owe(Slot *s, int what) { s->owes = what; wf_look_again(); }
+
 void wf_stand(Slot *s) {
     if (s->dead || !s->zoom || !stand_ready(s)) return;
     double dots = s->room > 0 ? s->room : GetDpiForWindow(s->in->hwnd) / 96.0, scale = dots * s->zoom;
     RECT to = { px(s->page.x, dots), px(s->page.y, dots), px(s->page.x + s->page.w, dots), 0 };
     to.bottom = to.top + (s->sized ? px(s->page.h, dots) : px(FIRST, scale));
-    if (scale != s->scale) { s->scale = scale; CALL(s->controller, CONTROLLER_SCALE, (void *, double), scale); }
-    if (!EqualRect(&to, &s->bounds)) { s->bounds = to; CALL(s->controller, CONTROLLER_BOUNDS, (void *, RECT), to); }
-    bool some = seen(s);
+    bool some = seen(s) && !s->veiled;
     sides(s->cut, some ? px(s->part.x, dots) : 0, some ? px(s->part.y, dots) : 0, some ? px(s->part.x + s->part.w, dots) : 0, some ? px(s->part.y + s->part.h, dots) : 0);
     sides(s->round, 0, 0, to.right - to.left, to.bottom - to.top);
     for (int i = 0; i < 8; i++) CALL(s->round, CLIP_CORNERS + 2 * i, (void *, float), (float)(s->radius * dots));
@@ -127,35 +127,70 @@ void wf_stand(Slot *s) {
     // A hidden page does not measure itself. One near the screen stays awake, so it has its picture when it comes in.
     RECT all;
     GetClientRect(s->in->hwnd, &all);
-    bool awake = !s->sized || some || s->shots || (to.bottom > -all.bottom && to.top < 2 * all.bottom);
-    if (awake != s->seen) { s->seen = awake; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), awake); }
+    bool awake = !s->sized || some || s->shots || (!s->veiled && to.bottom > -all.bottom && to.top < 2 * all.bottom);
     s->in->changed = true;
+    bool sized = scale != s->scale, moved = !EqualRect(&to, &s->bounds), turned = awake != s->seen;
+    if (!sized && !moved && !turned) return;
+    if (!wf_answers(s)) { owe(s, STAND); return; }
+    s->scale = scale; s->bounds = to; s->seen = awake;
+    if (sized) CALL(s->controller, CONTROLLER_SCALE, (void *, double), scale);
+    if (moved) CALL(s->controller, CONTROLLER_BOUNDS, (void *, RECT), to);
+    if (turned) CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), awake);
 }
 
 static void hide(Slot *s) {
-    if (s->seen && s->sized && s->controller && !s->shots) { s->seen = false; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE); }
+    bool turned = s->seen && s->sized && s->controller && !s->shots;
+    if (turned && !wf_answers(s)) owe(s, HIDE);
+    else if (turned) { s->seen = false; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE); }
     s->part = (Rect4){ 0 };
     if (s->cut) { sides(s->cut, 0, 0, 0, 0); s->in->changed = true; }
 }
 
-uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) {
+void wf_stand_again(Slot *s) {
+    int what = s->owes;
+    s->owes = ALL_TOLD;
+    if (what == HIDE && !seen(s)) hide(s); else wf_stand(s);
+    wf_commit(s->in);
+}
+
+Slot *wf_new_slot(Window *w, uint32_t n, int kind) {
     static uint64_t lives;
-    Window *w = !wf_runtime() ? NULL : room > 0 ? room_of(window) : window_of(window);
-    Slot *s = w ? calloc(1, sizeof *s) : NULL;
-    if (!s) return 0;
-    s->html = malloc(len + 1);
-    if (!s->html) { free(s); return 0; }
-    memcpy(s->html, page, len);
-    s->html_len = len;
-    s->life = ++lives; s->window = window; s->n = n; s->in = w; s->dark = dark;
-    s->room = room > 0 ? scale : 0; s->follows = room > 0;
-    s->kind = !network ? NOTHING : localhost ? ALL_OF_IT : NOT_LOCAL;
+    Slot *s = calloc(1, sizeof *s);
+    struct Panel *p = s && kind == PANELS ? wf_new_panel() : NULL;
+    if (!s || (kind == PANELS && !p)) { free(s); return NULL; }
+    s->life = ++lives; s->window = w->id; s->n = n; s->in = w; s->kind = kind; s->panel = p;
+    // A panel is as high as its place, and nothing is seen of it before its page.
+    s->sized = s->veiled = p != NULL;
     s->active = GetTickCount64();
     Slot **at = &slots;
     while (*at) at = &(*at)->next;
     *at = s;
+    return s;
+}
+
+uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) {
+    Window *w = !wf_runtime() ? NULL : room > 0 ? wf_room_of(window) : wf_window_of(window);
+    char *html = w ? malloc(len + 1) : NULL;
+    Slot *s = html ? wf_new_slot(w, n, !network ? NOTHING : localhost ? ALL_OF_IT : NOT_LOCAL) : NULL;
+    if (!s) { free(html); return 0; }
+    s->html = html;
+    memcpy(s->html, page, len);
+    s->html_len = len;
+    s->dark = dark;
+    s->room = room > 0 ? scale : 0; s->follows = room > 0;
     wf_environment(s);
     return 1;
+}
+
+void wf_end_controller(Slot *s) {
+    if (s->outer) { CALL(s->in->root, VISUAL_REMOVE, (void *, void *), s->outer); s->in->changed = true; }
+    wf_close_page(s);
+    wf_commit(s->in);
+    RELEASE(s->cut); RELEASE(s->round); RELEASE(s->inner); RELEASE(s->outer);
+    s->bounds = (RECT){ 0 };
+    s->scale = 0;
+    s->seen = false;
+    s->owes = ALL_TOLD;
 }
 
 // Before its page is closed nobody finds it any more: closing can call us.
@@ -167,6 +202,7 @@ static void remove_slot(Slot *s) {
     wf_end(s);
     wf_commit(w);
     RELEASE(s->cut); RELEASE(s->round); RELEASE(s->inner); RELEASE(s->outer);
+    wf_free_panel(s->panel);
     while (s->waiting) { Script *x = s->waiting; s->waiting = x->next; free(x->text); free(x); }
     wf_forget_loads(s);
     free(s->html);
@@ -209,6 +245,7 @@ void webferatu_hide(uint64_t window, uint32_t n) { Slot *s = wf_find(window, n);
 void webferatu_settle(uint64_t window, uint32_t nearest, float again) {
     (void)nearest;
     Window *w = wf_window(window);
+    for (Slot *s = slots; s; s = s->next) if (s->panel && s->in == w) wf_panel_look(s);
     wf_commit(w);
     if (again > 0 && w) SetTimer(w->hwnd, AGAIN, (UINT)(again * 1000) + 1, NULL);
 }
