@@ -71,7 +71,10 @@ static const double STEP = 0.02;
 // A busy page gets the last moves late, and a question to it can go past them. So nothing is dropped before it has them all.
 - (void)arrives:(WFAct *)a at:(NSPoint)to {
     WFBrowser *p = (WFBrowser *)self.panel.page; double since = CACurrentMediaTime();
-    [self until:^bool { return !p.owed || CACurrentMediaTime() - since > AT_MOST; } of:a then:^{ if (p.owed) [self end:a how:NOT_READY say:@"the page does not answer"]; else [self release:a at:to]; }];
+    [self until:^bool { return !p.owed || self.panel.first != a.first || CACurrentMediaTime() - since > AT_MOST; } of:a then:^{
+        if ([self other_page:a]) return;
+        if (p.owed) [self end:a how:NOT_READY say:@"the page does not answer"]; else [self release:a at:to];
+    }];
 }
 // The page that had the press is gone.
 - (bool)other_page:(WFAct *)a {

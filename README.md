@@ -80,7 +80,7 @@ blood build webferatu.demo.main -o demo-app && ./demo-app localhost:3000   # the
 | `web.unselect(id)` | Takes the selection of text in it away |
 | `web.picture(html, options, shot)` | Takes a [picture](#pictures) of HTML that is not on the screen |
 | `web.picture_of(id)` | Takes one of an open widget as it is now |
-| `web.run(id, script)` | Runs a script. It is no click of a person: the page cannot copy with it (before macOS 13.3 it can), and in a panel `.Back` passes over places it adds. One answer comes for each ticket, as an error when the page ended before. Only a widget you closed tells nothing more |
+| `web.run(id, script)` | Runs a script. It is no click of a person, and a message of `web.tell` is none either. So the page cannot copy with it, start sound, start a video in a widget, or open a file choice (before macOS 13.3 it can), and in a panel `.Back` passes over places it adds. For these let the person click in the page. One answer comes for each ticket, as an error when the page ended before. Only a widget you closed tells nothing more |
 
 Nothing waits for a page. Each call returns at once.
 

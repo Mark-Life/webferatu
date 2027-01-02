@@ -66,8 +66,15 @@ fn clipboard(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.s
     let _ = b.ask(mut r, id, "copy('script');return 1")
     b.wait(mut r, 0.3)
     b.is("  nor by a script of the app", "nothing \"\"", b.copies(mut r, id))
-    let _ = b.ask(mut r, id, "scrollTo(0,0);return 1")
+    let _ = b.ask(mut r, id, "scrollTo(0,0);on=false;return 1")
+    b.wait(mut r, 0.3)
+    Probe.own_clipboard()
+    let t = if b.sight(mut r, id) is .Some(s) { s.text } else { "" }
+    let one = b.web.act(id, .Click { on: on(t, "\"Copy\"") })
+    let _ = b.came(mut r, id, one)
+    b.yes("  a click of the agent copies", b.until_true(mut r) { copied() == "click exec" })
     clicked_copies(mut b, mut r, id, window, 700.0, 40.0, ["exec", "text", "item"])
     b.web.close(id)
     b.page.side = .None
+    if Probe.catch_file_windows() == 1 { started(mut b, mut r, window, at) } else { b.yes("file windows of macOS can be caught", false) }
 }

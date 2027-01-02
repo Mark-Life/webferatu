@@ -166,10 +166,13 @@ fn other_words(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfera
     let table = "<table style='position:absolute;top:200px'><tr><td id=x>Inbox<td><button id=z style='width:120px;height:80px'>Zone</button></table>"
     let native = "z.ondragenter=()=>z.textContent=above;z.ondragover=e=>e.preventDefault();z.ondrop=()=>{hit='dropped '+z.textContent;z.textContent='Zone'};a.ondragend=()=>z.textContent='Zone';"
     let mouse = "a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>held=true;onmousemove=e=>{if(held)z.textContent=e.target===z?above:'Zone'};onmouseup=e=>{if(held&&e.target===z)hit='dropped '+z.textContent;held=false;z.textContent='Zone'};"
-    let busy = b.put(mut r, id, LINKS)
-    let _ = b.ask(mut r, id, "self.held=false;onmouseup=null;a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>held=true;self.slept=false;onmousemove=e=>{if(!held)return;if(e.target===z)z.textContent='Delete for ever';else if(e.clientX>120&&!slept){slept=true;const t=performance.now()+2500;while(performance.now()<t);}};onmouseup=e=>{if(held&&e.target===z)hit='dropped '+z.textContent;held=false};return 1")
-    b.acts(mut r, "a busy page that says it late", during("\"Delete for ever\""), id, .Drag { on: on(busy, "\"Card\""), to: on(busy, "\"Zone\"") })
-    b.becomes(mut r, "  nothing was dropped", "\"none false\"", id, "return hit+' '+held")
+    let late = during("\"Delete for ever\"")
+    for (name, slow, how, want) in [("in the next frame", "0", "requestAnimationFrame(says)", late.clone()), ("that says it at once", "2500", "says()", late.clone()), ("in the next frame, busy", "2500", "requestAnimationFrame(says)", late.clone()), ("a moment later, busy", "2500", "setTimeout(says,30)", late.clone()), ("busy for too long", "6000", "says()", "${webferatu.Obstacle.NotReady { say: "the page does not answer" }}")] {
+        let t = b.put(mut r, id, LINKS)
+        let _ = b.ask(mut r, id, "self.held=false;a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>held=true;let slept=!$slow,asked=false;const says=()=>z.textContent='Delete for ever';onmousemove=e=>{if(!held)return;if(e.target===z){if(!asked){asked=true;$how}}else if(e.clientX>120&&!slept){slept=true;const t=performance.now()+$slow;while(performance.now()<t);}};onmouseup=e=>{if(held&&e.target===z)hit='dropped '+z.textContent;held=false};return 1")
+        b.acts(mut r, "a page with other words at the end, $name", want, id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+        b.becomes(mut r, "  nothing was dropped", "\"none false\"", id, "return hit+' '+held")
+    }
     for (name, script) in [("that the browser drags", native), ("that the page drags", mouse)] {
         let t = b.put(mut r, id, "$LINKS$table".replace("<button id=z style='position:absolute;left:150px;top:200px;width:120px;height:80px'>Zone</button>", ""))
         let _ = b.ask(mut r, id, "self.held=false;onmousemove=onmouseup=null;self.above='Release to drop';$script;return 1")

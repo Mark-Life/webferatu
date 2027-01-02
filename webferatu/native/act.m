@@ -328,7 +328,9 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     if (!a.pressed) [self press_begins:a];
     // It may ask the person something, and wait for that.
     in_s(AT_MOST, ^{ done(nil); });
-    wf_ask(self.panel.page, a.frame, js, all, wf_world(), done);
+    // A choice is the click of a person, also for the page: it may add a place to the history then.
+    if (a.kind == CHOOSE) [self.panel.page callAsyncJavaScript:js arguments:all inFrame:a.frame inContentWorld:wf_world() completionHandler:^(id r, NSError *e) { done(e ? nil : r); }];
+    else wf_ask(self.panel.page, a.frame, js, all, wf_world(), done);
 }
 
 - (bool)quiet:(double)since {
