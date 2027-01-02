@@ -68,13 +68,8 @@ void check_lag(uint64_t window, const uint8_t *part, size_t len, uint32_t late, 
 void check_lag_turn(uint64_t frames) {}
 uint32_t check_lag_done(void) { return 2; }
 uint32_t check_camera(uint64_t h) { return 0; }
-uint32_t check_pixel(const uint8_t *png, size_t len, uint32_t x, uint32_t y) { return 0; }
-float check_unlike(const uint8_t *a, size_t la, const uint8_t *b, size_t lb, uint32_t more) { return 100; }
 float check_unlike_screen(uint64_t h, const uint8_t *png, size_t len, uint32_t more) { return 100; }
-uint32_t check_unseen(uint64_t h) { return 0; }
 uint32_t check_unseen_process(uint64_t h) { return 0; }
-uint32_t check_kill_unseen(uint64_t h) { return 0; }
-uint32_t check_on_screen(void) { return 0; }
 uint32_t check_rooms(void) { return 0; }
 uint32_t check_footprint(uint32_t pid) { return 0; }
 void check_measure(void) {}
@@ -94,6 +89,12 @@ uint32_t check_on_disk(const uint8_t *name, size_t len) { return 0; }
 void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
 #ifndef _WIN32
+uint32_t check_on_screen(void) { return 0; }
+uint32_t check_pixel(const uint8_t *png, size_t len, uint32_t x, uint32_t y) { return 0; }
+float check_unlike(const uint8_t *a, size_t la, const uint8_t *b, size_t lb, uint32_t more) { return 100; }
+uint32_t check_unseen(uint64_t h) { return 0; }
+uint32_t check_kill_unseen(uint64_t h) { return 0; }
+uint32_t check_busy(void) { return 0; }
 uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
 uint32_t check_windows(void) { return 0; }
 void check_ticks(uint64_t h) {}

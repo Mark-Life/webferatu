@@ -1,16 +1,8 @@
 // What this system cannot do yet: each says so, or its `open` has said it before.
 #include "win.h"
 
-// The end of a picture that was never possible: `.Stopped { why: .NotSupported }`.
-enum { NOT_HERE = 6 };
-void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t *color, size_t len) {
-    (void)within; (void)color; (void)len;
-    Slot *s = wf_find(window, n);
-    if (s) wf_note(s, PICTURE, 0, 0, NOT_HERE, 0, NULL);
-}
 void webferatu_stay(uint64_t window, uint32_t n) { (void)window; (void)n; }
 void webferatu_unselect(uint64_t window, uint32_t n) { (void)window; (void)n; }
-void webferatu_wait(double seconds) { (void)seconds; }
 void webferatu_waits(uint64_t window, uint32_t on) { (void)window; (void)on; }
 
 // No panels: `webferatu_browse` answers 0, "not supported".

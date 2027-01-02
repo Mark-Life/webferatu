@@ -12,28 +12,36 @@ static Note *first, **last = &first;
 
 extern void blood_win_wake_ui(void);
 
+// A picture is asked for, so it is no talk of the page.
+static uint32_t weight(const Note *x) { return x->head.kind == PICTURE ? 0 : (uint32_t)x->head.len; }
+
 static void unlink_note(Note **at) {
     Note *x = *at;
     *at = x->next;
     if (last == &x->next) last = at;
     Slot *s = wf_living(x->life);
-    if (s) { s->unread--; s->heavy -= (uint32_t)x->head.len; }
+    if (s) { s->unread--; s->heavy -= weight(x); }
     free(x->text);
     free(x);
 }
 
-static void put(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text) {
-    size_t len = text ? strlen(text) : 0;
+// Takes `text`.
+static void put_bytes(Slot *s, uint32_t kind, double a, double b, double c, double d, char *text, size_t len) {
     Note *x = calloc(1, sizeof *x);
-    if (!x) return;
+    if (!x) { free(text); return; }
     x->window = s->window; x->life = s->life;
-    x->head = (Head){ s->n, kind, len, a, b, c, d };
-    x->text = malloc(len + 1);
-    if (x->text) memcpy(x->text, text ? text : "", len + 1); else x->head.len = 0;
-    s->unread++; s->heavy += (uint32_t)x->head.len;
+    x->head = (Head){ s->n, kind, text ? len : 0, a, b, c, d };
+    x->text = text;
+    s->unread++; s->heavy += weight(x);
     *last = x; last = &x->next;
     blood_win_wake_ui();
 }
+
+static void put(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text) {
+    put_bytes(s, kind, a, b, c, d, text ? _strdup(text) : NULL, text ? strlen(text) : 0);
+}
+
+void wf_picture(Slot *s, double width, double height, int why, uint8_t *png, size_t len) { put_bytes(s, PICTURE, width, height, why, 0, (char *)png, len); }
 
 // Said once for each load. It passes the limits itself.
 static void drop(Slot *s) {
@@ -92,7 +100,7 @@ uint32_t webferatu_next(uint64_t window, Head *head) {
 void webferatu_text(uint64_t window, uint8_t *out, size_t len) {
     Note **at = first_of(window);
     if (!*at) return;
-    memcpy(out, (*at)->text, len < (*at)->head.len ? len : (size_t)(*at)->head.len);
+    if ((*at)->text) memcpy(out, (*at)->text, len < (*at)->head.len ? len : (size_t)(*at)->head.len);
     unlink_note(at);
 }
 
