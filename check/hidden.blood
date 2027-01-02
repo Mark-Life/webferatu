@@ -1,0 +1,28 @@
+/// A field that was a password, or is for a code or a card, stays hidden from an agent when the page shows it.
+namespace webferatu.check
+
+const HIDDEN: str = "<input aria-label=Plain value=open><input id=u type=PASSWORD aria-label=Upper value=geheim1><input aria-label=Card autocomplete='off cc-number' value=geheim2><input aria-label=Code autocomplete='nope one-time-code' value=geheim3><textarea aria-label=Large autocomplete=cc-number>geheim4</textarea><input aria-label=Dots style='-webkit-text-security:disc' value=geheim5><div contenteditable aria-label=Editor style='-webkit-text-security:disc'>geheim6</div><select aria-label=Month autocomplete=cc-exp-month><option>01<option selected>02</select><p id=h></p><iframe id=f title=Inner style='height:60px'></iframe>"
+
+fn shown_secrets(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.put(mut r, id, HIDDEN)
+    // All of it hides first. Then the page shows it, before anybody has looked.
+    let _ = b.ask(mut r, id, "h.attachShadow({mode:'open'}).innerHTML='<input type=password aria-label=Deep value=geheim7>';p=h.shadowRoot.firstChild;p.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true}));await new Promise(d=>{f.onload=d;f.srcdoc='<input id=i type=password aria-label=Inner value=geheim8>'});await new Promise(d=>setTimeout(d,50));for(const e of [u,p,f.contentDocument.getElementById('i')])e.type='text';return 1")
+    let t = if b.sight(mut r, id) is .Some(s) { s.text } else { "" }
+    b.yes("control: a field that hides nothing is read", t.contains("textbox \"Plain\" ${called(t, "\"Plain\"")} = \"open\""))
+    for name in ["Upper", "Card", "Code", "Large", "Dots", "Editor", "Deep", "Inner"] { b.yes("  $name: only that it is filled", t.contains("textbox \"$name\" ${called(t, "textbox \"$name\"")} filled")) }
+    b.yes("  nor the choice of a month of a card, only what there is", t.contains("${called(t, "\"Month\"")} filled of \"01\", \"02\""))
+    b.is("  nothing of it in all the text", "", if t.contains("geheim") { t } else { "" })
+
+    for (name, top) in [("u", 0u64), ("t", 60u64)] {
+        let _ = b.ask(mut r, id, "const e='$name'==='u'?u:document.querySelector('textarea');e.style='position:fixed;left:0;top:${top}px;width:200px;height:50px;z-index:9';return 1")
+        let found = b.picks(mut r, id, 50.0, top.to_f32() + 25.0)
+        b.is("a click of the person on it tells its name, not its text", "false true", if found is .Some(s) { "${s.html.contains("geheim") || s.text.contains("geheim")} ${s.text == "Upper" || s.text == "Large"}" } else { "nothing" })
+    }
+    b.web.hands(id, .Asks)
+    let one = b.web.act(id, .Type { on: on(t, "\"Upper\""), text: "geheim9", add: false })
+    b.is("an act that writes there is shown without its text", "textbox \"Upper\" //127.0.0.1 ''", b.wants(mut r, id, one))
+    b.web.allow(one, true)
+    b.is("  and its answer does not have it", "done", b.came(mut r, id, one))
+    b.is("  but it is written", "\"geheim9\"", b.ask(mut r, id, "return u.value"))
+    b.web.hands(id, .Free)
+}

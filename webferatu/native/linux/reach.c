@@ -26,6 +26,7 @@ static char *in_page(void) {
     FILE *f = open_memstream(&all, &len);
     if (!f) return NULL;
     // Without the comments that stand before the function.
+    fputs("(()=>{" SECRET_JS "})();", f);
     fprintf(f, "(%s\n)({", strstr(IN_PAGE, "T => {"));
     for (size_t i = 0; i < sizeof TASKS / sizeof *TASKS; i++) fprintf(f, "%s:async({%s})=>{%s},", TASKS[i].name, TASKS[i].with, TASKS[i].does);
     fputs("})", f);

@@ -1,7 +1,15 @@
 // What all our scripts in a page begin with: functions that the page cannot change, and the names of its elements.
 #pragma once
+// One rule for all that leaves a page: `hides` is true for a field that hides what is written, or did, or is for a password, a code or a card.
+// It remembers what was a password from the first script on. So where a system can, this also runs when a page begins.
+// The observer does not see into a shadow root, so what hides its text there is noted each time the person does something in it, or we look at it.
+#define SECRET_JS \
+    "const secrets=globalThis[Symbol.for('webferatu.secrets')]??=(()=>{const all=new WeakSet,note=(o,r)=>{for(const e of o.prototype.querySelectorAll.call(r,'input[type=password i]'))all.add(e)};" \
+     "new MutationObserver(l=>{for(const m of l)if(/^password$/i.test(m.oldValue))all.add(m.target)}).observe(document,{subtree:true,attributeFilter:['type'],attributeOldValue:true});" \
+     "for(const what of ['pointerdown','keydown','focusin','input'])addEventListener(what,x=>{for(const n of x.composedPath())if(n instanceof ShadowRoot)note(DocumentFragment,n)},true);note(Document,document);return all})();" \
+    "const hides=e=>{if(e instanceof HTMLInputElement&&e.type==='password')secrets.add(e);return secrets.has(e)||/password|one-time|cc-/i.test(Element.prototype.getAttribute.call(e,'autocomplete'))||(getComputedStyle(e).webkitTextSecurity??'none')!=='none'};"
 // `P` takes each function from its prototype: in a form, a field called `children` would hide that of the form.
-#define BASE_JS \
+#define BASE_JS SECRET_JS \
     "const P=(o,k)=>{const d=o&&Object.getOwnPropertyDescriptor(o.prototype,k);return d?Function.prototype.call.bind(d.get||d.value):()=>undefined};" \
     "const type=P(Node,'nodeType'),parent=P(Node,'parentNode'),nodes=P(Node,'childNodes'),root=P(Node,'getRootNode'),raw=P(Node,'textContent'),attr=P(Element,'getAttribute'),has=P(Element,'hasAttribute'),local=P(Element,'localName'),shadow=P(Element,'shadowRoot'),box=P(Element,'getBoundingClientRect'),near=P(Element,'closest'),inner=P(HTMLElement,'innerText');" \
     "const all=(r,s)=>(type(r)===9?P(Document,'querySelectorAll'):type(r)===11?P(DocumentFragment,'querySelectorAll'):P(Element,'querySelectorAll'))(r,s);" \

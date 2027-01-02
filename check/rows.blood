@@ -20,6 +20,7 @@ fn rows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     long_ago(mut b, mut r, id)
     inside(mut b, mut r, id)
     answers(mut b, mut r, id, at)
+    shown_secrets(mut b, mut r, id)
     b.web.close(id)
     b.page.side = .None
 }

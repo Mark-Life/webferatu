@@ -19,7 +19,7 @@
 #define OPENS "const SORTS=['color','date','time','month','week','datetime-local'],opener=e=>{const t=e&&type(e)===1?local(e):'';if(t==='select')return !has(e,'multiple')&&!(+attr(e,'size')>1)?'menu':'';if(t!=='input')return '';const s=P(HTMLInputElement,'type')(e);return SORTS.includes(s)?'own':has(e,'list')&&s!=='range'?'list':''};" \
     "const WHY={menu:'its menu would stop the app: use Choose',own:'it opens a window of " WF_SYSTEM ": use Type',list:'it opens a list of " WF_SYSTEM ": use Type'},KEYS={menu:[' ','ArrowUp','ArrowDown'],own:[' ','Enter'],list:['ArrowUp','ArrowDown','Backspace','Delete',' ']},opens=(e,key)=>(KEYS[opener(e)]??[]).includes(key);"
 // For the person: the element, or what it belongs to.
-#define AS "const whole=e=>{let u=e;while(u&&type(u)===1&&!role(u))u=up(u);return u&&type(u)===1?u:e},it=e=>{const u=whole(e),w=says(u),l=label(u,role(u));return {as:with_row((role(u)||local(u))+' '+q(l),w[1]),must:w,secret:local(e)==='input'&&P(HTMLInputElement,'type')(e)==='password'}};" \
+#define AS "const whole=e=>{let u=e;while(u&&type(u)===1&&!role(u))u=up(u);return u&&type(u)===1?u:e},it=e=>{const u=whole(e),w=says(u),l=label(u,role(u));return {as:with_row((role(u)||local(u))+' '+q(l),w[1]),must:w,secret:hides(e)}};" \
     "const judge=r=>{const d=must?differ(must,r.must):0;return d===2?{why:1,say:'it is '+r.as+' now'}:{...r,digits:d===1}};"
 
 // Who has the element: `why` 0 is somebody else, 1 is gone.

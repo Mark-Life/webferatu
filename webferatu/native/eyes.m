@@ -154,6 +154,7 @@ void wf_source(WFPanel *s, NSArray *path, WKFrameInfo *f, void (^then)(NSArray *
 void wf_listen(WKWebViewConfiguration *c) {
     static WFEars *ears; if (!ears) ears = [WFEars new];
     [c.userContentController addScriptMessageHandler:ears contentWorld:WKContentWorld.pageWorld name:@"webferatuConsole"];
+    [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"(()=>{" SECRET_JS "})()" injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:wf_world()]];
     [c.userContentController addUserScript:[[WKUserScript alloc] initWithSource:@"(()=>{" WF_CONSOLE("webferatuConsole") "})()" injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:WKContentWorld.pageWorld]];
 }
 
