@@ -54,8 +54,8 @@ what you see
 ## The browser
 
 - It is started with `--disable-background-networking --disable-component-update`: it loads no parts or lists of its own. With that on, 7 of 30 starts took 5 seconds more, without it 0 of 30.
-- Each running program has its own, and it ends with the program, also when that is killed.
-- It ends with its last page. In an app it stays 10 seconds longer, so the next widget does not wait for a new one.
+- Each running program has its own, except for panels, and it ends with the program, also when that is killed.
+- It ends with its last page. In an app, for widgets, it stays 10 seconds longer, so the next widget does not wait for a new one.
 - WebView2 leaves a folder of about 1 MB for each page. The next start of your program removes those of programs that no longer run, also of one that was killed. While an app runs, it removes them now and then.
 
 ## Panels
@@ -83,8 +83,9 @@ These would open a window of Windows or Edge that your app could not answer, so 
 
 - A panel has nothing in its place until its first page is there. Then `ui` cuts the hole.
 - A page gets each key first. A script of ours in a world of its own hears what the page left, and gives it to your app. When a page hangs, your app gets its shortcuts directly.
-- The first page of a new store took 6 to 7 seconds in 2 of 520 tries on the machines of GitHub. The cause is not known.
-- Not tried: two copies of your app that run at the same time, a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
+- The first page of a new store took 6 to 7 seconds in 2 of 520 tries on the machines of GitHub. Perhaps the browser asks the web for something of its own: for widgets that is off, for panels not, as its safety needs it.
+- Copies of your app that run at the same time share one browser for panels, as they have the same stores. Not tried.
+- Not tried: a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
 
 ## Limits
 
