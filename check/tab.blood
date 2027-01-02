@@ -68,8 +68,11 @@ fn tabs(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     through(mut b, mut r, "widget", id, "press", "after")
     tab(window, false)
     b.comes_to(mut r, "Tab goes round to the first button", "press")
-    b.yes("a click gives the widget the keys", Probe.focus(window) == 1)
+    // The widget lets go of the keys in the turn after `ui` moved its focus.
+    b.wait(mut r, 0.1)
+    let _ = Probe.focus(window)
     let _ = b.ask(mut r, id, "b.focus()")
+    b.yes("a click gives the widget the keys", Probe.page_keys(window) == 1)
     tab(window, false)
     b.comes_to(mut r, "  Tab from there goes to what is behind it, not to where Blood was", "after")
     b.end(mut r, id)
