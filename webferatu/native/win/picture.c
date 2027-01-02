@@ -159,7 +159,7 @@ static void step(Shot *x, Slot *s, ULONGLONG now) {
     if (x->phase == BEGINS) {
         if (!s->went && now < x->until) {
             if (!x->again) x->again = now + SILENT;
-            if (now >= x->again) { x->again = now + SILENT; wf_environment_again(s->kind, s->life); }
+            if (now >= x->again) { x->again = now + SILENT; wf_environment_again(s); }
             return;
         }
         if (!s->went) { finish(x, s, NO_ANSWER, NULL, 0); return; }

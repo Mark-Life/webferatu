@@ -3,7 +3,6 @@
 #include <objbase.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <tlhelp32.h>
 
 static const IID UNKNOWN = { 0, 0, 0, { 0xc0, 0, 0, 0, 0, 0, 0, 0x46 } };
 static const IID OPTIONS = { 0x2fde08a8, 0x1e9a, 0x4766, { 0x8c, 0x05, 0x95, 0xa9, 0xce, 0xb9, 0xd1, 0xc5 } };
@@ -77,7 +76,7 @@ static const wchar_t *const ARGUMENTS[KINDS] = {
     (L"--host-resolver-rules=\"MAP * ~NOTFOUND\"" DEAD NO_PICKERS QUIET),
 };
 static const wchar_t *const FOLDERS[KINDS] = { L"web", L"not-local", L"nothing" };
-static Options options[KINDS];
+static Options options[BROWSERS];
 
 typedef HRESULT (STDAPICALLTYPE *Create)(const wchar_t *browser, const wchar_t *folder, void *options, void *when);
 typedef HRESULT (STDAPICALLTYPE *CreateInside)(bool check_running, int kind, const wchar_t *folder, void *options, void *when);
@@ -128,20 +127,21 @@ bool wf_runtime(void) {
 }
 
 // Pages write nothing there, as they are private. But WebView2 wants a folder, one for each command line.
-static bool folder_of(int kind, wchar_t *out, size_t size) {
-    wchar_t home[MAX_PATH], program[MAX_PATH];
+static bool folder_of(int browser, uint32_t n, wchar_t *out, size_t size) {
+    wchar_t home[MAX_PATH], program[MAX_PATH], number[16] = L"";
     DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", home, MAX_PATH);
     if (!len || len >= MAX_PATH || !GetModuleFileNameW(NULL, program, MAX_PATH)) return false;
     wchar_t *name = wcsrchr(program, '\\');
-    return swprintf(out, size, L"%ls\\webferatu\\%ls\\%ls", home, name ? name + 1 : program, FOLDERS[kind]) > 0;
+    if (n) swprintf(number, 16, L"-%u", n + 1);
+    return swprintf(out, size, L"%ls\\webferatu\\%ls\\%ls%ls%ls", home, name ? name + 1 : program, browser < KINDS ? L"" : L"pictures-", FOLDERS[browser % KINDS], number) > 0;
 }
 
-static void *environments[KINDS];
-static bool asked[KINDS];
+static void *environments[BROWSERS];
+static bool asked[BROWSERS];
 
-// How many folders have been tried: one whose browser does not answer stays as it is.
-enum { TRIES = 8 };
-static uint32_t tried[KINDS];
+// Folders of one kind. `asks`: how often a browser was asked for.
+enum { TRIES = 64 };
+static uint32_t asks[BROWSERS];
 
 static void come(int kind, void *environment, bool newest) {
     if (!newest && (environments[kind] || !environment)) return;
@@ -149,7 +149,7 @@ static void come(int kind, void *environment, bool newest) {
     if (environment) { RELEASE(environments[kind]); QUERY(environment, &WF_ENVIRONMENT_10, &environments[kind]); }
     uint64_t lives[256];
     int count = 0;
-    for (Slot *s = wf_slots(); s && count < 256; s = s->next) if (s->kind == kind && (!s->asked_for || (s->again && !s->composition)) && !s->dead) lives[count++] = s->life;
+    for (Slot *s = wf_slots(); s && count < 256; s = s->next) if (wf_browser(s) == kind && (!s->asked_for || (s->again && !s->composition)) && !s->dead) lives[count++] = s->life;
     for (int i = 0; i < count; i++) {
         Slot *s = wf_living(lives[i]);
         if (!s) continue;
@@ -161,74 +161,77 @@ static void come(int kind, void *environment, bool newest) {
 typedef struct { void **table; int kind; uint32_t n; } Come;
 static HRESULT STDMETHODCALLTYPE come_query(Come *c, const IID *iid, void **out) { bool known = IsEqualGUID(iid, &UNKNOWN) || IsEqualGUID(iid, &CAME); *out = known ? c : NULL; return known ? S_OK : E_NOINTERFACE; }
 static ULONG STDMETHODCALLTYPE come_hold(Come *c) { (void)c; return 1; }
-static HRESULT STDMETHODCALLTYPE come_called(Come *c, HRESULT r, void *environment) { come(c->kind, SUCCEEDED(r) ? environment : NULL, c->n == tried[c->kind]); return S_OK; }
+static HRESULT STDMETHODCALLTYPE come_called(Come *c, HRESULT r, void *environment) { come(c->kind, SUCCEEDED(r) ? environment : NULL, c->n == asks[c->kind]); return S_OK; }
 static void *come_table[] = { come_query, come_hold, come_hold, come_called };
-static Come comes[KINDS][TRIES];
+static Come comes[BROWSERS][TRIES];
 
-static wchar_t folders[KINDS][3 * MAX_PATH];
-static void ask(int kind) {
-    wchar_t *folder = folders[kind];
-    uint32_t n = tried[kind];
-    asked[kind] = true;
-    options[kind] = (Options){ options_table, ARGUMENTS[kind] };
-    comes[kind][n] = (Come){ come_table, kind, n };
-    HRESULT r = E_FAIL;
-    if (folder_of(kind, folder, 3 * MAX_PATH)) {
-        size_t len = wcslen(folder);
-        if (n) swprintf(folder + len, 3 * MAX_PATH - len, L"-%u", n + 1);
-        wf_sweep_profiles(folder);
-        r = create ? create(NULL, folder, &options[kind], &comes[kind][n]) : create_inside(true, 0, folder, &options[kind], &comes[kind][n]);
+static wchar_t folders[BROWSERS][3 * MAX_PATH];
+static Come *own(int browser) {
+    for (uint32_t n = 0; n < TRIES; n++) {
+        if (!folder_of(browser, n, folders[browser], 3 * MAX_PATH)) return NULL;
+        if (wf_own_folder(browser, folders[browser])) return &comes[browser][n];
     }
-    if (FAILED(r)) come(kind, NULL, true);
+    return NULL;
 }
 
-void wf_environment(int kind, uint64_t life) {
-    Slot *s = wf_living(life);
-    if (s) s->tries_at = tried[kind];
-    if (asked[kind]) return;
-    if (!environments[kind]) { ask(kind); return; }
-    enum { NOW_AND_THEN = 16 };
-    if (life % NOW_AND_THEN == 0) wf_sweep_profiles(folders[kind]);
-    if (s) wf_begin(s, environments[kind]);
+static void ask(int browser) {
+    asked[browser] = true;
+    options[browser] = (Options){ options_table, ARGUMENTS[browser % KINDS] };
+    Come *c = own(browser);
+    HRESULT r = E_FAIL;
+    asks[browser]++;
+    if (c) {
+        *c = (Come){ come_table, browser, asks[browser] };
+        wf_sweep_profiles(folders[browser]);
+        r = create ? create(NULL, folders[browser], &options[browser], c) : create_inside(true, 0, folders[browser], &options[browser], c);
+    }
+    if (FAILED(r)) come(browser, NULL, true);
 }
 
-void wf_environment_again(int kind, uint64_t life) {
-    Slot *s = wf_living(life);
-    if (!s || s->composition) return;
-    bool first = s->tries_at == tried[kind];
-    if (first && tried[kind] + 1 == TRIES) return;
+void wf_environment(Slot *s) {
+    int b = wf_browser(s);
+    if (!asked[b] && !environments[b]) ask(b);
+    else if (!asked[b]) {
+        enum { NOW_AND_THEN = 16 };
+        if (s->life % NOW_AND_THEN == 0) wf_sweep_profiles(folders[b]);
+        wf_begin(s, environments[b]);
+    }
+    s->tries_at = asks[b];
+}
+
+void wf_environment_again(Slot *s) {
+    int b = wf_browser(s);
+    if (s->composition) return;
     s->again = true;
-    s->tries_at = first ? ++tried[kind] : tried[kind];
-    if (first) ask(kind);
-    else if (!asked[kind] && environments[kind]) { s->again = false; wf_begin(s, environments[kind]); }
+    if (s->tries_at == asks[b]) { wf_disown(b, SILENT_ONE); RELEASE(environments[b]); ask(b); }
+    else if (!asked[b] && environments[b]) { s->again = false; wf_begin(s, environments[b]); }
+    s->tries_at = asks[b];
 }
 
-// Programs with the name of this one share its browser.
-static bool alone(Slot *s) {
-    wchar_t path[MAX_PATH] = L"";
-    PROCESSENTRY32W e = { .dwSize = sizeof e };
-    int n = 0;
-    for (Slot *x = wf_slots(); x; x = x->next) if (x != s && x->kind == s->kind && !x->shut) return false;
-    GetModuleFileNameW(NULL, path, MAX_PATH);
-    const wchar_t *name = wcsrchr(path, '\\');
-    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    for (BOOL more = name && Process32FirstW(all, &e); more; more = Process32NextW(all, &e)) n += !_wcsicmp(e.szExeFile, name + 1);
-    CloseHandle(all);
-    return n == 1;
+void wf_environment_leave(Slot *loud) {
+    int browser = wf_browser(loud);
+    bool some = false;
+    if (!wf_owns(browser, loud->process)) return;
+    wf_disown(browser, KILLED);
+    wf_environment_gone(browser);
+    for (Slot *s = wf_slots(); s; s = s->next) {
+        if (wf_browser(s) != browser || s->composition || s->shut || s->dead) continue;
+        // What the ended one still answers is not for it.
+        s->tries++;
+        some = s->again = true;
+    }
+    if (some && !asked[browser]) ask(browser);
 }
 
-void wf_environment_leave(Slot *s) {
-    enum { VIEW_BROWSER = 37 };
-    int kind = s->kind;
-    UINT32 id = 0;
-    if (s->view) CALL(s->view, VIEW_BROWSER, (void *, UINT32 *), &id);
-    HANDLE browser = id && alone(s) ? OpenProcess(PROCESS_TERMINATE, FALSE, id) : NULL;
-    if (browser) { TerminateProcess(browser, 1); CloseHandle(browser); }
-    if (asked[kind]) return;
-    if (browser) wf_environment_gone(kind);
-    else if (tried[kind] + 1 < TRIES) { tried[kind]++; wf_environment_gone(kind); }
+void *wf_environment_now(int browser) { return environments[browser]; }
+
+void wf_environment_gone(int browser) {
+    if (asked[browser]) return;
+    wf_disown(browser, ENDED);
+    RELEASE(environments[browser]);
 }
 
-void *wf_environment_now(int kind) { return environments[kind]; }
-
-void wf_environment_gone(int kind) { RELEASE(environments[kind]); }
+void wf_environment_rest(int browser) {
+    for (Slot *s = wf_slots(); s; s = s->next) if (wf_browser(s) == browser && !s->shut) return;
+    wf_environment_gone(browser);
+}

@@ -154,7 +154,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     Slot **at = &slots;
     while (*at) at = &(*at)->next;
     *at = s;
-    wf_environment(s->kind, s->life);
+    wf_environment(s);
     return 1;
 }
 

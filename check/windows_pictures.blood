@@ -41,17 +41,24 @@ fn alone(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs 
 
 /// Without a pause in what the page says, also Blood would never have its turn.
 fn without_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let widget = b.show(mut r, "<p>x<script>webferatu.send(1)</script>", webferatu.Options {})
+    let _ = b.until(mut r, widget, 30.0) { w => w is .Message { .. } }
     for (what, script) in [
         ("logs", "const s='x'.repeat(8000);setInterval(()=>{for(let i=0;i<2000;i++)console.log(s)},1)")
         ("asks the web", "let n=0;setInterval(()=>{for(let i=0;i<500;i++)fetch('http://127.0.0.1:9/'+ ++n+'x'.repeat(3000)).catch(()=>{})},1)")
     ] {
+        let beside = b.web.picture("<p>x<script>setInterval(()=>document.body.style.background='#'+Math.random().toString(16).slice(2,8),50)</script>", webferatu.Options {}, webferatu.Shot { within: 15.0 })
         let from = ui.WindowHost.now_ns()
-        let p = b.picture(mut r, "<p>x<script>$script</script>", webferatu.Options {}, webferatu.Shot { within: 20.0 })
+        let p = b.picture(mut r, "<p>x<script>$script</script>", webferatu.Options {}, webferatu.Shot { within: 8.0 })
         let took = (ui.WindowHost.now_ns() - from) / 1000000
         b.yes("a page that $what without end is ended: $took ms", p.end == .Stopped { why: .Hung } && took < 15000)
         let next = b.picture(mut r, "<p>x", webferatu.Options {}, webferatu.Shot {})
         b.is("  and the next one comes", "End.Ready", "${next.end}")
+        let other = b.picture_from(mut r, beside) ?? nothing()
+        b.yes("  a picture at the same time has an answer: ${other.end}", other.end != .Now)
+        b.is("  a widget does not feel it", "2", b.ask(mut r, widget, "return 2"))
     }
+    b.end(mut r, widget)
 }
 
 /// An app with one widget that is closed and opened again: the browser has stayed.

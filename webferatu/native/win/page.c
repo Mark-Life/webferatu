@@ -214,7 +214,7 @@ static void failed(Slot *s, void *sender, void *args, uint32_t data) {
     enum { BROWSER, PAGE_PROCESS, SILENT };
     int kind = -1;
     CALL(args, FAILED_KIND, (void *, int *), &kind);
-    if (kind == BROWSER) wf_environment_gone(s->kind);
+    if (kind == BROWSER && wf_owns(wf_browser(s), s->process)) wf_environment_gone(wf_browser(s));
     if (kind == BROWSER || kind == PAGE_PROCESS) stop(s, CRASHED);
     else if (kind == SILENT && !s->hung && !s->dead) { s->hung = true; if (!s->asked) s->asked = GetTickCount64(); wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); }
 }
@@ -345,6 +345,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     if (view) QUERY(view, &WF_VIEW_22, &s->view);
     RELEASE(view);
     if (!s->view) { stop(s, CRASHED); return; }
+    wf_own_browser(s);
     set_up(s);
     CALL(s->controller, CONTROLLER_OWN_SCALE, (void *, BOOL), FALSE);
     wf_listen(s->view, VIEW_ON_NAVIGATION, s->life, goes);
@@ -392,12 +393,13 @@ void wf_begin(Slot *s, void *environment) {
 void wf_shut(Slot *s, bool keep) {
     if (s->shut) return;
     s->shut = true;
-    for (Slot *x = wf_slots(); x; x = x->next) if (x != s && x->kind == s->kind && !x->shut) keep = false;
-    if (keep && s->controller) wf_keep(s->kind, wf_environment_now(s->kind), wf_keeper_parent());
+    for (Slot *x = wf_slots(); x; x = x->next) if (x != s && wf_browser(x) == wf_browser(s) && !x->shut) keep = false;
+    keep = keep && s->controller && wf_keep(wf_browser(s), wf_environment_now(wf_browser(s)), wf_keeper_parent());
     void *p = profile(s);
     if (s->controller) CALL(s->controller, CONTROLLER_CLOSE, (void *));
     if (p) CALL(p, PROFILE_DELETE, (void *));
     RELEASE(p);
+    if (!keep) wf_environment_rest(wf_browser(s));
 }
 
 void wf_end(Slot *s) {
