@@ -226,7 +226,7 @@ The window says that it is in use, so a cursor would blink in a field and the pa
 
 Between two looks the page gets two frames, and at least 4 looks must be the same. Without that, a busy machine takes a page that had no time to move for one at rest.
 
-Windows follows the same steps in `native/win/picture.c`. There the developer tools of Chromium tell of the requests, and take the picture.
+Windows follows the same steps in `native/win/picture.c`. There the developer tools of Chromium tell of the requests, and take the picture. Linux does in `native/linux/shot.c`, in a helper process: WebKitGTK tells of each request, and `screen.c` stands in for a screen where there is none.
 
 We look at the picture, not at the scripts: a canvas, WebGL and CSS move in different ways, but all of them change what is seen. Only animations of CSS are asked for as well: macOS 26 does not show them in such a small picture. Another way is to wait for two frames after the load. That shows a chart in the middle of its first movement.
 
@@ -353,7 +353,7 @@ act ──> queue ──> find the name ──> bring into view ──> show the
 |---|---|---|
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
 | `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, questions of a page, files and downloads in a folder of its own, what an agent sees of a page and a person pointing at it, an agent acting in it while a person types beside it, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
-| `tools/picture.sh` | macOS | The command: what it writes, its exit codes, that it never writes over the page, an endless page, and that it is no app in the Dock. On other systems: that it says no |
+| `tools/picture.sh` | each system | The command: what it writes, its exit codes, that it never writes over the page, and an endless page. On macOS that it is no app in the Dock, on the others pages that talk without end, and on Linux all of it without a screen |
 | `check FOLDER` | Windows, a free screen | Widgets and panels there, with real input and pictures of the screen: see docs/windows.md |
 | `check FOLDER` | Linux, an X server | The same there: see docs/linux.md |
 | `check --window` | macOS, a free screen | Slider, wheel, link, dialog, a video. Round corners: only in its pictures, for a person to look at |

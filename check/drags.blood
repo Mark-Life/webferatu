@@ -172,7 +172,7 @@ fn sought(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id
     b.wait(mut r, 0.3)
     Probe.site_go_on()
     b.is("  an agent waits for it", gone("you have not seen this page yet: look first"), b.came(mut r, id, one))
-    b.web.go(id, .To { address: "http://127.0.0.1:9/" })
-    b.yes("  one that fails", b.till(mut r) { b => b.web.page(id).trouble is .Some(_) })
+    b.web.go(id, .To { address: "http://127.0.0.1:${Probe.site_port()}/" })
+    b.fails(mut r, "  one that fails", .NoServer, id)
     b.is("  nothing is there", "there is no page", b.finds(mut r, id, "tea", .Next))
 }

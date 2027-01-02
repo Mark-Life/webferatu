@@ -6,7 +6,7 @@ HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/b
 
 ## State
 
-Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon. Widgets, their pictures and panels on [Windows](docs/windows.md) too, but there no agent can look at a panel or act in it yet. On [Linux](docs/linux.md) widgets, without pictures and panels.
+Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets and their pictures on [Windows](docs/windows.md) and [Linux](docs/linux.md) too. Panels on macOS and Windows, but on Windows no agent can look at one or act in it yet.
 
 ## Quick start
 
@@ -220,7 +220,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `BadAddress`, `NoPage` | No address of a page. A file, not a page |
 | `Halted`, `Other` | Stopped before there was a page. Something else, in the words of macOS |
 
-With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself.
+With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself. Before macOS 27, WebKit shows an empty page without a `trouble` for a port that browsers refuse, such as 9.
 
 Three limits. Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there. "Open Link in New Window" does nothing when its menu was open for more than 5 seconds. `loading` can stay true after a page went to an address like `vscode:`.
 
@@ -424,13 +424,13 @@ Theme, network and the most height come from `Options`. Nothing is higher than 1
 
 One answer comes for each picture, also when the page crashes or hangs or your window closes, but not after `web.close(id)`. After it the page and its process are gone.
 
-A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. WebKit does not tell the end of such a request, only that of a frame that was there for about 0.1 seconds or longer and then removed.
+A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. On macOS WebKit does not tell the end of such a request, only that of a frame that was there for about 0.1 seconds or longer and then removed.
 
 On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page takes about 0.8 seconds, one with Chart.js from the web 1.8 to 1.9. The first of all takes 0.1 more. Their processes have 16 and 30 MB.
 
 ### From the command line
 
-For an agent in any app. It opens no window, is not in the Dock and does not take the keys.
+For an agent in any app. On Linux it works on a server without a screen too. It opens no window, is not in the Dock and does not take the keys.
 
 ```sh
 blood build webferatu.picture.main -o webferatu-picture

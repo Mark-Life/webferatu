@@ -37,12 +37,12 @@ enum { SHIFT = 1 << 0, CONTROL = 1 << 2, ALT = 1 << 3, SUPER = 1 << 26, BUTTON_1
     F(int, gdk_cairo_get_clip_rectangle, (void *, Box *)) F(void, gdk_error_trap_push, (void)) \
     F(void *, cairo_image_surface_create, (int, int, int)) F(void, cairo_surface_destroy, (void *)) F(void, cairo_surface_flush, (void *)) F(void, cairo_surface_set_device_scale, (void *, double, double)) \
     F(uint8_t *, cairo_image_surface_get_data, (void *)) F(int, cairo_image_surface_get_stride, (void *)) F(int, cairo_surface_status, (void *)) \
-    F(void *, cairo_create, (void *)) F(void, cairo_destroy, (void *)) F(void, cairo_set_operator, (void *, int)) F(void, cairo_set_source_rgba, (void *, double, double, double, double)) \
+    F(int, cairo_surface_write_to_png_stream, (void *, int (*)(void *, const uint8_t *, unsigned), void *)) F(void *, cairo_create, (void *)) F(void, cairo_destroy, (void *)) F(void, cairo_set_operator, (void *, int)) F(void, cairo_set_source_rgba, (void *, double, double, double, double)) \
     F(void, cairo_rectangle, (void *, double, double, double, double)) F(void, cairo_clip, (void *)) F(void, cairo_paint, (void *)) \
     F(void *, g_type_class_ref, (unsigned long)) F(Object *, g_object_ref_sink, (Object *)) F(Object *, g_object_ref, (Object *)) F(void, g_object_unref, (Object *)) F(void, g_object_set, (Object *, const char *, ...)) \
     F(unsigned long, g_signal_connect_data, (Object *, const char *, Hook, void *, Hook, int)) F(unsigned, g_signal_handlers_disconnect_matched, (Object *, int, unsigned, uint32_t, void *, void *, void *)) \
-    F(unsigned, g_timeout_add, (unsigned, int (*)(void *), void *)) F(unsigned, g_unix_fd_add, (int, int, int (*)(int, int, void *), void *)) F(int, g_source_remove, (unsigned)) \
-    F(void *, g_bytes_new, (const void *, size_t)) F(void, g_bytes_unref, (void *)) F(void, g_free, (void *)) F(void, g_error_free, (Error *)) F(const char *, g_get_user_cache_dir, (void)) \
+    F(unsigned, g_timeout_add, (unsigned, int (*)(void *), void *)) F(unsigned, g_timeout_add_full, (int, unsigned, int (*)(void *), void *, void *)) F(unsigned, g_unix_fd_add, (int, int, int (*)(int, int, void *), void *)) F(int, g_source_remove, (unsigned)) \
+    F(void *, g_bytes_new, (const void *, size_t)) F(void, g_bytes_unref, (void *)) F(const void *, g_bytes_get_data, (void *, size_t *)) F(void, g_free, (void *)) F(void, g_error_free, (Error *)) F(const char *, g_get_user_cache_dir, (void)) F(const char *, g_get_user_runtime_dir, (void)) \
     F(void *, g_variant_new_parsed, (const char *, ...)) \
     F(Object *, webkit_web_context_new_with_website_data_manager, (Object *)) F(unsigned long, webkit_website_data_manager_get_type, (void)) F(void, webkit_web_context_set_sandbox_enabled, (Object *, int)) F(void, webkit_web_context_set_cache_model, (Object *, int)) F(Object *, webkit_web_view_get_website_data_manager, (Object *)) \
     F(void, webkit_website_data_manager_set_network_proxy_settings, (Object *, int, void *)) F(void *, webkit_network_proxy_settings_new, (const char *, const char *const *)) F(void, webkit_network_proxy_settings_free, (void *)) \
@@ -63,7 +63,8 @@ enum { SHIFT = 1 << 0, CONTROL = 1 << 2, ALT = 1 << 3, SUPER = 1 << 26, BUTTON_1
     F(void, webkit_policy_decision_ignore, (Object *)) F(void, webkit_policy_decision_use, (Object *)) F(void, webkit_permission_request_deny, (Object *)) F(void, webkit_file_chooser_request_cancel, (Object *)) F(void, webkit_authentication_request_cancel, (Object *)) F(void, webkit_color_chooser_request_cancel, (Object *)) F(void, webkit_download_cancel, (Object *)) F(Object *, webkit_download_get_web_view, (Object *)) \
     F(unsigned, webkit_option_menu_get_n_items, (Object *)) F(void *, webkit_option_menu_get_item, (Object *, unsigned)) F(void, webkit_option_menu_activate_item, (Object *, unsigned)) F(void, webkit_option_menu_close, (Object *)) \
     F(const char *, webkit_option_menu_item_get_label, (void *)) F(int, webkit_option_menu_item_is_enabled, (void *)) F(int, webkit_option_menu_item_is_group_label, (void *)) F(int, webkit_option_menu_item_is_selected, (void *)) \
-    F(char *, jsc_value_to_string, (Object *)) F(char *, jsc_value_to_json, (Object *, unsigned)) F(int, jsc_value_is_undefined, (Object *))
+    F(Object *, webkit_web_resource_get_response, (Object *)) F(unsigned, webkit_uri_response_get_status_code, (Object *)) \
+    F(char *, jsc_value_to_string, (Object *)) F(void *, jsc_value_to_string_as_bytes, (Object *)) F(char *, jsc_value_to_json, (Object *, unsigned)) F(int, jsc_value_is_undefined, (Object *))
 
 // Hidden: else the libraries would find these in place of their own functions.
 #define WF_DECLARE(R, name, args) extern __attribute__((visibility("hidden"))) R (*name) args;

@@ -57,9 +57,15 @@ static void saved(Object *store, Object *result, void *data) {
     free(data);
     Error *e = NULL;
     void *filter = webkit_user_content_filter_store_save_finish(store, result, &e);
-    if (e) g_error_free(e);
     if (filter) made[w.kind] = filter;
-    if (!wf_lives(w.p) || w.p->n != w.n) return;
+    bool lives = wf_lives(w.p) && w.p->n == w.n;
+    if (lives && !filter) {
+        char why[1000];
+        snprintf(why, sizeof why, "webferatu: a page needs its guards, and WebKit could not write them into %s/webferatu: %s", g_get_user_cache_dir(), e && e->message ? e->message : "");
+        wf_line(w.p, "error", why);
+    }
+    if (e) g_error_free(e);
+    if (!lives) return;
     if (filter) webkit_user_content_manager_add_filter(w.p->manager, filter);
     w.then(w.p, filter != NULL);
 }
