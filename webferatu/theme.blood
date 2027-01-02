@@ -30,7 +30,7 @@ pub fn Theme.of(dark: bool, t: ui.Theme) -> Theme {
         Var { name: "foreground", value: hex(t.text) }
         Var { name: "card", value: hex(t.surface) }
         Var { name: "card-foreground", value: hex(t.text) }
-        Var { name: "muted", value: hex(t.surface) }
+        Var { name: "muted", value: toward(t.surface, t.text, 0.08) }
         Var { name: "muted-foreground", value: hex(t.muted) }
         Var { name: "border", value: hex(t.border) }
         Var { name: "input", value: hex(t.border) }
@@ -62,14 +62,30 @@ pub fn Theme.set(mut t: Theme, name: str, value: str) {
 fn luma(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
 
 fn hex(c: ui.Color) -> str {
-    let digits = "0123456789abcdef"
+    let s = solid([ui.linear_to_srgb_u8(c.r), ui.linear_to_srgb_u8(c.g), ui.linear_to_srgb_u8(c.b)])
+    if c.a < 1.0 { push_byte(mut s, (c.a * 255.0).round().to_u8()) }
+    s
+}
+
+/// `from`, with a share of `to`: seen on `from`, but still quiet.
+fn toward(from: ui.Color, to: ui.Color, share: f32) -> str {
+    solid([step(from.r, to.r, share), step(from.g, to.g, share), step(from.b, to.b, share)])
+}
+
+fn step(from: f32, to: f32, share: f32) -> u8 {
+    let start = ui.linear_to_srgb_u8(from).to_f32()
+    (start + (ui.linear_to_srgb_u8(to).to_f32() - start) * share).round().to_u8()
+}
+
+fn solid(bytes: Vec<u8>) -> str {
     let s = "#"
-    for v in [c.r, c.g, c.b, c.a] {
-        let b = if v == c.a && s.len() == 7 { (v * 255.0).round().to_u8() } else { ui.linear_to_srgb_u8(v) }
-        s.push(digits[(b >> 4).to_u64()..(b >> 4).to_u64() + 1])
-        s.push(digits[(b & 15).to_u64()..(b & 15).to_u64() + 1])
-    }
-    if c.a >= 1.0 { s[0..7].clone() } else { s }
+    for b in bytes { push_byte(mut s, b) }
+    s
+}
+
+fn push_byte(mut s: str, b: u8) {
+    let digits = "0123456789abcdef"
+    for d in [(b >> 4).to_u64(), (b & 15).to_u64()] { s.push(digits[d..d + 1]) }
 }
 
 /// What the app has behind its widgets.

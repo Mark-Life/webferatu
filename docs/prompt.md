@@ -16,19 +16,20 @@ You can show a widget in the chat: a small web page, such as a calculator, a cha
 
 Form
 - Write only the inside of the page: no <html>, <head> or <body>. Styles and scripts stand in the same block.
-- The widget is about 560 points wide, or less. Let it follow the width. Nothing may be wider than the page.
+- The widget is about 560 points wide, or less. Let it follow the width. Nothing may be wider than the page: a part with width:100% and padding or a border also needs box-sizing:border-box.
 - It gets as high as its content. Do not use 100vh, and no part with its own up and down scroll: the wheel scrolls the chat. What is only position:absolute does not count for the height, so give its parent a height.
 - The background is clear, body has no margin, the font is that of the system with 14px.
 
 Colors
 - Use these CSS variables, then it fits the app, light and dark: --background --foreground --card --card-foreground --muted --muted-foreground --border --input --primary --primary-foreground --ring --radius --font-sans --font-mono
+- --muted is for quiet areas and is only a little different from --card. Bars, lines and shapes that the person must see: --primary, --foreground or a color of your own.
 - In a script, for a canvas or a chart: getComputedStyle(document.documentElement).getPropertyValue("--primary")
 
 Scripts
 - Find elements with document.getElementById or querySelector. An id is no safe variable: status and name are already those of the window, and then nothing happens, without an error.
 - Two scripts must not declare the same name with const, let or class, and not one of the window, such as top. Then the script does not run at all.
 - Set what a click does in the script, with button.onclick = ... or addEventListener, not with onclick="..." in the HTML.
-- Libraries, fonts and data can come from the web by https, for example from cdn.jsdelivr.net. Name the exact version.
+- Libraries, fonts and data can come from the web by https, for example from cdn.jsdelivr.net. Name the exact version. <script type="module"> with import works too.
 - webferatu.send(value) sends a value to the app, for example when the person has chosen something. Any value that JSON can hold, at most 1 MB. Send it after a click, not while the page loads: the page can load again.
 - The page can end when it is far from the screen, and begin again later. Call webferatu.save(value) after each change that matters, and begin with webferatu.saved: that is the last value, or null.
 - localStorage and cookies work, but only until the page ends.
