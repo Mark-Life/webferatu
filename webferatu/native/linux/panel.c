@@ -41,6 +41,8 @@ static bool is_address(const char *a) {
     return true;
 }
 
+// How often a load that WebKit cut off by itself is tried again.
+enum { TRIES = 5 };
 static int trouble_of(const Error *e) {
     const char *of = g_quark_to_string(e->domain);
     if (!strcmp(of, "g-resolver-error-quark")) { enum { FOR_NOW = 1 }; return e->code == FOR_NOW ? OFFLINE : NO_NAME; }
@@ -153,7 +155,7 @@ static int look(void *data) { Page *p = wf_page((uint32_t)(uintptr_t)data); if (
 void wf_go(Page *p, int how, const char *to) {
     enum { SOON = 100 };
     Panel *q = p->panel;
-    q->spent = true; q->halt = false; q->tries = 0;
+    q->spent = true; q->halt = false; q->tries = how == HALT ? TRIES : 0;
     wf_goes_away(p, how == HALT);
     q->doubted = false;
     if (how != HALT) q->stays = false;
@@ -266,7 +268,7 @@ static int fails(Object *view, int event, const char *address, Error *e, Page *p
     bool old = q->load != q->begun && (trouble == HALTED || !q->wanted || !address || strcmp(address, q->wanted));
     if (event == COMMITTED || old) { wf_changed(p); return 1; }
     // After a no to a certificate, WebKit can cut off the next try by itself, before it looks at the certificate.
-    enum { CUT_OFF = 19, TRIES = 5 };
+    enum { CUT_OFF = 19 };
     bool cut = event == STARTED && e->code == CUT_OFF && !strcmp(g_quark_to_string(e->domain), "g-io-error-quark");
     if (cut && q->wanted && q->sent == q->load && q->tries < TRIES) { q->tries++; load(p, q->wanted); return 1; }
     q->begun = q->load; q->quiet = false;
