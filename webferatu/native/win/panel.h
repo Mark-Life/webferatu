@@ -49,8 +49,8 @@ typedef struct Panel {
     bool late;
     // Seconds since the app asked its browser for something and heard nothing. 0: it waits for nothing.
     int waits;
-    // It was asked for with other arguments already.
-    bool turned;
+    // `sent_back`: how often its browser did not take it, as that runs with other arguments. `stands`: how often in a row it gave no answer at the end of the wait.
+    int sent_back, stands;
     // `muted`: the app wants no more questions of this page. `quiet`: it goes away, so no more dialogs.
     bool muted, quiet;
     // When a click has had its window or its link.

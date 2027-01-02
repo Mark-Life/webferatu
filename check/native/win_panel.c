@@ -1,5 +1,6 @@
 // Windows: the page of a panel, its process, its keys, and windows that nobody asked for.
 #include "../../webferatu/native/win/panel.h"
+#include <winhttp.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -146,4 +147,39 @@ uint32_t check_panel_browser(uint64_t h, uint32_t what) {
     bool good = p && (what == ENDS ? TerminateProcess(p, 1) : still && still(p) >= 0);
     if (p) CloseHandle(p);
     return good;
+}
+
+// As if a proxy were set in Windows. Only our own question hears it: nothing is written, and the browser asks for itself.
+static BOOL WINAPI some_proxy(WINHTTP_CURRENT_USER_IE_PROXY_CONFIG *set) {
+    static const wchar_t ALL[] = L"127.0.0.1:9";
+    *set = (WINHTTP_CURRENT_USER_IE_PROXY_CONFIG){ .lpszProxy = GlobalAlloc(GPTR, sizeof ALL) };
+    if (set->lpszProxy) memcpy(set->lpszProxy, ALL, sizeof ALL);
+    return TRUE;
+}
+void check_proxy(uint32_t on) {
+    BYTE *me = (BYTE *)GetModuleHandleW(NULL);
+    IMAGE_NT_HEADERS *head = (void *)(me + ((IMAGE_DOS_HEADER *)me)->e_lfanew);
+    DWORD at = head->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+    void *asks = (void *)GetProcAddress(GetModuleHandleW(L"winhttp.dll"), "WinHttpGetIEProxyConfigForCurrentUser"), *ours = (void *)some_proxy;
+    for (IMAGE_IMPORT_DESCRIPTOR *d = (void *)(me + at); at && d->Name; d++)
+        for (void **f = (void **)(me + d->FirstThunk); *f; f++) {
+            DWORD was;
+            if (*f != (on ? asks : ours) || !VirtualProtect(f, sizeof *f, PAGE_READWRITE, &was)) continue;
+            *f = on ? ours : asks;
+            VirtualProtect(f, sizeof *f, was, &was);
+        }
+}
+
+uint32_t check_past_proxies(uint64_t h) {
+    enum { BROWSER = 37, COMMAND_LINE = 60 };
+    struct { USHORT size, most; wchar_t *text; wchar_t room[8000]; } line = { 0 };
+    uint32_t id = 0;
+    Slot *s = panel(h);
+    if (!s || !s->view) return 0;
+    CALL(s->view, BROWSER, (void *, uint32_t *), &id);
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id);
+    LONG (NTAPI *query)(HANDLE, int, void *, ULONG, ULONG *) = (void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
+    bool read = p && query && query(p, COMMAND_LINE, &line, sizeof line - sizeof *line.room, NULL) >= 0;
+    if (p) CloseHandle(p);
+    return read && line.text ? wcsstr(line.text, L"--no-proxy-server") ? 1 : 2 : 0;
 }

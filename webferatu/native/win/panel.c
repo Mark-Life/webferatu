@@ -90,7 +90,7 @@ static void load(Slot *s, const wchar_t *address) {
     if (!to) return;
     clear(s);
     bool good = wf_for_pages(to);
-    if (good) { p->loading = true; set(&p->coming, wf_copy(to)); good = SUCCEEDED(CALL(s->view, VIEW_NAVIGATE, (void *, const wchar_t *), to)); p->expects += good; }
+    if (good) { p->loading = true; set(&p->coming, wf_copy(to)); good = SUCCEEDED(CALL(s->view, VIEW_NAVIGATE, (void *, const wchar_t *), to)); p->expects += good; if (good) wf_waits(s); }
     else CALL(s->view, VIEW_STOP, (void *));
     if (!good) { fails(s, BAD_ADDRESS, 0, to); return; }
     wf_changed(s);
@@ -117,10 +117,10 @@ static void go(Slot *s, int how, const wchar_t *to) {
         return;
     }
     p->spent = GetTickCount64(); p->halt = false;
-    if (how != HALT) wf_waits(s);
     wf_goes_away(s, how == HALT);
     // In the same process nothing else would begin.
     if (s->hung && how != HALT) {
+        wf_waits(s);
         p->next_how = how;
         set(&p->next_to, wf_copy(to));
         wf_tool(s, L"", L"Page.crash", L"{}", NULL, 0);
@@ -136,6 +136,7 @@ static void go(Slot *s, int how, const wchar_t *to) {
         case RELOAD:
             if ((p->lost && !p->failing) || (p->loading && p->coming)) { wchar_t *again = wf_copy(p->lost ? p->lost : p->coming); load(s, again ? again : L""); free(again); return; }
             p->loading = true; p->expects++;
+            wf_waits(s);
             if (p->lost) set(&p->coming, wf_copy(p->lost));
             clear(s);
             CALL(s->view, VIEW_RELOAD, (void *));
@@ -143,10 +144,10 @@ static void go(Slot *s, int how, const wchar_t *to) {
         case BACK:
             // The page that an address of the app has hidden is still there.
             if (p->trouble && p->alive) { clear(s); show(s); break; }
-            if (has(s, VIEW_CAN_BACK)) { clear(s); CALL(s->view, VIEW_BACK, (void *)); }
+            if (has(s, VIEW_CAN_BACK)) { clear(s); wf_waits(s); CALL(s->view, VIEW_BACK, (void *)); }
             break;
         default:
-            if (has(s, VIEW_CAN_FORWARD)) { clear(s); CALL(s->view, VIEW_FORWARD, (void *)); }
+            if (has(s, VIEW_CAN_FORWARD)) { clear(s); wf_waits(s); CALL(s->view, VIEW_FORWARD, (void *)); }
     }
     wf_changed(s);
 }
@@ -268,6 +269,7 @@ static void differs(Slot *s, void *sender, void *args, uint32_t data) { (void)se
 static void moved(Slot *s, void *sender, void *args, uint32_t data) {
     (void)sender; (void)data;
     BOOL other = TRUE;
+    s->panel->waits = 0;
     CALL(args, 3, (void *, BOOL *), &other);
     if (!other && s->panel->expects) { s->panel->expects = 0; s->panel->loading = false; set(&s->panel->coming, NULL); }
     if (!other) { s->panel->quiet = false; set(&s->panel->here, wf_take(s->view, VIEW_SOURCE)); }
@@ -369,7 +371,8 @@ static void begins(Slot *s, void *result, void *json, uint32_t data) {
     (void)result; (void)json; (void)data;
     Panel *p = s->panel;
     if (p->open) return;
-    p->open = true; p->turned = false; p->waits = 0;
+    wf_environment_opened();
+    p->open = true; p->sent_back = p->waits = 0;
     if (p->clears) { wf_empty_store(s); return; }
     let_open(p, s->view);
     if (p->wanted && *p->wanted) { wchar_t *to = wf_copy(p->wanted); load(s, to ? to : L""); free(to); return; }
@@ -378,9 +381,13 @@ static void begins(Slot *s, void *result, void *json, uint32_t data) {
 }
 
 bool wf_panel_turns(Slot *s, HRESULT r) {
-    if (r != HRESULT_FROM_WIN32(ERROR_INVALID_STATE) || s->panel->turned) return false;
-    s->panel->turned = true;
-    wf_environment_other(s);
+    // A browser that is ending still refuses, and then goes. WebView2 itself takes other arguments only some 100 ms after it was asked with the first.
+    enum { WITH_THE_RIGHT_ONES = 3, TRIES = 8 };
+    Panel *p = s->panel;
+    if (r != HRESULT_FROM_WIN32(ERROR_INVALID_STATE)) return false;
+    if (++p->sent_back > TRIES) { p->sent_back = 0; wf_environment_opened(); return false; }
+    if (p->sent_back == WITH_THE_RIGHT_ONES + 1) wf_environment_other(s);
+    else { s->asked_for = false; wf_panel_later(s); }
     return true;
 }
 

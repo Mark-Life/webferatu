@@ -191,6 +191,7 @@ static bool has_proxy(int browser) { return browser % KINDS != NOTHING; }
 static bool waits[BROWSERS];
 // The browser of the panels can still run with what it was started with, also by another copy of the app, and takes no page with other arguments.
 static bool turned;
+static uint32_t turns[BROWSERS];
 static void start(int browser) {
     static wchar_t arguments[BROWSERS][2000];
     waits[browser] = false;
@@ -218,10 +219,10 @@ static bool panels_open(void) { for (Slot *s = wf_slots(); s; s = s->next) if (s
 
 void wf_environment(Slot *s) {
     int b = wf_browser(s);
+    uint32_t turn = wf_proxy_turn();
     // What is open stays in its browser. The next page gets a new one, and the next panel when no other is open, as all share one folder.
-    static bool old[BROWSERS];
-    if (wf_network_changed()) for (int i = 0; i < BROWSERS; i++) if (has_proxy(i)) old[i] = true;
-    for (int i = 0; i < BROWSERS; i++) if (old[i] && (i != PANELS || !panels_open())) { old[i] = false; wf_environment_gone(i); }
+    if (has_proxy(b) && turns[b] != turn && (b != PANELS || !panels_open())) wf_environment_gone(b);
+    if (!asked[b] && !environments[b]) turns[b] = turn;
     if (!asked[b] && !environments[b]) ask(b);
     else if (!asked[b]) {
         enum { NOW_AND_THEN = 16 };
@@ -265,7 +266,13 @@ void wf_environment_silent(Slot *s) {
 void wf_environment_other(Slot *s) {
     s->asked_for = false;
     if (s->tries_at == asks[PANELS]) { turned = !turned; wf_environment_gone(PANELS); }
-    wf_environment(s);
+    wf_panel_later(s);
+}
+
+void wf_environment_opened(void) {
+    enum { OF_NO_TURN = UINT32_MAX };
+    if (turned) turns[PANELS] = OF_NO_TURN;
+    turned = false;
 }
 
 void *wf_environment_now(int browser) { return environments[browser]; }

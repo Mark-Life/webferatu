@@ -57,6 +57,8 @@ pub extern service Probe {
     fn kill(window: u64) -> u32 = "check_kill"
     fn process(window: u64) -> u32 = "check_process"
     /// That of the panel, on Windows. 0: ends it, 1: it stands still. Gives 1 when done.
+    /// The browser of the panel, on Windows: it was told that there is no proxy.
+    fn past_proxies(window: u64) -> u32 = "check_past_proxies"
     fn panel_browser(window: u64, what: u32) -> u32 = "check_panel_browser"
     fn alive(pid: u32) -> u32 = "check_alive"
     fn where(window: u64, what: u32) -> f32 = "check_where"

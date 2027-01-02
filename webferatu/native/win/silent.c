@@ -74,16 +74,19 @@ HANDLE wf_begins_call(Slot *s) {
 void wf_ends_call(HANDLE clock) { if (clock) DeleteTimerQueueTimer(NULL, clock, INVALID_HANDLE_VALUE); }
 
 static void gives_up(Slot *s) {
-    enum { SURE = 400 };
+    // A browser can be busy once.
+    enum { SURE = 400, IN_A_ROW = 3 };
     Panel *p = s->panel;
     DWORD_PTR nothing;
     HWND h = window_of(s);
     bool still = h && !SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, SURE, &nothing) && IsWindow(h);
+    p->stands = still ? p->stands + 1 : 0;
+    if (p->open && !still) { p->waits = 0; return; }
+    if (p->waits <= LIMIT) return;
     p->waits = 0;
-    if (p->open && !still) return;
     wf_line(s, "error", "webferatu: the browser gave no answer for 20 seconds");
     // Each page in it hears that it has ended.
-    if (still) end_browser(s);
+    if (p->stands >= IN_A_ROW) end_browser(s);
     if (!p->open) wf_panel_gives_up(s);
 }
 
@@ -98,10 +101,10 @@ static void CALLBACK look(HWND hwnd, UINT m, UINT_PTR id, DWORD t) {
         if (s && s->owes) wf_stand_again(s);
         s = wf_living(lives[i]);
         // Turns are counted, not time: a computer that slept is not a silent browser. A question holds the page.
-        if (s && s->panel && s->panel->waits && !s->panel->questions && ++s->panel->waits > LIMIT) gives_up(s);
+        if (s && s->panel && s->panel->waits && !s->panel->questions && ++s->panel->waits > LIMIT - 2) gives_up(s);
     }
 }
 
 void wf_look_again(void) { if (!timer) timer = SetTimer(NULL, 0, 1000, look); }
 
-void wf_waits(Slot *s) { s->panel->waits = 1; wf_look_again(); }
+void wf_waits(Slot *s) { s->panel->waits = 1; s->panel->stands = 0; wf_look_again(); }
