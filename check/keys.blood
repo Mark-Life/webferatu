@@ -36,7 +36,8 @@ fn keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     Probe.key(window, 27, 53, 0)
     b.yes("Escape gives the keys back", b.until_true(mut r) { Probe.focused(window) == 0 })
     Probe.key(window, 107, 40, 1)
-    b.yes("cmd-K with the keys in Blood", b.till(mut r) { b => b.page.searched == 4 })
+    let _ = b.till(mut r) { b => b.page.searched >= 4 }
+    b.is("cmd-K with the keys in Blood", "4", "${b.page.searched}")
     Probe.key(window, 97, 0, 1)
     b.yes("control: and cmd-A", b.till(mut r) { b => b.page.edited == 1 })
     b.yes("the widget has the keys again", Probe.focus(window) == 1 && Probe.focused(window) == 1)
@@ -46,4 +47,26 @@ fn keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     b.yes("no key goes round: ${Probe.deepest()} deep", Probe.deepest() == 1)
     b.is("a keyboard with C where J is without Command: C stays, K goes to the app", "0 107", "${Probe.dvorak(99)} ${Probe.dvorak(107)}")
     b.end(mut r, id)
+    takes_no_keys(mut b, mut r, window)
+}
+
+/// A script of a page asks for the keys while the person is in Blood.
+fn takes_no_keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for (act, by_tab) in [("a.focus()", true), ("a.select()", false)] {
+        let id = b.show(mut r, "<style>input{display:block;width:200px;height:30px}</style><input id=a value=words><input id=b>", webferatu.Options {})
+        b.is("a script does $act, and the field has the focus of the page", "\"a\"", b.ask(mut r, id, "$act;return document.activeElement.id"))
+        b.wait(mut r, 0.4)
+        b.yes("  the keys stay in Blood", Probe.focused(window) == 0)
+        let _ = b.ask(mut r, id, "a.blur()")
+        if by_tab { tab(window, false); b.comes_to(mut r, "  Tab goes to the button before it", "press"); tab(window, false) } else { for kind in [0u32, 2] { Probe.button(window, 60.0, 90.0, kind) } }
+        b.becomes(mut r, "  the person comes by ${if by_tab { "Tab" } else { "a click" }}", "\"a\"", id, ON)
+        b.yes("  the widget has the keys", b.until_true(mut r) { Probe.focused(window) == 1 })
+        let _ = b.ask(mut r, id, "b.focus()")
+        Probe.key(window, 120, 7, 0)
+        b.becomes(mut r, "  now a script may go on to the next field", "\"x\"", id, "return b.value")
+        Probe.key(window, 27, 53, 0)
+        b.yes("  Escape gives the keys back", b.until_true(mut r) { Probe.focused(window) == 0 })
+        b.is("  and $act does not take them again", "\"a\" 0", "${b.ask(mut r, id, "$act;await new Promise(d=>setTimeout(d,300));return document.activeElement.id")} ${Probe.focused(window)}")
+        b.end(mut r, id)
+    }
 }

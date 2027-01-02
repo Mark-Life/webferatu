@@ -25,5 +25,7 @@ blood build my.app.main -o "$out/webferatu-example"
 for p in stream preview beside demo check picture; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
 sh tools/picture.sh "$out/webferatu-picture"
 if [ "$(uname)" = Darwin ]; then sh tools/check.sh "$out/webferatu-check"; fi
+# It opens a window, and reads another program: on a computer of GitHub that disturbs nobody.
+if [ "$(uname)" = Darwin ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then sh tools/tree.sh "$out/webferatu-check"; fi
 if [ -n "$window" ]; then sh tools/linux.sh "$(realpath "$out")/webferatu-check"; fi
 echo "gate: passed"

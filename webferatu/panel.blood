@@ -105,6 +105,7 @@ pub fn Widgets.fill<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
         }
         return
     }
+    if STOPS { v.stack(key, ui.Box { w: .Fill, h: .Fill, style: round }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, .Fill, round); stops(mut v, .Fill) }; return }
     if !UNDER { v.surface_styled(key, SURFACES + id.n, .Fill, .Fill, round); return }
     let ground = if w.tabs[i].shown { v.style(ui.Style { radius: w.tabs[i].panel.radius, vibrancy: true }) } else { round }
     v.col(key, ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, .Fill, round) }
@@ -243,6 +244,7 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
     match move note {
         .Page { page } => { w.tabs[i].page = move page; w.told.push(Event { id, what: .Page }) }
         .Key { letter, code, mods } => w.key(letter, code, mods)
+        .Left { back } => w.left_by = .Some(Stop { n, end: !back })
         .Began => w.tabs[i].lines.clear()
         .Saw { ticket, png, width, height, text, cut, silent, look } => { w.looked(i, look); w.saw(i, ticket, move png, width, height, move text, cut, silent) }
         .Picked { found } => if w.tabs[i].picking || found is .Some(_) { w.picked(i, move found) }

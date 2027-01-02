@@ -10,8 +10,15 @@ bool wf_keeps_keys(WKWebView *p, BOOL on) {
     return true;
 }
 
+void wf_deaf(WKWebView *p, BOOL on) {
+    SEL set = NSSelectorFromString(@"_setIgnoresNonWheelEvents:");
+    if ([p respondsToSelector:set]) ((void (*)(id, SEL, BOOL))[p methodForSelector:set])(p, set, on);
+}
+
 @implementation WFBrowser (Agent)
 - (void)agent:(NSEvent *)e {
+    bool lift = self.dragged && !self.picked;
+    if (lift) wf_deaf(self, NO);
     switch (e.type) {
         case NSEventTypeLeftMouseDown: [super mouseDown:e]; break;
         case NSEventTypeLeftMouseUp: [super mouseUp:e]; break;
@@ -29,6 +36,7 @@ bool wf_keeps_keys(WKWebView *p, BOOL on) {
         case NSEventTypeKeyUp: [super keyUp:e]; break;
         default: break;
     }
+    if (lift) wf_deaf(self, YES);
     if (e.type != NSEventTypeKeyDown && e.type != NSEventTypeKeyUp) [self owes:e.type == NSEventTypeRightMouseDown];
 }
 // The menu of a right click comes some time after WebKit has handled it.

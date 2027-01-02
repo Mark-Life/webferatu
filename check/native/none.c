@@ -42,6 +42,9 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_doing(void) { return 0; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
+void check_move(uint64_t h, float x, float y) {}
+void check_hand(uint64_t h, float x, float y) {}
+float check_outline(uint64_t h, uint32_t what) { return -1; }
 uint32_t check_guard_keychain(void) { return 0; }
 uint32_t check_keys_given(void) { return 0; }
 uint32_t check_ready(uint64_t h, uint32_t n) { return 0; }
@@ -72,6 +75,12 @@ uint32_t check_footprint(uint32_t pid) { return 0; }
 uint32_t check_without_names(uint32_t on) { return 0; }
 uint32_t check_answers_for_keychain(uint64_t h) { return 0; }
 void check_lost_key(uint64_t h, uint32_t n) {}
+void check_mark(uint64_t h, const uint8_t *s, size_t len) {}
+void check_insert(uint64_t h, const uint8_t *s, size_t len) {}
+uint32_t check_method(void) { return 0; }
+uint32_t check_tree(uint32_t pid) { return 0; }
+void check_ask_caret(uint64_t h) {}
+float check_caret(uint32_t what) { return -1; }
 uint32_t check_menu_bar(uint32_t on) { return 0; }
 uint32_t check_drags(void) { return 0; }
 uint32_t check_drag_ways(uint64_t h) { return 0; }

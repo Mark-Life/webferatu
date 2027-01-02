@@ -25,7 +25,7 @@ fn Widgets.selects(mut w: Widgets, i: u64, on: bool) -> bool {
 fn Widgets.unselected(mut w: Widgets, i: u64) {
     if w.selected != w.list[i].id.n { return }
     w.selected = 0
-    w.told.push(Event { id: w.list[i].id, what: .Selected { text: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0 } })
+    w.told.push(Event { id: w.list[i].id, what: .Selected { text: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0, site: "" } })
 }
 
 /// `ui`: a field has selected text now. True when that must go, as a widget has a newer one.
