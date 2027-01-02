@@ -21,6 +21,8 @@ let id = web.picture(html, webferatu.Options {}, webferatu.Shot { width: 640.0, 
 | It was not ready in time | With the addresses that had no answer |
 | Errors, and addresses that did not load | Each once, 10 of each at most |
 
+![examples/preview: the first answer goes back to the model with its error, the second is shown](preview.png)
+
 It knows nothing of how the page looks: for that give `png` to a model that can see. `show` opens a widget with the same page and options, as high as the picture at once.
 
 | Field of `Shot` | Default | |
