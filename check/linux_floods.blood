@@ -9,6 +9,9 @@ const LOUD: [(str, str, bool); 4] = [
     ("does so in short words", "for(let i=0;i<1000;i++)door.postMessage('x'.repeat(900))", false)
 ]
 
+/// The limit is 1024 MB of the helper's own memory. `Probe.linux` also counts what it shares, 115 to 117 MB here.
+const UNDER_LIMIT: u32 = 1200
+
 /// Says much, but never more than can be read.
 const HONEST: str = "<p>x<script>let n=0;setInterval(()=>{for(let i=0;i<10;i++)webferatu.send({n,s:'x'.repeat(90000)});n++},50)</script>"
 
@@ -54,7 +57,7 @@ fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
         let (most, from) = (0u32, ui.WindowHost.now_ns())
         while b.web.stopped(id) is .None && ui.WindowHost.now_ns() - from < 15000000000 { b.wait(mut r, 0.1); most = std.num.max(most, Probe.linux(window, 0, "")) }
         let ended = b.web.stopped(id) == .Some(.Crashed)
-        b.yes("a page that $name without end: ended $ended after ${(ui.WindowHost.now_ns() - from) / 1000000} ms, its helper had at most $most MB", most > 0 && most < 2500 && (ended || (!around && most < 1100)))
+        b.yes("a page that $name without end: ended $ended after ${(ui.WindowHost.now_ns() - from) / 1000000} ms, its helper had at most $most MB", most > 0 && most < 2500 && (ended || (!around && most < UNDER_LIMIT)))
         b.yes("  the app hears why", !ended || b.count(id, { w => if w is .Console { text, .. } { text.contains("was ended") } else { false } }) == 1)
         b.is("  the calm one beside it goes on", "1", b.ask(mut r, calm, "return 1"))
         let said = b.ask(mut r, honest, "return n>0")
