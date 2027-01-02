@@ -1,0 +1,78 @@
+/// For Linux: a widget there is a picture in the page of `ui`, so its mouse and its keys come to `ui` too.
+namespace webferatu
+
+/// `wait`: until the next clock of the app, in milliseconds. `due`: one has rung already. `blind`: some clocks are known only to the runner.
+@derive(Copy)
+struct Clocks { wait: u64, due: bool = false, blind: bool = false, scripted: bool = false }
+
+/// The longest time in which such a clock is not looked at.
+const BLIND: u64 = 30
+
+/// The longest wait at all. How long the app wants it to be at most (`set_idle_wait_ms`), only the runner knows.
+const REST: u64 = 100
+
+/// How many events the runner takes at once (`PER_WINDOW_EVENT_CAP` in `ui`).
+const FULL: u64 = 64
+
+/// A kind of event that `ui` does not know, and so passes over.
+const FILLER: u64 = 0
+
+/// Reads the input before `ui` does. The widgets take what is theirs, and `ui` gets the rest. False: it has nothing to read.
+/// `ui` has no place where an app could look at its input first, so this waits in place of the runner, as long as that would.
+fn Widgets.hears<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>) -> bool needs { Engine, ui.WindowHost } {
+    if w.window == 0 || w.list.is_empty() { return true }
+    let began = ui.WindowHost.now_ns()
+    let clocks = clocks(mut r, began, w.ran_at)
+    if clocks.scripted { return true }
+    if w.heard.is_empty() { w.heard = Vec.filled(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }) }
+    let wait = if w.left.is_empty() { clocks.wait } else { 0 }
+    loop {
+        let count = ui.WindowHost.poll(w.window, wait, mut w.heard)
+        for i in 0..Engine.hear(w.window, mut w.heard, count) { w.left.push(w.heard[i]) }
+        if count == 0 || w.left.len() >= 2 * FULL { break }
+        wait = 0
+    }
+    let now = ui.WindowHost.now_ns()
+    let rang = clocks.due || (clocks.wait > 0 && now >= began + clocks.wait * 1_000_000) || (clocks.blind && now >= w.ran_at + BLIND * 1_000_000)
+    if w.left.is_empty() && !rang { r.sample_clock(); return false }
+    w.ran_at = now
+    // The runner reads once more. It is given as much as it takes, so an event that came just now stays for the next time.
+    for i in 0..FULL {
+        if i < w.left.len() {
+            let e = w.left[i]
+            let _ = ui.WindowHost.post_event(w.window, e.kind.to_u64(), e.mods.to_u64(), e.a.to_i64(), e.b.to_i64())
+        } else {
+            let _ = ui.WindowHost.post_event(w.window, FILLER, 0, 0, 0)
+        }
+    }
+    let rest: Vec<ui.engine.HostEvent> = []
+    for i in FULL..w.left.len() { rest.push(w.left[i]) }
+    w.left = move rest
+    r.wake_now()
+    true
+}
+
+fn clocks<WinId: std.Copy + std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, now: u64, ran_at: u64) -> Clocks {
+    let c = Clocks { wait: if r.open_count() > 1 { ui.app.ACTIVE_WAIT_MS } else { REST }, blind: !r.sh.everies.is_empty() || r.open_count() > 1 }
+    c.rings(r.sh.wakeup(), now)
+    if c.blind { c.wait = std.num.min(c.wait, BLIND) }
+    for a in r.sh.ats { if a.deadline_ns > ran_at { c.rings(.At { deadline_ns: a.deadline_ns }, now) } }
+    for i in 0..r.open_count() {
+        let leased = r.take_slot(i)
+        if move leased is .Some(lw) {
+            // Its input comes from a script, which is not for us.
+            if lw.sh.mode is ui.SurfaceMode.Headless { c.scripted = true }
+            if lw.session.scene.next_deadline_ns() is .Some(due) { c.rings(.At { deadline_ns: due }, now) }
+            if lw.session.scene.wants_frame_now() { c.wait = std.num.min(c.wait, ui.app.ACTIVE_WAIT_MS) }
+            if lw.session.has_work() || lw.sh.has_pending_submit() { c.wait = 0 }
+            r.restore_slot(i, move lw)
+        }
+    }
+    c
+}
+
+fn Clocks.rings(mut c: Clocks, at: ui.Wakeup, now: u64) {
+    let wait = ui.Wakeup.wait_ms(at, now, c.wait)
+    if wait == 0 && !(at is .Idle) { c.due = true }
+    c.wait = wait
+}

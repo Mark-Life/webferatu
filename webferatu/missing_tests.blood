@@ -1,4 +1,4 @@
-/// Where no engine is, as on Linux, each widget and picture tells it, and the app goes on.
+/// Where no engine is, each widget and picture tells it, and the app goes on.
 namespace webferatu
 
 layer Missing: Engine {
@@ -20,6 +20,7 @@ layer Missing: Engine {
     fn ground(_at: Spot, _color: Option<ui.Color>) -> () { () }
     fn settle(_window: u64, _near: bool, _again: f32) -> () { () }
     fn waits(_window: u64, _on: bool) -> () { () }
+    fn hear(_window: u64, mut _events: [ui.engine.HostEvent], count: u64) -> u64 { count }
     fn unfocus(_window: u64) -> () { () }
     fn next(_window: u64) -> Option<(u32, Note)> { .None }
 }

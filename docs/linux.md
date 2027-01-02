@@ -1,0 +1,115 @@
+# Linux
+
+The widgets run in WebKitGTK 4.1, which most systems have or can install. Your code stays the same. It works on X11 and on Wayland.
+
+![Widgets in the demo on Linux, dark](linux.png)
+
+## What the computer needs
+
+| | Package on Debian and Ubuntu | Without it |
+|---|---|---|
+| WebKitGTK 4.1, version 2.42 or later | `libwebkit2gtk-4.1-0` | Each widget says `NotSupported`, and a line in its console tells why |
+| `/usr/bin/bwrap` | `bubblewrap` | Widgets work, but without the sandbox of WebKit: see [Security](#security) |
+
+To build your app you need nothing more than `ui` needs: no headers of GTK or WebKit.
+
+## What works
+
+| | Linux |
+|---|---|
+| HTML, `Fit` and the other heights, theme, messages, `run`, console | as on macOS |
+| Mouse, keys, links, wheel, round corners, menus and dialogs of `ui` above, copy and paste | as on macOS |
+| The list of a `<select>` | drawn inside the page |
+| Files, other pages, camera, new windows, downloads, questions like `alert` | refused |
+| Print, a field to choose a file or a color | nothing opens, and for the two fields the console says so |
+| `network`, `localhost` | as on macOS |
+| Crash, hang, `reload`, pages far from the screen end | as on macOS |
+| Pictures: `picture`, `picture_of`, the command | `.Stopped { why: .NotSupported }` |
+| Panels | `.Stopped { why: .NotSupported }` |
+| The text that a person selected, as an event | never comes |
+
+## How
+
+```
+your app                                     helper: your program, started a second time
+  ui draws the page                            WebKitGTK draws each widget into memory
+    a widget is an image in it  <── pixels ──    no window of it is ever on the screen
+  ui hears mouse and keys       ── events ──>  the page gets them as from GTK
+```
+
+- A widget is an image in the page of `ui`. So it cannot stand beside its place in a scroll, and all that `ui` draws later lies above it.
+- The helper is your own program again. It stops before your `main` and ends with the last widget. So your app itself never loads GTK, and a crash there does not reach it.
+- `ui` has no door for an input that is not for it. So on Linux `Widgets.next` reads the input of the window first, keeps what is for a widget, and gives the rest to `ui` in the same order.
+
+## Security
+
+- **Without `bwrap` there is no sandbox.** Widgets go on, and the console of the first one gets this line: `webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit`. A page still cannot read files or leave its place. But one that breaks WebKit itself can then do all that the user can. Some systems forbid such sandboxes even when `bwrap` is installed: this is tried once, and the same line comes.
+- The helper gets only the part of your app's environment that GTK, WebKit and the drivers need: the screen, `HOME`, `PATH`, language, fonts, proxy and the like. So an API key there does not reach the pages. An address of a proxy with a password in it does.
+- `localhost: false` also covers the names that `/etc/hosts` gives to this computer, such as `ip6-localhost`, `localhost.localdomain`, and its own name.
+- All widgets share one network process. What a page stores is its own, in memory only.
+- A page that talks faster than it can be read is ended when the helper needs more than 1 GB: `Stopped { why: .Crashed }`, and an error in its console. Above 3 GB the helper ends, and all widgets of the window are told `Crashed`.
+
+## Numbers
+
+AMD EPYC 9645, no graphics card: `ui` and WebKit draw with the processor (lavapipe, llvmpipe), in a window of 1200 x 800 on Xvfb. Debian 13, WebKitGTK 2.54.3. 2 or 3 runs of 8 seconds, other work on the machine. 100 % is one core.
+
+| | Processor | New pictures in a second |
+|---|---|---|
+| 1 widget at rest | 0.2 to 0.6 % | |
+| 10 widgets at rest | 1.5 to 2 % | |
+| 1 that moves, 300 x 150 | 90 to 104 % | 58 to 60 |
+| 1 that moves, 1100 x 700 | 227 to 298 % | 44 to 55 |
+| 1 that moves, just out of sight | 1 % | |
+
+Where it goes, for the small one that moves:
+
+| | Of one core |
+|---|---|
+| `ui` draws the whole window again, in software | 46 to 50 % |
+| WebKit puts the page together, in software | about 24 % |
+| `ui`, its own thread | 14 to 15 % |
+| The helper copies the picture | 7 to 9 % |
+| The picture goes to the screen | 6 to 8 % |
+
+`ui` alone, with one text that changes as often, takes 72 %. So the widget is not what costs most. A graphics card would take over the first two lines: about 30 % would stay. That is a calculation, not a measurement.
+
+| From a move of the mouse to the new color on the screen, 80 moves in each run | Middle | 9 of 10 are under |
+|---|---|---|
+| A button of `ui` | 5 to 6 ms | 12 to 17 ms |
+| A box in a widget | 21 to 27 ms | 28 to 42 ms |
+
+Memory, shared parts counted once:
+
+| | MB |
+|---|---|
+| The helper | 62 to 92 |
+| The network process, for all widgets | 46 to 54 |
+| The process of a page | 83 to 145 |
+| 10 pages with text, with the network process | 889 to 934 |
+
+Each page is a process of its own, as on macOS, so a broken one does not touch the others. On macOS such a process takes about 20 MB. Only the pages near the screen run, and no more than 10 when those near the screen are fewer: `web.keep_loaded(4)` ends the far ones sooner.
+
+## Limits
+
+- Chinese, Japanese and other input methods do not work in a widget, nor does dropping something on it.
+- A wheel that goes sideways is not heard, as `ui` does not pass it on. Shift and the wheel scrolls sideways.
+- `ui` does not say when a key comes up. So for a page each key comes up at once: a game that waits for a held key does not work.
+- No list for `<datalist>` and no calendar for a date field. The value can be typed.
+- Light or dark, as a page asks for it with `prefers-color-scheme`, is one for all widgets of a window.
+- A widget is at most 32000 pixels high.
+- `devicePixelRatio` is always 1. Text and shapes are sharp at other scales, a `srcset` image takes the small file.
+- While a window waits, it wakes up 10 times a second.
+- A real graphics card, touch, pen and screen readers: not tried. Wayland: tried by hand in weston only, with mouse, keys, copy and paste.
+
+## License
+
+WebKitGTK and GTK are under the LGPL 2.1 or later (parts of WebKit under BSD). They are loaded while the program runs, and none of their files is here or in your program. So your own license stays free. If you ship these libraries with your app, you must add their license and source, the person must be able to put in another version, and your terms may not forbid to take the app apart for that. WebKitGTK brings more libraries, such as GStreamer, ICU and libsoup: each has a license of its own. This is no legal advice.
+
+## Test
+
+```
+webferatu-check FOLDER            all, in a window of an X server, with real mouse and keys. Its pictures go into FOLDER
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets or apart
+```
+
+`tools/linux.sh PROGRAM` runs all of it with `xvfb-run`, without a screen and without a window manager (`openbox` swallows some quick clicks). The gate on GitHub does so too. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).

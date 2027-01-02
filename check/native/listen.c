@@ -89,6 +89,7 @@ uint32_t check_listen(void) {
 
 // Only for Windows: here `check --lag` measures.
 uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
+uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) { return 0; }
 uint32_t check_windows(void) { return 0; }
 void check_ticks(uint64_t h) {}
 uint32_t check_busy(void) { return 0; }

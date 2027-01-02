@@ -1,0 +1,20 @@
+// What this system cannot do yet: each says so, or its `open` has said it before.
+#include <stddef.h>
+#include <stdint.h>
+
+void webferatu_stay(uint64_t window, uint32_t n) {}
+void webferatu_unselect(uint64_t window, uint32_t n) {}
+void webferatu_wait(double seconds) {}
+void webferatu_waits(uint64_t window, uint32_t on) {}
+
+// No panels: `webferatu_browse` answers 0, "not supported".
+uint32_t webferatu_browse(uint64_t window, uint32_t n, const uint8_t *store, size_t store_len, const uint8_t *browser, size_t browser_len, const uint8_t *address, size_t len) { return 0; }
+void webferatu_go(uint64_t window, uint32_t n, uint32_t how, const uint8_t *address, size_t len) {}
+void webferatu_forget(const uint8_t *store, size_t len) {}
+void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) {}
+void webferatu_pick(uint64_t window, uint32_t n, uint32_t on) {}
+void webferatu_reply(uint64_t window, uint32_t n, uint32_t question, uint32_t how, const uint8_t *text, size_t len) {}
+void webferatu_act(uint64_t window, uint32_t n, uint32_t ticket, uint32_t read, uint32_t asks, uint32_t kind, float x, float y, float a, float b, const uint8_t *text, size_t len) {}
+void webferatu_allow(uint64_t window, uint32_t n, uint32_t ticket, uint32_t yes) {}
+void webferatu_hands(uint64_t window, uint32_t n, uint32_t how) {}
+void webferatu_stop_file(uint64_t window, uint32_t n, uint32_t question) {}
