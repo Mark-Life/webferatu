@@ -183,6 +183,9 @@ WKWebViewConfiguration *wf_configuration(WFSlot *slot);
 // What locks the crypto keys that pages of this store keep. Without it WebKit puts one into the keychain of the person.
 void wf_keep_keys(WKWebsiteDataStore *s, NSData *key);
 WKContentWorld *wf_world(void);
+// The body of an async function. For WebKit a script of an app is a click of the person, so the page could copy or open things with it. Not one from here, since macOS 13.3.
+void wf_js(WKWebView *p, NSString *js, NSDictionary *with, WKFrameInfo *f, WKContentWorld *world, void (^then)(id, NSError *));
+void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id));
 bool wf_app_shortcut(NSEvent *e, uint32_t *letter);
 
 // guard.m

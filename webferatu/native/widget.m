@@ -210,12 +210,12 @@ void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len
     s.page.appearance = look(dark);
     // The picture has the old colors.
     [s uncover];
-    [s when_ready:^{ [me.page callAsyncJavaScript:@"let s=document.getElementById('webferatu-theme');if(!s){s=document.createElement('style');s.id='webferatu-theme';document.head.prepend(s)}s.textContent=css" arguments:@{ @"css": sheet } inFrame:nil inContentWorld:wf_world() completionHandler:nil]; }];
+    [s when_ready:^{ wf_js(me.page, @"let s=document.getElementById('webferatu-theme');if(!s){s=document.createElement('style');s.id='webferatu-theme';document.head.prepend(s)}s.textContent=css", @{ @"css": sheet }, nil, wf_world(), nil); }];
 } }
 
 void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len) { @autoreleasepool {
     WFSlot *s = wf_widget(window, n); NSString *value = wf_text(json, len); __weak WFSlot *me = s;
     [s when_ready:^{
-        [me.page callAsyncJavaScript:@"webferatu.onmessage?.(JSON.parse(value))" arguments:@{ @"value": value } inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) { if (e && me && !me.dead) wf_line(me, @"error", wf_problem(e)); }];
+        wf_js(me.page, @"webferatu.onmessage?.(JSON.parse(value))", @{ @"value": value }, nil, WKContentWorld.pageWorld, ^(id r, NSError *e) { if (e && me && !me.dead) wf_line(me, @"error", wf_problem(e)); });
     }];
 } }

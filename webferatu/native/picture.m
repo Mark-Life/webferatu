@@ -104,14 +104,14 @@ void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
     wf_forget_frames(self.slot);
     if (!self.slot.ready) { [self in:EVERY do:^{ [self watch]; }]; return; }
     if (self.drawn && !self.there) { self.there = CACurrentMediaTime(); [self in:AT_MOST do:^{ [self take:TIME_UP]; }]; }
-    [self.slot.page callAsyncJavaScript:OWN_JS "if(draws)await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
-     "return own('readyState')!=='complete'||own('fonts').status!=='loaded'?0:own('getAnimations').call(document).some(a=>a.playState==='running'&&a.timeline===own('timeline'))?1:2" arguments:@{ @"draws": @(self.slot.room != nil) } inFrame:nil inContentWorld:wf_world() completionHandler:^(NSNumber *now, NSError *e) {
+    wf_js(self.slot.page, OWN_JS "if(draws)await new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
+     "return own('readyState')!=='complete'||own('fonts').status!=='loaded'?0:own('getAnimations').call(document).some(a=>a.playState==='running'&&a.timeline===own('timeline'))?1:2", @{ @"draws": @(self.slot.room != nil) }, nil, wf_world(), ^(NSNumber *now, NSError *e) {
         if (self.last || self.done || !self.slot || self.slot.dead) return;
         self.loaded = now.intValue;
         if (!self.loaded) { [self in:EVERY do:^{ [self watch]; }]; return; }
         if (self.drawn) { [self settle]; return; }
         [self snapshot:@(MIN(LOOK, NSWidth(self.slot.box.bounds))) then:^(CGImageRef i) { [self compare:i moves:now.intValue == 1]; }];
-    }];
+    });
 }
 // A chart that grows in has its last form by then. To compare pictures, as below, costs too much while a page scrolls.
 - (void)settle {
@@ -146,7 +146,7 @@ void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
     if (self.drawn) { self.done = true; self.drawn(); return; }
     WFSlot *s = self.slot;
     [self in:ANSWERS do:^{ [self end:NO_ANSWER png:nil size:NSZeroSize]; }];
-    [s.page callAsyncJavaScript:LAST_JS arguments:@{ @"color": self.color, @"dark": @([s.page.appearance.name isEqual:NSAppearanceNameDarkAqua]) } inFrame:nil inContentWorld:wf_world() completionHandler:^(id found, NSError *e) {
+    wf_js(s.page, LAST_JS, @{ @"color": self.color, @"dark": @([s.page.appearance.name isEqual:NSAppearanceNameDarkAqua]) }, nil, wf_world(), ^(id found, NSError *e) {
         if (self.done || !self.slot || self.slot.dead) return;
         NSArray *a = [found isKindOfClass:NSArray.class] ? found : @[@[], @255, @255, @255];
         for (NSString *what in a[0]) wf_missing(self.slot, what);
@@ -154,7 +154,7 @@ void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *)) {
         [self snapshot:nil then:^(CGImageRef i) {
             if (self.covered) { self.done = true; self.covered(i, a, size); } else [self encode:i on:a size:size why:why];
         }];
-    }];
+    });
 }
 - (void)encode:(CGImageRef)i on:(NSArray *)color size:(NSSize)size why:(int)why {
     if (!i) { [self end:NO_ANSWER png:nil size:NSZeroSize]; return; }

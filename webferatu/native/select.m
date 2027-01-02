@@ -17,7 +17,7 @@ NSString *const WF_SELECT_JS =
 - (void)selected:(NSArray *)a {
     bool some = [a[0] length] > 0;
     if (some && !self.selecting && !self.pressed && (!self.touched || (self.answered && CACurrentMediaTime() - self.answered > 1))) {
-        [self.page evaluateJavaScript:@"refused()" inFrame:nil inContentWorld:wf_world() completionHandler:nil];
+        wf_js(self.page, @"refused()", nil, nil, wf_world(), nil);
         return;
     }
     self.selecting = some;
@@ -26,5 +26,5 @@ NSString *const WF_SELECT_JS =
 @end
 
 void webferatu_unselect(uint64_t window, uint32_t n) { @autoreleasepool {
-    [wf_widget(window, n).page evaluateJavaScript:@"unselect()" inFrame:nil inContentWorld:wf_world() completionHandler:nil];
+    wf_js(wf_widget(window, n).page, @"unselect()", nil, nil, wf_world(), nil);
 } }

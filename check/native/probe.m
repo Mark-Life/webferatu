@@ -157,6 +157,7 @@ static NSPasteboard *general(id k, SEL s) { return own; }
 static NSPasteboard *named(id k, SEL s, NSPasteboardName name) { return [name isEqual:NSPasteboardNameGeneral] ? own : by_name(k, s, name); }
 void check_own_clipboard(void) { @autoreleasepool {
     own = [NSPasteboard pasteboardWithUniqueName];
+    if (by_name) return;
     by_name = (NSPasteboard *(*)(id, SEL, NSPasteboardName))method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(pasteboardWithName:)), (IMP)named);
     method_setImplementation(class_getClassMethod(NSPasteboard.class, @selector(generalPasteboard)), (IMP)general);
 } }

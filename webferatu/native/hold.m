@@ -61,7 +61,7 @@ enum { AT_MOST = 200 };
     self.giving = false;
     self.pressed = pressed;
     __weak WFSlot *me = self;
-    [p evaluateJavaScript:@"1" inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) { [me pass_next]; }];
+    wf_js(p, @"", nil, nil, wf_world(), ^(id r, NSError *e) { [me pass_next]; });
 }
 
 // Until the next page begins there is only the picture, and this view stands for the page.
