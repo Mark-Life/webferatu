@@ -113,7 +113,7 @@ These would open a window of Windows or Edge that your app could not answer, so 
 
 - The clicks and keys of an agent go to the page through the developer tools of Chromium. So the mouse and the keys of the person stay where they are: who types in your app goes on typing there. For the page they count as those of a person (`isTrusted`).
 - `Command` and `Control` are both the Control key, and `Option` is Alt. So `Command+K` from your agent works on both systems.
-- `Cannot` also for `Shift+Delete`, `Control+Insert` and `Shift+Insert`, which cut, copy and paste here.
+- `Cannot` also for `Shift+Delete`, which cuts here.
 - No key goes on to the browser when the page leaves it, as `Control+P` would.
 - What a page opens with a click of the agent, such as the list of a `<select>` or a color window, is stopped. If the page hides it from that guard, its window is closed as soon as it is there, and the act says `Cannot`. The person can see it for a moment.
 - While an act runs, the page does not hear the mouse of the person move. A click or a key of the person goes through, and stops the agent.
