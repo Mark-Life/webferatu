@@ -54,7 +54,8 @@ fn new_window(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.
     b.page.gone = false
     for _ in 0..5u64 { b.turn(mut r) }
     b.yes("another one is open", r.is_open(ui.app.MAIN) && r.window_handle(ui.app.MAIN) != first)
-    b.is("the widget runs in it", "\"more\"", b.ask(mut r, id, "return b.textContent"))
+    // On Windows a new browser process can take more than 5 seconds to start.
+    b.is("the widget runs in it", "\"more\"", b.ask_within(mut r, id, "return b.textContent", 30.0))
     b.end(mut r, id)
 }
 

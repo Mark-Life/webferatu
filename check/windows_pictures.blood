@@ -1,0 +1,115 @@
+/// Pictures on Windows: the rules of `pictures.blood`, and what only WebView2 can get wrong.
+namespace webferatu.check
+
+const ENDLESS: str = "<p>x<script>setTimeout(()=>{for(;;);},100)</script>"
+
+fn pictures_on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
+    let host = "127.0.0.1:${Probe.listen()}"
+    rest(mut b, mut r, host)
+    late_data(mut b, mut r, host, 1)
+    live(mut b, mut r)
+    alone(mut b, mut r, host)
+    all_end(mut b, mut r, host)
+    browser_stays(mut b, mut r)
+    without_end(mut b, mut r)
+    without_window(mut b, mut r, host)
+    b.is("no page is left", "0", "${Probe.unseen(0)}")
+    let p = b.picture(mut r, LOOKS, webferatu.Options { theme: webferatu.Theme.dark() }, webferatu.Shot { scale: 2.0 })
+    std.sys.Fs.write("$folder/picture.png", p.png) catch { std.sys.IoError { .. } => b.yes("a picture to look at", false) }
+}
+
+/// The guards hold also where nobody looks, and frames and workers are heard.
+fn alone(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = Probe.windows()
+    let port = host[10..host.len()]
+    let frame = b.picture(mut r, "<iframe src='http://$host/frame'></iframe><p id=t>x<script>onmessage=e=>t.textContent=e.data</script>", webferatu.Options {}, webferatu.Shot { within: 8.0 })
+    b.is("a frame of another site is heard to its end", "End.Ready", "${frame.end}")
+    let worker = b.picture(mut r, "<body style='margin:0;height:50px;background:#f00'><script>const w=new Worker(URL.createObjectURL(new Blob([\"fetch('http://$host/wait=2').then(()=>postMessage(1))\"])));w.onmessage=()=>document.body.style.background='#0f0'</script>", webferatu.Options {}, webferatu.Shot {})
+    b.is("so is a worker", "End.Ready $GREEN", "${worker.end} ${Probe.pixel(worker.png, 300, 25)}")
+    let gave_up = b.picture(mut r, "<p>x<script>const a=new AbortController;fetch('http://$host/never',{signal:a.signal}).catch(()=>{});setTimeout(()=>a.abort(),300)</script>", webferatu.Options {}, webferatu.Shot { within: 8.0 })
+    b.is("a request that the page gave up is over", "End.Ready 0", "${gave_up.end} ${gave_up.missing.len()}")
+    let unread = b.picture(mut r, "<p>x<script>fetch('http://$host/svg').then(r=>console.log(r.ok))</script>", webferatu.Options {}, webferatu.Shot { within: 8.0 })
+    b.is("an answer that the page does not read is one", "End.Ready true, ", "${unread.end} ${all(unread.console)}${all(unread.open)}")
+    let _ = hits()
+    let near = b.picture(mut r, "<p>x<script>for(const h of ['127.0.0.1','localhost','localhost.'])fetch('http://'+h+':$port/guard').catch(()=>{})</script>", webferatu.Options { localhost: false }, webferatu.Shot {})
+    b.is("without this computer nothing comes to it", "End.Ready ", "${near.end} ${hits()}")
+    b.is("  and it says so", "3", "${near.missing.len()}")
+    let tries = b.picture(mut r, "<p>x<input type=file id=i><script>print();i.click();self.showOpenFilePicker?.().catch(()=>{});navigator.credentials.get({publicKey:{challenge:new Uint8Array(16)}}).catch(e=>console.log(e.name));open('https://example.com/');setTimeout(()=>location='https://example.com/',50)</script>", webferatu.Options {}, webferatu.Shot {})
+    b.is("no window, no panel, no other page", "End.Ready 0", "${tries.end} ${Probe.windows()}")
+    b.yes("  a passkey is refused: ${all(tries.console)}", all(tries.console).contains("NotAllowedError"))
+}
+
+/// Without a pause in what the page says, also Blood would never have its turn.
+fn without_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let widget = b.show(mut r, "<p>x<script>webferatu.send(1)</script>", webferatu.Options {})
+    let _ = b.until(mut r, widget, 30.0) { w => w is .Message { .. } }
+    for (what, script) in [
+        ("logs", "const s='x'.repeat(8000);setInterval(()=>{for(let i=0;i<2000;i++)console.log(s)},1)")
+        ("asks the web", "let n=0;setInterval(()=>{for(let i=0;i<500;i++)fetch('http://127.0.0.1:9/'+ ++n+'x'.repeat(3000)).catch(()=>{})},1)")
+    ] {
+        let beside = b.web.picture("<p>x<script>setInterval(()=>document.body.style.background='#'+Math.random().toString(16).slice(2,8),50)</script>", webferatu.Options {}, webferatu.Shot { within: 15.0 })
+        let from = ui.WindowHost.now_ns()
+        let p = b.picture(mut r, "<p>x<script>$script</script>", webferatu.Options {}, webferatu.Shot { within: 8.0 })
+        let took = (ui.WindowHost.now_ns() - from) / 1000000
+        b.yes("a page that $what without end is ended: $took ms", p.end == .Stopped { why: .Hung } && took < 15000)
+        let next = b.picture(mut r, "<p>x", webferatu.Options {}, webferatu.Shot {})
+        b.is("  and the next one comes", "End.Ready", "${next.end}")
+        let other = b.picture_from(mut r, beside) ?? nothing()
+        b.yes("  a picture at the same time has an answer: ${other.end}", other.end != .Now)
+        b.is("  a widget does not feel it", "2", b.ask(mut r, widget, "return 2"))
+    }
+    b.end(mut r, widget)
+}
+
+/// An app with one widget that is closed and opened again: the browser has stayed.
+fn browser_stays(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let most: u64 = 0
+    for _ in 0..8u64 {
+        let id = b.show(mut r, "<p>x<script>webferatu.send(1)</script>", webferatu.Options {})
+        let from = ui.WindowHost.now_ns()
+        let _ = b.until(mut r, id, 30.0) { w => w is .Message { .. } }
+        most = std.num.max(most, (ui.WindowHost.now_ns() - from) / 1000000)
+        b.end(mut r, id)
+        b.wait(mut r, 1.5)
+    }
+    b.yes("the only widget, opened 8 times with a rest between: the slowest took $most ms", most < 4000)
+}
+
+/// Nothing hangs, and nothing stays.
+fn all_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, host: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let huge = b.picture(mut r, "<style>body{height:200000px;background:#0f0}</style>x", webferatu.Options { height: .Fit { most: 1e9 } }, webferatu.Shot {})
+    b.is("the most that one can be", "720 x 16000 of 200000, End.Ready", size(huge))
+    b.is("  painted to its end", "$GREEN", "${Probe.pixel(huge.png, 700, 15999)}")
+    b.yes("  and it says that it is cut", huge.cut())
+    let turns = b.turns
+    let from = ui.WindowHost.now_ns()
+    let hung = b.picture(mut r, ENDLESS, webferatu.Options {}, webferatu.Shot { within: 2.0 })
+    let took = (ui.WindowHost.now_ns() - from) / 1000000
+    b.yes("an endless script: an answer without a picture, in time: $took ms", hung.png.is_empty() && hung.end == .Stopped { why: .Hung } && took < 9000)
+    b.yes("  the app went on: ${b.turns - turns} turns", b.turns - turns > 50)
+    b.wait(mut r, 2.0)
+    let before = Probe.busy()
+    b.wait(mut r, 2.0)
+    let now = Probe.busy()
+    // A process that ended takes its time out of the sum.
+    let used = if now > before { now - before } else { 0 }
+    b.yes("  its process is ended: $used ms of processor time in 2 seconds", used < 1000)
+    let crash = b.web.picture("<script>fetch('http://$host/never?runs')</script>", webferatu.Options {}, webferatu.Shot {})
+    b.is("a page that runs", "", b.arrive(mut r, ["/never?runs"]))
+    b.is("  no window of it is on the screen", "0", "${Probe.on_screen()}")
+    b.yes("  and crashes", Probe.kill_unseen(0) == 1)
+    let c = b.picture_from(mut r, crash)
+    b.yes("  has an answer without a picture", if c is .Some(c) { c.png.is_empty() && c.end == .Stopped { why: .Crashed } } else { false })
+    let id = b.show(mut r, "<p>x", webferatu.Options {})
+    b.is("an open widget", "1", b.ask(mut r, id, "return 1"))
+    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<6000);")
+    b.web.picture_of(id)
+    let h = b.picture_from(mut r, id)
+    b.yes("  that hangs gives no picture, and says so", if h is .Some(h) { h.png.is_empty() && h.end == .Stopped { why: .Hung } } else { false })
+    b.end(mut r, id)
+    let closed = b.web.picture("<script>fetch('http://$host/never?closed')</script>", webferatu.Options {}, webferatu.Shot {})
+    b.is("one more is being taken", "", b.arrive(mut r, ["/never?closed"]))
+    b.web.close(closed)
+    b.wait(mut r, 1.0)
+    b.is("  closed before: no picture comes", "0", "${b.count(closed, { w => w is .Picture { .. } })}")
+}

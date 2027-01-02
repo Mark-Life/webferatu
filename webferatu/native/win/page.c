@@ -51,9 +51,9 @@ static void answered(Slot *s, void *result, void *json, uint32_t data) {
 }
 
 // Not by ExecuteScript: for a page that is a click of a person, so it could open links.
-static void evaluate(Slot *s, const wchar_t *text, void *when) {
+void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when) {
     char *t = wf_narrow(text);
-    wchar_t *all = t ? wf_quoted(L"{\"userGesture\":false,\"expression\":", (const uint8_t *)t, strlen(t), L"}") : NULL;
+    wchar_t *all = t ? wf_quoted(L"{\"userGesture\":false,\"expression\":", (const uint8_t *)t, strlen(t), waits ? L",\"awaitPromise\":true,\"returnByValue\":true}" : L"}") : NULL;
     if (all) CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Runtime.evaluate", all, when);
     free(all);
     free(t);
@@ -72,7 +72,7 @@ void wf_watch(Window *w) {
         void *w = wf_when(s->life, answered, 0);
         if (!w) continue;
         s->asked = now;
-        evaluate(s, L"1", w);
+        wf_ask(s, L"1", false, w);
         RELEASE(w);
     }
 }
@@ -84,7 +84,7 @@ static void ran(Slot *s, void *result, void *json, uint32_t ticket) {
 
 static void run_now(Slot *s, const wchar_t *text, uint32_t ticket) {
     void *w = ticket ? wf_when(s->life, ran, ticket) : NULL;
-    evaluate(s, text, w);
+    wf_ask(s, text, false, w);
     RELEASE(w);
 }
 
@@ -123,7 +123,8 @@ static void hear(Slot *s, char *t) {
     else if (starts(t, "answer:")) {
         uint32_t ticket = 0, good = 0; int at = 0;
         if (sscanf(t + 7, "%u:%u:%n", &ticket, &good, &at) >= 2 && at) wf_note(s, ANSWER, ticket, good, 0, 0, t + 7 + at);
-    } else if (starts(t, "log:") || starts(t, "info:") || starts(t, "warn:") || starts(t, "error:") || starts(t, "debug:")) wf_note(s, LINE, 0, 0, 0, 0, t);
+    } else if (starts(t, "error:not loaded: ")) wf_missing(s, t + 18);
+    else if (starts(t, "log:") || starts(t, "info:") || starts(t, "warn:") || starts(t, "error:") || starts(t, "debug:")) wf_note(s, LINE, 0, 0, 0, 0, t);
 }
 
 static void told(Slot *s, void *sender, void *args, uint32_t data) {
@@ -213,7 +214,7 @@ static void failed(Slot *s, void *sender, void *args, uint32_t data) {
     enum { BROWSER, PAGE_PROCESS, SILENT };
     int kind = -1;
     CALL(args, FAILED_KIND, (void *, int *), &kind);
-    if (kind == BROWSER) wf_environment_gone(s->kind);
+    if (kind == BROWSER && wf_owns(wf_browser(s), s->process)) wf_environment_gone(wf_browser(s));
     if (kind == BROWSER || kind == PAGE_PROCESS) stop(s, CRASHED);
     else if (kind == SILENT && !s->hung && !s->dead) { s->hung = true; if (!s->asked) s->asked = GetTickCount64(); wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); }
 }
@@ -298,11 +299,13 @@ static void tool(Slot *s, const wchar_t *session, const wchar_t *name, const wch
 }
 
 // A window to choose a file would be one of the system. Without `Page.enable` the second call changes nothing.
-// A frame of another site is a page of its own for these tools, and so are the frames in it.
+// A frame of another site is a page of its own for these tools, and so are the frames in it, and workers. For a picture each waits until all it asks for is heard.
 static void no_files_in(Slot *s, const wchar_t *session) {
     tool(s, session, L"Page.enable", L"{}");
     tool(s, session, L"Page.setInterceptFileChooserDialog", L"{\"enabled\":true,\"cancel\":true}");
-    tool(s, session, L"Target.setAutoAttach", L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
+    if (s->follows) tool(s, session, L"Network.enable", L"{}");
+    tool(s, session, L"Target.setAutoAttach", s->follows ? L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}" : L"{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}");
+    if (*session) tool(s, session, L"Runtime.runIfWaitingForDebugger", L"{}");
 }
 
 static void frame_came(Slot *s, void *sender, void *args, uint32_t data) {
@@ -331,9 +334,10 @@ void wf_close_controller(void *composition) {
 }
 
 void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
-    (void)data;
     void *view = NULL;
-    if (FAILED((HRESULT)(intptr_t)result) || !composition) { stop(s, CRASHED); return; }
+    // Two browsers were asked, and the other one was first, or may still come.
+    if (s->composition) { if (composition) wf_close_controller(composition); return; }
+    if (FAILED((HRESULT)(intptr_t)result) || !composition) { if (data == s->tries) stop(s, CRASHED); return; }
     CALL(composition, 1, (void *));
     s->composition = composition;
     QUERY(composition, &WF_CONTROLLER_3, &s->controller);
@@ -341,6 +345,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     if (view) QUERY(view, &WF_VIEW_22, &s->view);
     RELEASE(view);
     if (!s->view) { stop(s, CRASHED); return; }
+    wf_own_browser(s);
     set_up(s);
     CALL(s->controller, CONTROLLER_OWN_SCALE, (void *, BOOL), FALSE);
     wf_listen(s->view, VIEW_ON_NAVIGATION, s->life, goes);
@@ -357,6 +362,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     wf_commit(s->in);
     enum { ANY = 0, ANYWHERE = -1 };
     bool good = SUCCEEDED(CALL(s->view, VIEW_FILTER, (void *, const wchar_t *, int, int), ADDRESS L"*", ANY, ANYWHERE));
+    if (s->follows) wf_follow_loads(s);
     no_files(s);
     if (s->kind != ALL_OF_IT) good = good && script(s, WF_GUARD_JS, NULL);
     good = good && script(s, WF_NO_QUESTIONS_JS, NULL) && script(s, PAGE, scripted);
@@ -364,26 +370,41 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
 }
 
 // Each page has a profile of its own in memory: its store, and so its processes, are shared with no other.
-void wf_begin(Slot *s, void *environment) {
-    void *options = NULL, *w = wf_when(s->life, wf_made, 0);
+HRESULT wf_make(void *environment, HWND parent, uint64_t life, void *w) {
+    void *options = NULL;
     wchar_t name[64];
-    swprintf(name, 64, L"w%lu-%llu", GetCurrentProcessId(), (unsigned long long)s->life);
-    s->asked_for = true;
+    swprintf(name, 64, L"w%lu-%llu", GetCurrentProcessId(), (unsigned long long)life);
     HRESULT r = CALL(environment, ENV_CONTROLLER_OPTIONS, (void *, void **), &options);
     if (SUCCEEDED(r)) r = CALL(options, OPTIONS_PROFILE, (void *, const wchar_t *), name);
     if (SUCCEEDED(r)) r = CALL(options, OPTIONS_PRIVATE, (void *, BOOL), TRUE);
-    if (SUCCEEDED(r)) r = CALL(environment, ENV_MAKE_COMPOSITION, (void *, HWND, void *, void *), s->in->hwnd, options, w);
+    if (SUCCEEDED(r)) r = CALL(environment, ENV_MAKE_COMPOSITION, (void *, HWND, void *, void *), parent, options, w);
     RELEASE(options);
+    return r;
+}
+
+void wf_begin(Slot *s, void *environment) {
+    void *w = wf_when(s->life, wf_made, ++s->tries);
+    s->asked_for = true;
+    HRESULT r = wf_make(environment, s->in->hwnd, s->life, w);
     RELEASE(w);
     if (FAILED(r)) stop(s, CRASHED);
 }
 
-void wf_end(Slot *s) {
+void wf_shut(Slot *s, bool keep) {
+    if (s->shut) return;
+    s->shut = true;
+    for (Slot *x = wf_slots(); x; x = x->next) if (x != s && wf_browser(x) == wf_browser(s) && !x->shut) keep = false;
+    keep = keep && s->controller && wf_keep(wf_browser(s), wf_environment_now(wf_browser(s)), wf_keeper_parent());
     void *p = profile(s);
-    s->dead = true;
     if (s->controller) CALL(s->controller, CONTROLLER_CLOSE, (void *));
     if (p) CALL(p, PROFILE_DELETE, (void *));
     RELEASE(p);
+    if (!keep) wf_environment_rest(wf_browser(s));
+}
+
+void wf_end(Slot *s) {
+    s->dead = true;
+    wf_shut(s, true);
     RELEASE(s->view);
     RELEASE(s->controller);
     RELEASE(s->composition);
