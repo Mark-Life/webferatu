@@ -214,6 +214,7 @@ static void comes(Slot *s, void *sender, void *args, uint32_t data) {
     wf_forget_search(s);
     wf_forget_missing(s);
     wf_know_page(s);
+    wf_hands_next_page(s);
     wf_note(s, BEGAN, 0, 0, 0, 0, NULL);
     wf_page_began(s);
     clear(s);
@@ -359,6 +360,8 @@ void wf_panel_stopped(Slot *s, int why) {
     p->waits = 0;
     let_open(p, NULL);
     if (p->clears) { wf_empty_store(s); return; }
+    wf_ends_acting(s);
+    wf_hands_next_page(s);
     p->alive = p->loading = p->leaving = false; p->expects = 0;
     wf_page_began(s);
     show(s);

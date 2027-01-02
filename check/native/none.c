@@ -10,8 +10,7 @@ uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len)
 #endif
 void check_quiet(void) {}
 void check_ghost(uint64_t h) {}
-uint32_t check_deepest(void) { return 0; }
-void check_wide_scroll_bars(void) {}
+#ifndef _WIN32
 uint32_t check_ghosts(uint64_t h) { return 0; }
 float check_ghost_wide(uint64_t h) { return 0; }
 uint32_t check_catch_menus(void) { return 0; }
@@ -20,6 +19,12 @@ uint32_t check_page_keys(uint64_t h) { return 0; }
 void check_deaf(uint32_t on) {}
 void check_late(float seconds) {}
 uint32_t check_collect(uint64_t h) { return 0; }
+void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
+uint32_t check_drags(void) { return 0; }
+uint32_t check_drag_ways(uint64_t h) { return 0; }
+#endif
+uint32_t check_deepest(void) { return 0; }
+void check_wide_scroll_bars(void) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
 void check_plain(const uint8_t *html, size_t len, uint32_t file) {}
 uint32_t check_said(uint8_t *out, size_t len) { return 0; }
@@ -30,7 +35,6 @@ uint32_t check_past_proxies(uint64_t h) { return 0; }
 uint32_t check_pages(uint64_t h) { return 0; }
 uint32_t check_processes(uint64_t h) { return 0; }
 uint32_t check_pools(uint64_t h) { return 0; }
-void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_doing(void) { return 0; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
@@ -66,8 +70,6 @@ uint32_t check_answers_for_keychain(uint64_t h) { return 0; }
 void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
 uint32_t check_menu_bar(uint32_t on) { return 0; }
-uint32_t check_drags(void) { return 0; }
-uint32_t check_drag_ways(uint64_t h) { return 0; }
 #ifndef _WIN32
 uint32_t check_part(const uint8_t *folder, size_t len, const uint8_t *name, size_t name_len) { return 0; }
 uint32_t check_part_ended(void) { return 2; }

@@ -191,8 +191,8 @@ void check_move(uint64_t h, float x, float y) { check_mouse(h, x, y, 1); }
 uint32_t check_pointers(uint64_t h) { Slot *s = panel(h); return s && s->panel->pointer; }
 float check_outline(uint64_t h, uint32_t what) {
     Slot *s = panel(h);
-    if (!s || !s->panel->marks) return -1;
-    const float all[] = { s->panel->marked.x, s->panel->marked.y, s->panel->marked.w, s->panel->marked.h };
+    if (!s || !s->panel->mark.shown) return -1;
+    const float all[] = { s->panel->mark.at.x, s->panel->mark.at.y, s->panel->mark.at.w, s->panel->mark.at.h };
     return all[what & 3] * s->zoom;
 }
 void check_magnify(uint64_t h, float by) {

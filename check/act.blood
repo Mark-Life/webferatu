@@ -4,7 +4,8 @@ namespace webferatu.check
 fn did(d: webferatu.Did) -> str {
     match d {
         .Done { change } => "done${if change.moved { " moved" } else { "" }}${if change.asks { " asks" } else { "" }}${if change.more.is_empty() { "" } else { ": ${change.more[0]}" }}"
-        .Not { why } => "$why"
+        // Each system has its name in it.
+        .Not { why } => "$why".replace("of Windows", "of macOS")
     }
 }
 

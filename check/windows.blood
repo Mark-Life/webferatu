@@ -4,7 +4,7 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 23] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "harm", "ends", "still"]
+const ON_WINDOWS: [str; 28] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "act", "hands", "rows", "drags", "leftovers", "harm", "ends", "still"]
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
@@ -38,6 +38,11 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "point" => point(mut b, mut r)
             "aim" => aim(mut b, mut r)
             "find" => finds_on_windows(mut b, mut r, window, folder)
+            "act" => act(mut b, mut r)
+            "hands" => hands(mut b, mut r)
+            "rows" => rows(mut b, mut r)
+            "drags" => drags(mut b, mut r)
+            "leftovers" => leftovers(mut b, mut r)
             "harm" => harm(mut b, mut r)
             "ends" => browser_ends(mut b, mut r, window)
             "still" => browser_still(mut b, mut r, window)

@@ -115,11 +115,13 @@ fn by_browser(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferat
 
 fn modified(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let t = b.put(mut r, id, "<input aria-label=First><input id=i aria-label=Words value='tea for two'><p id=x>-</p>")
-    let _ = b.ask(mut r, id, "onkeydown=e=>{if(e.metaKey&&e.key==='k'){e.preventDefault();hit='own '+e.isTrusted+e.shiftKey}if(e.metaKey&&e.key==='p')x.textContent='Printed'};return 1")
+    let _ = b.ask(mut r, id, "onkeydown=e=>{const strong=e.metaKey||e.ctrlKey;if(strong&&e.key.toLowerCase()==='k'){e.preventDefault();hit='own '+e.isTrusted+e.shiftKey}if(strong&&e.key==='p')x.textContent='Printed'};return 1")
     let _ = Probe.menu_bar(1)
     let edited = b.page.edited
     let _ = b.web.act(id, .Click { on: on(t, "\"Words\"") })
-    for (key, want) in [("Command+A", "tea for two|0"), ("Command+ArrowLeft", "|0"), ("Shift+ArrowRight", "t|0"), ("Option+ArrowRight", "|3"), ("Control+E", "|11"), ("Option+Shift+ArrowLeft", "two|8"), ("Option+Backspace", "|8")] {
+    let on_windows = Probe.mac() == 2
+    let steps: [(str, str); 7] = if on_windows { [("Command+A", "tea for two|0"), ("Home", "|0"), ("Shift+ArrowRight", "t|0"), ("Command+ArrowRight", "|4"), ("End", "|11"), ("Control+Shift+ArrowLeft", "two|8"), ("Control+Backspace", "|8")] } else { [("Command+A", "tea for two|0"), ("Command+ArrowLeft", "|0"), ("Shift+ArrowRight", "t|0"), ("Option+ArrowRight", "|3"), ("Control+E", "|11"), ("Option+Shift+ArrowLeft", "two|8"), ("Option+Backspace", "|8")] }
+    for (key, want) in steps {
         let one = b.web.act(id, .Key { key: key.clone() })
         b.yes("$key", b.came(mut r, id, one).starts_with("done"))
         b.is("  in the field", want, b.chosen(mut r, id))
@@ -129,15 +131,18 @@ fn modified(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.
     b.acts(mut r, "a key that the page knows", "done", id, .Key { key: "Command+Shift+K" })
     b.is("  came as from a person", "\"own truetrue\"", b.ask(mut r, id, "return hit"))
     b.acts(mut r, "  one that it uses without a word to macOS", "done: \"Printed\"", id, .Key { key: "Command+P" })
-    for key in ["Q", "W", "S", "H", "Z"] { b.acts(mut r, "Command+$key", not(NO_USE), id, .Key { key: "Command+$key" }) }
-    for key in ["Command+C", "Command+X", "Command+V", "Command+Shift+v"] { b.acts(mut r, key, not(THEIRS), id, .Key { key: key.clone() }) }
+    // The browser of Windows has an undo of its own.
+    for key in ["Q", "W", "S", "H", if on_windows { "D" } else { "Z" }] { b.acts(mut r, "Command+$key", not(NO_USE), id, .Key { key: "Command+$key" }) }
+    for key in ["Command+C", "Command+X", "Command+V", "Command+Shift+v", if on_windows { "Shift+Delete" } else { "Command+c" }] { b.acts(mut r, key, not(THEIRS), id, .Key { key: key.clone() }) }
     b.acts(mut r, "Shift+A", not("this only writes: use Type"), id, .Key { key: "Shift+A" })
     for key in ["a", "Hyper+K", "Command+", "Command+Command+K", "+"] { let one = b.web.act(id, .Key { key: key.clone() }); b.yes("no key: $key", b.came(mut r, id, one).contains("keys: ArrowDown")) }
     b.is("none came to the menu bar or the app", "0 0", "${Probe.menu_bar(1)} ${b.page.edited - edited}")
     b.is("  nor to the clipboard", "nothing", copied())
-    Probe.key(window, 115, 1, 1)
-    let _ = b.until_true(mut r) { Probe.menu_bar(1) > 0 }
-    b.is("  a key of the person does", "1", "${Probe.menu_bar(0)}")
+    if !on_windows {
+        Probe.key(window, 115, 1, 1)
+        let _ = b.until_true(mut r) { Probe.menu_bar(1) > 0 }
+        b.is("  a key of the person does", "1", "${Probe.menu_bar(0)}")
+    }
     b.web.hands(id, .Asks)
     let one = b.web.act(id, .Key { key: "Command+K" })
     b.is("the person is asked", "textbox \"First\" //127.0.0.1", b.wants(mut r, id, one))
@@ -168,12 +173,10 @@ fn sought(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id
     b.web.go(id, .To { address: "$at/held" })
     b.yes("  another one is on its way", b.till(mut r) { b => b.web.page(id).loading })
     b.is("  nothing stands there yet", "there is no page", b.finds(mut r, id, "tea", .Next))
-    if Probe.mac() == 2 { Probe.site_go_on() } else {
-        let one = b.web.act(id, .Scroll { on: .None, right: 0.0, down: 10.0 })
-        b.wait(mut r, 0.3)
-        Probe.site_go_on()
-        b.is("  an agent waits for it", gone("you have not seen this page yet: look first"), b.came(mut r, id, one))
-    }
+    let one = b.web.act(id, .Scroll { on: .None, right: 0.0, down: 10.0 })
+    b.wait(mut r, 0.3)
+    Probe.site_go_on()
+    b.is("  an agent waits for it", gone("you have not seen this page yet: look first"), b.came(mut r, id, one))
     b.web.go(id, .To { address: "http://127.0.0.1:${Probe.site_port()}/" })
     b.fails(mut r, "  one that fails", .NoServer, id)
     b.is("  nothing is there", "there is no page", b.finds(mut r, id, "tea", .Next))

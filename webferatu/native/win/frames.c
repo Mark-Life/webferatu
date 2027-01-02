@@ -62,7 +62,7 @@ static void main_frame(Slot *s, void *result, void *json, uint32_t data) {
 }
 void wf_know_page(Slot *s) { wf_tool(s, L"", L"Page.getFrameTree", L"{}", main_frame, 0); }
 
-Frame wf_page(void) { return (Frame){ L"", NULL, NULL, -1, -1, 0 }; }
+Frame wf_page(void) { return (Frame){ .session = L"", .up = -1, .k = -1 }; }
 
 double wf_number(const wchar_t *v) { return v ? wcstod(v, NULL) : 0; }
 bool wf_true(const wchar_t *v) { return v && *v == 't'; }
@@ -95,10 +95,10 @@ static void make_world(Job *j, Slot *s, Call *c, const Frame *f) {
     free(with);
 }
 
-// Not `callFunctionOn`, and never as the work of a click.
-static void send_script(Job *j, Call *c, const Frame *f, const World *w, const char *js, const char *first) {
+// Not `callFunctionOn`: that is always the work of a click.
+static void send_script(Job *j, Call *c, const Frame *f, const World *w, const char *js, const char *first, bool click) {
     char *all = wf_format("(async(%s)=>{%s})()", first, js);
-    wchar_t *before = w ? wf_join(L"{\"awaitPromise\":true,\"returnByValue\":true,\"userGesture\":false,\"silent\":true,\"uniqueContextId\":\"", w->name, L"\",\"expression\":", NULL) : NULL;
+    wchar_t *before = w ? wf_join(L"{\"awaitPromise\":true,\"returnByValue\":true,\"userGesture\":", click ? L"true" : L"false", L",\"silent\":true,\"uniqueContextId\":\"", w->name, L"\",\"expression\":", NULL) : NULL;
     wchar_t *with = all && before ? wf_quoted(before, (const uint8_t *)all, strlen(all), L"}") : NULL;
     wf_send(j, c, f->session, L"Runtime.evaluate", with);
     free(with); free(before); free(all);
@@ -111,18 +111,19 @@ static wchar_t *value_of(Call *c) {
     return out;
 }
 
-static wchar_t *run_in(Job *j, Slot *s, const Frame *f, bool own, const char *js, const char *first, double until) {
+static wchar_t *run_in(Job *j, Slot *s, const Frame *f, bool own, bool click, const char *js, const char *first, double until) {
     Call c;
     if (own && !world_in(s, f, own)) { make_world(j, s, &c, f); wf_wait_for(j, &c, 1, until); wf_forget_call(&c); }
     if (!wf_goes_on(j)) return NULL;
     World *w = world_in(s, f, own);
     if (!w) return NULL;
-    send_script(j, &c, f, w, js, first);
+    send_script(j, &c, f, w, js, first, click);
     wf_wait_for(j, &c, 1, until);
     return value_of(&c);
 }
-wchar_t *wf_in(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until) { return run_in(j, s, f, true, js, first, until); }
-wchar_t *wf_in_page(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until) { return run_in(j, s, f, false, js, first, until); }
+wchar_t *wf_in(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until) { return run_in(j, s, f, true, false, js, first, until); }
+wchar_t *wf_by_click(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until) { return run_in(j, s, f, true, true, js, first, until); }
+wchar_t *wf_in_page(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until) { return run_in(j, s, f, false, false, js, first, until); }
 
 // `id` of the frame around each, until all are known.
 typedef struct { Frames frames; wchar_t *around[MOST_FRAMES]; } Found;
@@ -131,7 +132,7 @@ static void read_tree(Found *f, const wchar_t *session, const wchar_t *tree) {
     if (!frame || f->frames.count == MOST_FRAMES) return;
     wchar_t *at = wf_string(wf_member(frame, L"url")), *behind = wf_string(wf_member(frame, L"urlFragment"));
     f->around[f->frames.count] = wf_string(wf_member(frame, L"parentId"));
-    f->frames.all[f->frames.count++] = (Frame){ wf_copy(session), wf_string(wf_member(frame, L"id")), wf_join(at ? at : L"", behind ? behind : L"", NULL), -1, -1, 0 };
+    f->frames.all[f->frames.count++] = (Frame){ wf_copy(session), wf_string(wf_member(frame, L"id")), wf_join(at ? at : L"", behind ? behind : L"", NULL), wf_string(wf_member(frame, L"securityOrigin")), -1, -1, 0 };
     free(at); free(behind);
     for (const wchar_t *c = wf_first(wf_member(tree, L"childFrames")); c; c = wf_next(c)) read_tree(f, session, c);
 }
@@ -168,7 +169,7 @@ Frames wf_frames(Job *j, Slot *s, double until) {
         for (int i = 1; i < n; i++) {
             World *w = world_in(s, &f.frames.all[i], true);
             if (pass ? !w : !!w) continue;
-            if (pass) send_script(j, &all[sent], &f.frames.all[i], w, NUMBER_JS, ""); else make_world(j, s, &all[sent], &f.frames.all[i]);
+            if (pass) send_script(j, &all[sent], &f.frames.all[i], w, NUMBER_JS, "", false); else make_world(j, s, &all[sent], &f.frames.all[i]);
             whose[sent++] = i;
         }
         wf_wait_for(j, all, sent, soon);
@@ -183,7 +184,7 @@ Frames wf_frames(Job *j, Slot *s, double until) {
 }
 
 void wf_free_frames(Frames f) {
-    for (int i = 0; i < f.count; i++) { free(f.all[i].session); free(f.all[i].id); free(f.all[i].address); }
+    for (int i = 0; i < f.count; i++) { free(f.all[i].session); free(f.all[i].id); free(f.all[i].address); free(f.all[i].origin); }
     free(f.all);
 }
 

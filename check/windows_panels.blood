@@ -39,7 +39,6 @@ fn panel_by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u
     b.becomes(mut r, "  and of a light one", "false", id, "return matchMedia('(prefers-color-scheme: dark)').matches")
     b.end(mut r, widget)
     opens_nothing(mut b, mut r, id, at)
-    not_yet(mut b, mut r, id)
     b.web.close(id)
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
@@ -64,17 +63,6 @@ fn opens_nothing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfe
     b.press(mut r)
     b.yes("an address of another program is told", b.until(mut r, id, LONG) { w => w == .Link { address: "ms-settings:about" } } is .Some(_))
     b.is("  no window of Windows", "0", "${Probe.windows()}")
-}
-
-/// What is missing says so.
-fn not_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let here: webferatu.On = .At { x: 20.0, y: 20.0 }
-    let acts: [webferatu.Act; 3] = [.Key { key: "Escape" }, .RightClick { on: here.clone() }, .Drag { on: here.clone(), to: here.clone() }]
-    for act in acts {
-        let mine = b.web.act(id, act.clone())
-        let did = b.until(mut r, id, LONG) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }
-        b.yes("an agent cannot act yet, and hears that: $act", if did is .Some(w) { "$w".contains("no act in a panel on Windows yet") } else { false })
-    }
 }
 
 /// The words of the person, also in a frame of another site: each frame has a search of its own.

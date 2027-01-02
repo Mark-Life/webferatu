@@ -157,7 +157,7 @@ wchar_t *wf_at(Job *j, Slot *s, float x, float y, bool full, Rect4 *at, Frame *i
             double b[4];
             for (int i = 0; i < 4; i++, box = wf_next(box)) b[i] = wf_number(box);
             *at = (Rect4){ (float)(left + b[0] * wide), (float)(top + b[1] * high), (float)(b[2] * wide), (float)(b[3] * high) };
-            if (in) *in = (Frame){ wf_copy(f->session), f->id ? wf_copy(f->id) : NULL, NULL, -1, here ? f->k : -1, f->count };
+            if (in) *in = (Frame){ .session = wf_copy(f->session), .id = f->id ? wf_copy(f->id) : NULL, .up = -1, .k = here ? f->k : -1, .count = f->count };
             found = r;
             break;
         }

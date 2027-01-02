@@ -1,5 +1,5 @@
 // One widget: its page, what it tells, and where it may go.
-#include "win.h"
+#include "panel.h"
 #include <objbase.h>
 #include <shlwapi.h>
 #include <stdio.h>
@@ -43,6 +43,7 @@ void wf_hangs(Slot *s) {
     s->hung = true;
     if (!s->asked) s->asked = GetTickCount64();
     wf_stop_pointing(s);
+    wf_ends_acting(s);
     wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL);
 }
 

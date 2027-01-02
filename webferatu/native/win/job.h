@@ -13,6 +13,8 @@ bool wf_job(Slot *s, Work f, void *with);
 // False: the job must end, and nothing of its slot counts any more.
 bool wf_goes_on(const Job *j);
 bool wf_pause(Job *j, double seconds);
+// From now on each wait of this job ends at once, until `false`.
+void wf_halt(Job *j, bool on);
 double wf_now(void);
 // Each call that was sent is waited for or forgotten before its memory goes.
 void wf_send(Job *j, Call *c, const wchar_t *session, const wchar_t *name, const wchar_t *with);
@@ -22,7 +24,7 @@ void wf_forget_call(Call *c);
 
 // frames.c
 // `up`: the frame around it, by its place in the list. `k` of `count`: its number there, or -1. The page itself is the first.
-typedef struct { wchar_t *session, *id, *address; int up, k, count; } Frame;
+typedef struct { wchar_t *session, *id, *address, *origin; int up, k, count; } Frame;
 typedef struct { Frame *all; int count; } Frames;
 // The page itself, without its frames. Nobody frees it.
 Frame wf_page(void);
@@ -31,6 +33,8 @@ void wf_free_frames(Frames f);
 // The frame with this number among `count` in the frame `up`. -1: the tree is another one.
 int wf_child(Frames f, int up, int k, int count);
 // What a script gives in a frame, as JSON that the caller frees, or NULL. `first`: what it has, as `from=1,top=true`. The last one runs in the world of the page.
+// As `wf_in`, but for the page it is the work of a click.
+wchar_t *wf_by_click(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until);
 wchar_t *wf_in(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until);
 wchar_t *wf_in_page(Job *j, Slot *s, const Frame *f, const char *js, const char *first, double until);
 // As `printf`, for `first`. `%ls` must be JSON. The caller frees it.
@@ -52,3 +56,5 @@ void wf_used_names(Slot *s, uint32_t from, const wchar_t *next);
 // mark.c
 // A frame around a part of the page, in its points at zoom 1, or none.
 void wf_mark(Slot *s, const Rect4 *at);
+// The pointer of an agent at a place, with a frame around what it uses.
+void wf_ghost(Slot *s, const Rect4 *at, float x, float y);

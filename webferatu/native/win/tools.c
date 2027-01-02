@@ -13,7 +13,7 @@ static const char CONSOLE[] =
 // In a world of its own, with a name that no page knows: it can neither fake nor stop it. It hears first, and looks after all others if the page has used the key.
 static const char KEYS[] =
     "(()=>{const tell=self.webferatuKeys;if(!tell)return;"
-    "addEventListener('keydown',e=>{if(!e.isTrusted||e.isComposing)return;const escape=e.key==='Escape';if(!escape&&(!e.ctrlKey||e.altKey||e.metaKey))return;"
+    "addEventListener('keydown',e=>{if(!e.isTrusted)return;tell('down:'+e.keyCode);if(e.isComposing)return;const escape=e.key==='Escape';if(!escape&&(!e.ctrlKey||e.altKey||e.metaKey))return;"
      "const edits=e.composedPath()[0]?.isContentEditable&&[66,73,85].includes(e.keyCode),closes=escape&&(document.fullscreenElement||document.querySelector(':modal,:popover-open')),what=(escape?'escape:':'key:')+e.keyCode+':'+ +e.shiftKey;"
      "setTimeout(()=>{if(!e.defaultPrevented&&!edits&&!closes)tell(what)})},true);"
     "addEventListener('click',e=>{if(e.isTrusted&&e.composedPath().some(n=>n.localName==='a'&&n.href))setTimeout(()=>{if(!e.defaultPrevented)tell('link:')})},true)})()";
@@ -117,8 +117,9 @@ static void called(Slot *s, const wchar_t *session, const wchar_t *json) {
     if (name && text && !wcscmp(name, L"webferatuKeys")) {
         unsigned code = 0, shift = 0;
         if (!wcscmp(text, L"link:")) wf_listens_again(s);
-        else if (!wcsncmp(text, L"escape:", 7)) wf_let_go(s);
-        else if (swscanf(text, L"key:%u:%u", &code, &shift) == 2) wf_shortcut(s, code, MapVirtualKeyW(code, MAPVK_VK_TO_VSC), shift);
+        else if (swscanf(text, L"down:%u", &code) == 1) { if (!wf_agent_key(s, code, true)) wf_used_by_person(s); }
+        else if (swscanf(text, L"escape:%u", &code) == 1) { if (!wf_agent_key(s, code, false)) wf_let_go(s); }
+        else if (swscanf(text, L"key:%u:%u", &code, &shift) == 2 && !wf_agent_key(s, code, false)) wf_shortcut(s, code, MapVirtualKeyW(code, MAPVK_VK_TO_VSC), shift);
     }
     free(name);
     free(text);
@@ -135,7 +136,7 @@ static void failed(Slot *s, const wchar_t *session, const wchar_t *json) {
 
 typedef void (*Hears)(Slot *s, const wchar_t *session, const wchar_t *json);
 static const struct { const wchar_t *name; Hears f; } EVENTS[] = {
-    { L"Target.attachedToTarget", frame_came }, { L"Target.detachedFromTarget", wf_session_gone }, { L"Runtime.bindingCalled", called }, { L"Page.fileChooserOpened", wf_chooser_opened }, { L"Network.loadingFailed", failed },
+    { L"Target.attachedToTarget", frame_came }, { L"Target.detachedFromTarget", wf_session_gone }, { L"Runtime.bindingCalled", called }, { L"Page.fileChooserOpened", wf_chooser_opened }, { L"Network.loadingFailed", failed }, { L"Input.dragIntercepted", wf_drag_caught },
     { L"Runtime.executionContextCreated", wf_world_came }, { L"Runtime.executionContextDestroyed", wf_world_gone }, { L"Runtime.executionContextsCleared", wf_worlds_gone },
 };
 

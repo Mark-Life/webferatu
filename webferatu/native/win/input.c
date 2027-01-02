@@ -1,5 +1,5 @@
 // The mouse and the keys. The widgets are only pictures in the window of Blood, so it hears all, and gives them what is theirs.
-#include "win.h"
+#include "panel.h"
 #include <commctrl.h>
 #include <stdlib.h>
 
@@ -69,7 +69,8 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, w->hwnd, 0 };
             TrackMouseEvent(&t);
             if (pointed(w, s, m, wp, p)) return true;
-            give(s, m, wp, 0, p);
+            // Else the page would take it for the mouse of the agent, in the middle of a drag too.
+            if (held || !wf_agent_acts(s)) give(s, m, wp, 0, p);
             return true;
         }
         case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: {
@@ -81,6 +82,7 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             SetCapture(w->hwnd);
             take_keys(w, s);
             wf_used(s);
+            wf_used_by_person(s);
             s->clicked = GetTickCount64();
             give(s, doubled(m, p), wp, 0, p);
             return true;

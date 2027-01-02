@@ -1,5 +1,5 @@
 // Where the widgets stand: a second picture tree of the window of Blood, under that of `ui`.
-#include "win.h"
+#include "panel.h"
 #include <commctrl.h>
 #include <math.h>
 #include <objbase.h>
@@ -202,7 +202,9 @@ static void remove_slot(Slot *s) {
     Window *w = s->in;
     if (w && w->keys == s->life) { w->keys = 0; SetFocus(w->hwnd); }
     if (w && s->outer) { CALL(w->root, VISUAL_REMOVE, (void *, void *), s->outer); w->changed = true; }
+    wf_ends_acting(s);
     wf_end_jobs(s);
+    wf_forget_hands(s);
     wf_forget_mark(s);
     wf_end(s);
     wf_commit(w);

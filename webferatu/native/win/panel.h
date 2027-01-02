@@ -24,6 +24,10 @@ typedef struct Question {
 typedef struct File File;
 typedef struct Chooser Chooser;
 
+// A frame above the page, in its points at zoom 1, perhaps with an arrow.
+enum { ARROW = 5, PARTS_OF_OUTLINE };
+typedef struct Outline { void *all, *parts[PARTS_OF_OUTLINE]; Rect4 at; float x, y; bool shown; } Outline;
+
 typedef struct Panel {
     wchar_t profile[72];
     wchar_t *browser;
@@ -73,10 +77,9 @@ typedef struct Panel {
     // Names that were given to elements, and looks at the page. `first`: the first look that the page of now can have.
     uint32_t names, looks, first;
     struct Pointer *pointer;
-    // The frame above the page. `marks`: it is seen.
-    void *mark, *sides[5];
-    Rect4 marked;
-    bool marks;
+    // Above the page: around what the person points at, and the second pointer with what an agent is about to use.
+    Outline mark, ghost;
+    struct Hands *hands;
     // The person has looked for words. `strayed`: since the last click of the agent, so its keys would go to these.
     bool sought, strayed;
     wchar_t *looked_for, *found_in;
@@ -173,3 +176,23 @@ wchar_t *wf_copy(const wchar_t *s);
 // The pieces one after the other, until NULL.
 wchar_t *wf_join(const wchar_t *first, ...);
 wchar_t *wf_json(const wchar_t *text);
+
+// hands.c
+// A click or a key of the person in the page.
+void wf_used_by_person(Slot *s);
+// The page goes, or does not answer.
+void wf_ends_acting(Slot *s);
+void wf_forget_hands(Slot *s);
+// Another page is there: what the one before still owed never comes.
+void wf_hands_next_page(Slot *s);
+// An agent acts, or a page still has an event of it.
+bool wf_agent_works(const Slot *s);
+// The mouse in the page is that of the agent.
+bool wf_agent_acts(const Slot *s);
+// Something would open that only a person can answer, and did not.
+void wf_agent_opened(Slot *s);
+// press.c
+void wf_drag_caught(Slot *s, const wchar_t *session, const wchar_t *json);
+// keys.c
+// This key was one of the agent. `down`: it begins, else the page left it.
+bool wf_agent_key(Slot *s, unsigned code, bool down);
