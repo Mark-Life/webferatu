@@ -1,7 +1,7 @@
 /// On Linux, in a window of an X server: `webferatu-check [FOLDER [PART...]]`. What is the same as on Windows is in windows.blood.
 namespace webferatu.check
 
-const ON_LINUX: [str; 24] = ["first", "easy", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy"]
+const ON_LINUX: [str; 32] = ["first", "easy", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy", "panels", "astray", "stores", "questions", "panel-keys", "beside", "harm", "tricks", "replaced"]
 
 const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
 
@@ -35,16 +35,18 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "still" => stands_still(mut b, mut r, window)
             "pictures" => pictures_on_linux(mut b, mut r, folder)
             "busy" => { small_things(mut b, mut r); full_line(mut b, mut r); large_and_calm(mut b, mut r) }
-            "floods" => { floods(mut b, mut r); all_talk(mut b, mut r, window) }
-            _ => no_panels(mut b, mut r)
+            "floods" => { floods(mut b, mut r); all_talk(mut b, mut r, window); many_talk(mut b, mut r, window) }
+            "panels" => panels(mut b, mut r)
+            "astray" => astray(mut b, mut r)
+            "stores" => { stores(mut b, mut r); keeps_to_itself(mut b, mut r) }
+            "questions" => asks(mut b, mut r)
+            "panel-keys" => panel_keys(mut b, mut r)
+            "beside" => beside_on_linux(mut b, mut r, window, folder)
+            "tricks" => tricks(mut b, mut r, window)
+            "replaced" => { replaced(mut b, mut r); next_window(mut b, mut r) }
+            _ => { harm(mut b, mut r); browser_ends(mut b, mut r, window); browser_still(mut b, mut r, window) }
         }
     }
-}
-
-fn no_panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let panel = b.web.browse("http://127.0.0.1:9/", webferatu.Panel {})
-    b.yes("a panel: not supported", b.until(mut r, panel, LONG) { w => w == .Stopped { why: .NotSupported } } is .Some(_))
-    b.web.close(panel)
 }
 
 fn more_by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
@@ -74,10 +76,17 @@ fn more_by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u6
     b.end(mut r, id)
 }
 
+/// A second without a sound. WebKit loads none of it in a page that is in no window.
+const LOADS: str = "const a=document.createElement('audio');document.body.append(a);a.muted=true;a.src='data:audio/wav;base64,'+btoa('RIFF\\x64\\x1f\\0\\0WAVEfmt \\x10\\0\\0\\0\\x01\\0\\x01\\0\\x40\\x1f\\0\\0\\x40\\x1f\\0\\0\\x01\\0\\x08\\0data\\x40\\x1f\\0\\0'+'\\x80'.repeat(8000));return await Promise.race([new Promise(d=>{a.onloadedmetadata=()=>d(a.duration);a.onerror=()=>d(a.error.message)}),new Promise(d=>setTimeout(d,5000,'nothing'))])"
+
+/// A script of the app counts as a click for a moment.
+const PLAYS: str = "await new Promise(d=>setTimeout(d,3000));const a=document.createElement('audio');document.body.append(a);a.src='data:audio/wav;base64,'+btoa('RIFF\\x64\\x1f\\0\\0WAVEfmt \\x10\\0\\0\\0\\x01\\0\\x01\\0\\x40\\x1f\\0\\0\\x40\\x1f\\0\\0\\x01\\0\\x08\\0data\\x40\\x1f\\0\\0'+'\\x80'.repeat(8000));return await a.play().then(()=>'plays',e=>e.name)"
+
 /// What WebKit would open as a window of its own.
 fn no_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let _ = Probe.windows()
     let id = b.show(mut r, FIELDS, webferatu.Options {})
+    b.is("sound and video load", "1", b.ask(mut r, id, LOADS))
     b.is("questions of the page are answered at once", "[null,false,null]", b.ask(mut r, id, "return [alert(1)??null,confirm(1),prompt(1)]"))
     let (x, y) = (Probe.where(window, 0), Probe.where(window, 1))
     for (what, at) in [("a field for a file", 15.0f32), ("a field for a color", 95.0)] {

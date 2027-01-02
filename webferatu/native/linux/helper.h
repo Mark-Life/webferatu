@@ -16,11 +16,12 @@ typedef struct Page {
     uint32_t n;
     Object *window, *view, *manager;
     char *html;
-    bool online, local, dark, began, loaded, ready, sized, hung, dead, used, shown, inside, keys;
+    bool online, local, dark, began, loaded, ready, sized, hung, dead, used, shown, inside, keys, wants_keys;
     Script *waiting;
     // helper.c: bytes that it said of late, and those without its secret. How old its last word was when we read it, in ms.
     size_t talked, strays;
     double behind;
+    uint64_t heard;
     // What it said since `since`, for each ms of its own clock. Times `behind` that is about what lies here unread.
     double since, pace;
     // In pixels of the picture. `dots`: how many make a pixel of the page.
@@ -50,10 +51,23 @@ typedef struct Page {
     int shots;
     // How often it painted something new, and how often it asked the web or had an answer.
     uint64_t frames, traffic;
+    // Only a panel has it.
+    struct Panel *panel;
     struct Load *loads;
     struct Text *missing;
     int missing_count;
 } Page;
+
+// What the pointer looks like, for each frame. And no drag, which would be one of the system.
+#define WF_CURSOR_JS \
+    "{const tell=webkit.messageHandlers.used;" \
+    "let seen=0;const kind=e=>{const t=e.target;if(!(t instanceof Element))return 0;const c=getComputedStyle(t).cursor;" \
+    "if(c==='pointer')return 1;if(c==='text')return 2;if(c==='ew-resize'||c==='col-resize')return 3;if(c==='ns-resize'||c==='row-resize')return 4;if(c!=='auto')return 0;" \
+    "if(t.closest('a[href]'))return 1;if(t.isContentEditable||t.matches('textarea,input:not([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image])'))return 2;" \
+    "const at=document.caretRangeFromPoint?.(e.clientX,e.clientY);if(at?.startContainer.nodeType!==3||getComputedStyle(t).userSelect==='none')return 0;" \
+    "const r=document.createRange();r.selectNodeContents(at.startContainer);return [...r.getClientRects()].some(b=>e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)?2:0};" \
+    "addEventListener('mousemove',e=>{const k=kind(e);if(k!==seen){seen=k;tell.postMessage('cursor:'+k)}},{capture:true,passive:true});" \
+    "addEventListener('dragstart',e=>e.preventDefault(),true)}"
 
 // helper.c
 extern Wire wf_wire;
@@ -65,6 +79,7 @@ void wf_line(Page *p, const char *level, const char *text);
 void wf_say_bytes(Page *p, uint32_t kind, double a, double b, double c, const void *bytes, size_t len);
 Page *wf_page(uint32_t n);
 Page *wf_pages(void);
+Page *wf_new_page(uint32_t n);
 // A page that talks faster than we read fills this process, which all pages need. `sent`: when it said this, in ms since 1970, or 0. False: the page has been ended.
 bool wf_hears(Page *p, size_t said, double sent);
 // A page that is gone answers nothing any more, so what comes late looks here.
@@ -81,12 +96,20 @@ void wf_stop_for(Page *p, int why, const char *line);
 // RUN, TELL or STYLE: now, or when the page is ready.
 void wf_script(Page *p, int kind, uint32_t ticket, const char *text);
 void wf_watch(Page *p);
+// The page is there: what waited for it runs.
+void wf_ready(Page *p);
+void wf_when_read(Page *p);
+void wf_add_script(Page *p, const char *text, int frames, const char *world);
+bool wf_hear_scripts(Page *p);
+// WebKit can have its sandbox here.
+bool wf_rooms(void);
 // In our own world. `with` is a text that the script finds as `v`.
 void wf_ours(Page *p, const char *script, const char *with);
 
 // guard.c
 // Calls back when the page may load.
 void wf_guard(Page *p, Object *settings, void (*then)(Page *p, bool good));
+void wf_leave_out(Object *settings, bool way_out);
 bool wf_may_reach(Page *p, const char *address);
 
 // paint.c
@@ -105,11 +128,14 @@ void wf_forget_loads(Page *p);
 // shot.c: a picture of the page, when it rests or after `within` seconds. 0: as it is now. `high`: of a page that has told no height.
 void wf_shoot(Page *p, double within, double high, const char *color);
 
+// window.c
+Object *wf_new_window(void);
+
 // hands.c
 void wf_hold_view(Page *p);
 void wf_mouse(Page *p, int kind, double x, double y, uint32_t button, uint32_t mods);
-void wf_wheel(Page *p, double right, uint32_t mods);
-void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods);
+void wf_wheel(Page *p, double right, double down, uint32_t mods);
+void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods, double key);
 void wf_keys(Page *p, bool on);
 void wf_paste(Page *p, const char *text);
 void wf_hear_copies(bool for_pictures);

@@ -1,6 +1,6 @@
 # Linux
 
-The widgets run in WebKitGTK 4.1, which most systems have or can install. Your code stays the same. It works on X11 and on Wayland.
+The widgets and the panels run in WebKitGTK 4.1, which most systems have or can install. Your code stays the same. It works on X11 and on Wayland.
 
 ![Widgets in the demo on Linux, dark](linux.png)
 
@@ -9,7 +9,8 @@ The widgets run in WebKitGTK 4.1, which most systems have or can install. Your c
 | | Package on Debian and Ubuntu | Without it |
 |---|---|---|
 | WebKitGTK 4.1, version 2.42 or later | `libwebkit2gtk-4.1-0` | Each widget says `NotSupported`, and a line in its console tells why |
-| `/usr/bin/bwrap` | `bubblewrap` | Widgets work, but without the sandbox of WebKit: see [Security](#security) |
+| The codecs of GStreamer | `gstreamer1.0-plugins-good` and its like | Some video and sound does not play, and a page gets no camera |
+| `/usr/bin/bwrap` | `bubblewrap` | Widgets and panels work, but without the sandbox of WebKit: see [Security](#security) |
 
 To build your app you need nothing more than `ui` needs: no headers of GTK or WebKit. But `ui` needs headers of its own, on Debian and Ubuntu `libwayland-dev libxcb1-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev`. Without them the build is fine, but no window opens, and the program prints the same line without end.
 
@@ -25,7 +26,9 @@ To build your app you need nothing more than `ui` needs: no headers of GTK or We
 | `network`, `localhost` | as on macOS |
 | Crash, hang, `reload`, pages far from the screen end | as on macOS |
 | Pictures: `picture`, `picture_of`, the command | as on macOS, also on a server without a screen: see [Pictures](#pictures) |
-| Panels | `.Stopped { why: .NotSupported }` |
+| Video and sound | As on macOS: in a panel sound plays only after a click |
+| Panels: pages, `go`, `zoom`, stores, `forget`, all questions, downloads, new windows | as on macOS, but for [these](#panels) |
+| `see`, `pick`, `act` and `find` on a panel | not here yet: `Saw` and `Picked` without anything in them and a console line, `Did` with `Cannot`, `Found` with an error |
 | The text that a person selected, as an event | never comes |
 
 ## How
@@ -62,13 +65,49 @@ your app                                     helper: your program, started a sec
 
 Same computer as in [Numbers](#numbers). About 0.5 seconds of it are the time that a page must stand still.
 
+## Panels
+
+![The demo on Linux with a panel beside the chat: a shop page with six teas](linux-panel.png)
+
+All panels of your app run in one helper process of their own, apart from those of the widgets. So nothing that guards a widget holds in it, and the two share no data and no process.
+
+- **Stores.** A named store is a folder on disk: `$XDG_DATA_HOME/webferatu/PROGRAM/panels/NAME`, or below `~/.local/share`. `PROGRAM` is the name of the file when your app started, so an update may replace it. Only the user can read it. Cookies lie there without a cipher, as the system has no place for a key that is always there. `.Memory` writes nothing.
+- Two running programs whose files have the same name share their stores. Give each its own name for the store, if that is not what you want.
+- A sign-in box of a server and cookies without an end date are kept as long as the helper runs: until your app ends when a named store was used, else 10 seconds after the last panel has closed.
+- **No answer is a no.** Nothing of GTK or the system ever asks the person: no file window, no print, no notification.
+
+What differs from macOS:
+
+| | Linux |
+|---|---|
+| Dialogs of a frame | `alert`, `confirm` and `prompt` of a frame of another site, or in a sandbox without `allow-same-origin`, get a no at once, and the console says so. WebKit does not tell which frame asks, and the question would name the page |
+| Who asks for a file, a camera, the place | The question names the page, also when a frame in it asks. A download of `blob:` names the frame that made it. For camera and place the page must have allowed that frame |
+| A page of `about:blank` or `data:` | Gets a no to all it asks, as nobody can say whose it is. Also a new window in which its opener only writes, as an ad can open one: there `alert`, `confirm`, `prompt`, a file, the camera and the place get a no. A page with an address of its own asks as usual |
+| `Files` with `folders` | Never: a page that wants a folder is asked about as one that wants files |
+| A yes to the camera or the place | Holds until the page is left, as WebKit remembers it |
+| A yes to a bad certificate | For that computer, in that store, until the helper ends. An image or script from another computer with a bad one just fails |
+| Letters of a name or password outside ASCII, in a sign-in box | Sent as Latin 1, not as UTF-8. Some servers refuse them |
+| Name of a download | A page that is saved gets the ending `.html`. A sign that turns letters around becomes `_`. When the server names another kind than the ending says, newer versions of WebKit change the ending |
+| A file from the web | Has no mark that says so, as the system knows none |
+| Light or dark | That of the system, one for all panels |
+| Menu of the right button, drag and drop in a page | None |
+| Console of a page that has opened another | A line of a frame can be told for the other one of the two |
+| The helper ends | Each panel says `Stopped`, and a download `Failed`. `Reload` loads the page where the person was. What was before it in `Back` is gone |
+| The process that loads from the web ends | A download is `Failed`, or its question is over: `Settled`. Pages load again |
+| A page hangs | Shortcuts go to your app only after `Stopped { why: .Hung }`, up to 9 seconds later |
+| The helper stands still | The app goes on. After 25 seconds it is ended, and each panel says `Stopped` |
+
+Not tried: a real camera (the check has one that WebKit makes up), a place after a yes, passkeys, "Sign in with Google".
+
 ## Security
 
-- **Without `bwrap` there is no sandbox.** Widgets go on, and the console of the first one gets this line: `webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit`. A page still cannot read files or leave its place. But one that breaks WebKit itself can then do all that the user can. Some systems forbid such sandboxes even when `bwrap` is installed: this is tried once, and the same line comes.
+- **For panels the sandbox matters most**, as they show pages of others with the sign-ins of the person. With `bwrap`, the process of a page sees neither the documents of the user nor the cookies. But on X11 it has a way to the screen, as each program there has: one that breaks WebKit could look at other windows. Wayland does not let it. Without it a panel opens all the same, with the line below in its console. A page that breaks WebKit itself can then read all that the user can, the stores too. An app that does not want that looks for `/usr/bin/bwrap` first.
+
+- **Without `bwrap` there is no sandbox.** Widgets go on, and the console of the first one gets this line: `webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit`. For panels it says `pages of the web`. A page still cannot read files or leave its place. But one that breaks WebKit itself can then do all that the user can. Some systems forbid such sandboxes even when `bwrap` is installed: this is tried once, and the same line comes.
 - The helper gets only the part of your app's environment that GTK, WebKit and the drivers need: the screen, `HOME`, `PATH`, language, fonts, proxy and the like. So an API key there does not reach the pages. An address of a proxy with a password in it does.
 - `localhost: false` also covers the names that `/etc/hosts` gives to this computer, such as `ip6-localhost`, `localhost.localdomain`, and its own name.
 - The widgets of a window share their network processes: WebKit starts two, with any number of widgets. What a page stores is its own, in memory only.
-- A page that talks faster than it can be read is ended when more than 1 GB of talk lies unread in the helper, pictures not counted: `Stopped { why: .Crashed }`, and an error in its console. If nothing of such a page is read at all, we cannot tell which one it is. Then, above 3 GB and the room for pictures, the helper ends, and all widgets of the window are told `Crashed`. Not seen in a test. A page that says much, but not more than can be read, goes on beside it.
+- A page that talks faster than it can be read is ended when more than 1 GB of talk lies unread in the helper, pictures not counted: `Stopped { why: .Crashed }`, and an error in its console. When many talk like that, they are ended one after the other. If nothing of such a page is read at all, we cannot tell which one it is. Then, above 3 GB and the room for pictures, the helper ends, and all widgets of the window are told `Crashed`. Not seen in a test. A page that says much, but not more than can be read, goes on beside it.
 - A helper that stands still for 25 seconds is ended too, and its widgets are told `Crashed`, with a line that says why. With `WEBFERATU_LOUD` in the environment it is left alone, for a debugger.
 
 ## Numbers
@@ -100,6 +139,17 @@ Where it goes, for the small one that moves:
 | A button of `ui` | 5 to 6 ms | 12 to 17 ms |
 | A box in a widget | 21 to 27 ms | 28 to 42 ms |
 
+A long page of text that scrolls in a panel, 60 steps of the wheel in a second, 3 runs of 8 seconds, 2 for the whole window:
+
+| | Processor | New pictures in a second | From the wheel to the new picture, middle |
+|---|---|---|---|
+| A panel over half the window, a chat beside it | 231 to 255 % | 47 to 54 | 28 ms |
+| A panel over the whole window | 328 to 339 % | 47 to 52 | 28 to 40 ms |
+| The browser of WebKitGTK itself (`MiniBrowser`), 1024 x 768 | 174 to 192 % | 52 to 54 | 27 to 28 ms |
+| The half panel at rest | 0 to 1 % | | |
+
+So it can be used without a graphics card: it scrolls about as well as that browser does here, for about 65 % of a core more. Most of that is `ui`, which draws the window in software.
+
 Memory, shared parts counted once:
 
 | | MB |
@@ -107,6 +157,7 @@ Memory, shared parts counted once:
 | The helper | 62 to 92 |
 | The network processes, for all widgets | 46 to 60 |
 | The process of a page | 83 to 145 |
+| One panel with that long page: app, helper, network and page | 385 to 413 |
 | 10 pages with text, with the network process | 889 to 934 |
 
 Each page is a process of its own, as on macOS, so a broken one does not touch the others. On macOS such a process takes about 20 MB. Only the pages near the screen run, and no more than 10 when those near the screen are fewer: `web.keep_loaded(4)` ends the far ones sooner.
@@ -131,7 +182,8 @@ WebKitGTK and GTK are under the LGPL 2.1 or later (parts of WebKit under BSD). T
 
 ```
 webferatu-check FOLDER            all, in a window of an X server, with real mouse and keys. Its pictures go into FOLDER
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures, floods or busy
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures, floods, busy, panels, astray, stores, questions, panel-keys, beside, harm, tricks or replaced
+webferatu-check FOLDER demo-panel pictures of the demo with a panel
 ```
 
-`tools/linux.sh PROGRAM` runs all of it with `xvfb-run`, without a screen and without a window manager (`openbox` swallows some quick clicks). The gate on GitHub does so too. `tools/picture.sh PROGRAM` tries the command, without any screen. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).
+`tools/linux.sh PROGRAM` runs all the parts with `xvfb-run`, without a screen and without a window manager (`openbox` swallows some quick clicks). The gate on GitHub does so too. `tools/picture.sh PROGRAM` tries the command, without any screen. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).

@@ -25,6 +25,9 @@ fn Bench.answered(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: st
     b.is(what, want, if got is .Some(w) && w is .Answer { result, .. } && result is .Ok(s) { s.clone() } else { "nothing" })
 }
 
+/// Two bytes, with the mark of the system. Linux has no such mark.
+fn from_web() -> str needs { Probe } { if Probe.mac() == 3 { "2" } else { "1000002" } }
+
 fn settled(w: webferatu.What) -> bool { w is .Settled { .. } }
 
 fn folder() -> str needs { Probe } {
@@ -49,6 +52,7 @@ fn asks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.St
     saves(mut b, mut r, id, at, own)
     own_files(mut b, mut r, id, at, own)
     still(mut b, mut r, id, at)
+    names(mut b, mut r, id, at)
     let port = signs(mut b, mut r, id, at)
     forgets(mut b, mut r, at, port)
     ends(mut b, mut r, id, at)
@@ -152,7 +156,7 @@ fn saves(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
     b.web.go(id, .To { address: "$at/zip" })
     if b.replies(mut r, "  again", zip, id, .Paths { paths: ["$own/got.zip"] }) is .Some(q) {
         b.is("  it is there", "${webferatu.Load.Done { path: "$own/got.zip" }}", b.load(mut r, q) { l => l is .Done { .. } })
-        b.is("  whole, and the system knows that it is from the web", "1000002", "${Probe.file("$own/got.zip").to_i64()}")
+        b.is("  whole, and the system knows that it is from the web", from_web(), "${Probe.file("$own/got.zip").to_i64()}")
     }
     b.web.go(id, .To { address: "$at/zip" })
     if b.replies(mut r, "  a third time", zip, id, .Paths { paths: ["$own/one.txt"] }) is .Some(q) {
@@ -160,7 +164,7 @@ fn saves(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
         b.is("  is as before", "3", "${Probe.file("$own/one.txt").to_i64()}")
     }
     b.web.go(id, .To { address: "$at/named" })
-    let _ = b.replies(mut r, "a page that is to be saved, with a bad name", .Save { name: "_.profile", address: "$at/named", size: 20 }, id, .No)
+    let _ = b.replies(mut r, "a page that is to be saved, with a bad name", .Save { name: if Probe.mac() == 3 { "profile.html" } else { "_.profile" }, address: "$at/named", size: 20 }, id, .No)
 
     b.web.go(id, .To { address: "$at/slow" })
     if b.replies(mut r, "a slow one", .Save { name: "slow", address: "$at/slow", size: 300000 }, id, .Paths { paths: ["$own/slow"] }) is .Some(q) {
@@ -187,7 +191,7 @@ fn own_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu
     for q in [one.question, two.question] { b.web.reply(q, .Paths { paths: ["$own/same"] }) }
     b.is("two downloads to one place: the first that is whole", "${webferatu.Load.Done { path: "$own/same" }}", b.load(mut r, two.question) { l => !(l is .Loading { .. }) })
     b.is("  the other", taken, b.load(mut r, one.question) { l => !(l is .Loading { .. }) })
-    b.is("  and the file is there", "1000002", "${Probe.file("$own/same").to_i64()}")
+    b.is("  and the file is there", from_web(), "${Probe.file("$own/same").to_i64()}")
     b.web.go(id, .To { address: "$at/zip" })
     if b.question(mut r, id) is .Some(a) {
         b.web.reply(a.question, .Paths { paths: ["$own/link"] })
@@ -203,15 +207,50 @@ fn own_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu
     } else { b.yes("stopped at once", false) }
 
     b.web.go(id, .To { address: "$at/turned" })
-    let _ = b.replies(mut r, "a sign that turns the letters of a name around", .Save { name: if Probe.mac() == 1 { "photogpj.zip" } else { "photo_gpj.app" }, address: "$at/turned", size: 2 }, id, .No)
+    // Which of the two endings Linux takes, that of the name or of the kind, depends on the version of WebKit.
+    let turned = "a sign that turns the letters of a name around"
+    if Probe.mac() != 3 { let _ = b.replies(mut r, turned, .Save { name: if Probe.mac() == 1 { "photogpj.zip" } else { "photo_gpj.app" }, address: "$at/turned", size: 2 }, id, .No) } else if b.question(mut r, id) is .Some(a) && a.ask is .Save { name, .. } {
+        b.yes(turned, name == "photo_gpj.zip" || name == "photo_gpj.app")
+        b.web.reply(a.question, .No)
+    } else { b.yes(turned, false) }
     let _ = b.ask(mut r, id, "const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['a,b']));a.download='ü'.repeat(300)+'.csv';document.body.append(a);a.click();return 1")
     if b.question(mut r, id) is .Some(a) && a.ask is .Save { name, .. } {
         b.is("a file that the page made: who asks", at, a.by)
-        b.yes("  a name that a folder takes: ${name.len()} bytes", name.len() > 200 && name.len() <= (if Probe.mac() == 1 { 255 } else { 510 }) && name.ends_with(".csv"))
+        b.yes("  a name that a folder takes: ${name.len()} bytes", name.len() > 200 && name.len() <= (if Probe.mac() == 2 { 510 } else { 255 }) && name.ends_with(".csv"))
         b.web.reply(a.question, .No)
     } else { b.yes("a file that the page made", false) }
     let _ = b.ask(mut r, id, "const f=document.createElement('iframe');f.sandbox='allow-scripts allow-modals';f.srcdoc='<script>alert(1)</script>';document.body.append(f);return 1")
-    if b.question(mut r, id) is .Some(a) { b.is("a frame without a site: who asks", "a frame in $at", a.by); b.web.reply(a.question, .No) } else { b.yes("a frame without a site", false) }
+    if Probe.mac() == 3 {
+        b.wait(mut r, 1.0)
+        b.is("a frame without a site: no, without a question", "0", "${b.count(id) { w => w is .Asks { .. } }}")
+    } else if b.question(mut r, id) is .Some(a) { b.is("a frame without a site: who asks", "a frame in $at", a.by); b.web.reply(a.question, .No) } else { b.yes("a frame without a site", false) }
+}
+
+/// A page without a site of its own asks while another site loads. The name of that one would be a lie.
+fn names(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let far = at.replace("127.0.0.1", "localhost")
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page", "page b", id)
+    let _ = b.ask(mut r, id, "document.body.innerHTML='<a style=\"position:fixed;inset:0\">x</a>';onclick=()=>{w=open('$far/held');setTimeout(()=>{const f=w.document.createElement('iframe');f.src=URL.createObjectURL(new Blob(['PK'],{type:'application/zip'}));w.document.body.append(f)},400)};return 1")
+    b.seen.clear()
+    b.press(mut r)
+    if b.child(mut r, id) is .Some(child) {
+        if b.question(mut r, child) is .Some(a) {
+            b.yes("  gives a file in a new window of another site that still loads: who asks is '${a.by}', not $far", a.by != far)
+            b.web.reply(a.question, .No)
+        } else { b.yes("  gives a file in a new window", false) }
+        b.web.close(child)
+    } else { b.yes("  opens a window", false) }
+    b.web.go(id, .To { address: "$at/sand" })
+    b.titled(mut r, "a page in a sandbox", "sand", id)
+    let _ = b.ask(mut r, id, "setTimeout(()=>location='$far/held');setTimeout(()=>prompt('Password?'),700);return 1")
+    if b.question(mut r, id) is .Some(a) {
+        b.yes("  asks while another site loads", b.web.page(id).loading)
+        b.is("  and has its own name", at, a.by)
+        b.web.reply(a.question, .No)
+    } else { b.yes("  asks while another site loads", false) }
+    Probe.site_go_on()
+    b.titled(mut r, "  then the other one comes", "held", id)
 }
 
 /// The app sends a page away that stays after all: it may ask again.
@@ -294,10 +333,13 @@ fn signs(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
         b.web.close(other)
     }
 
-    b.web.go(id, .To { address: "$at/b" })
-    b.titled(mut r, "a page", "page b", id)
     let window = r.window_handle(ui.app.MAIN)
-    for (say, want) in [(webferatu.Reply.Yes, "2"), (.No, "3"), (.NoMore, "3")] {
+    // WebKitGTK itself remembers an answer until the page is left. Elsewhere each one is asked again on the same page.
+    for (say, want, page) in [(webferatu.Reply.Yes, "2", "b"), (.No, "3", "a"), (.NoMore, "3", "b")] {
+        if page == "b" && want == "2" || Probe.mac() == 3 {
+            b.web.go(id, .To { address: "$at/$page" })
+            b.titled(mut r, "a page", "page $page", id)
+        }
         b.is("camera and microphone wait for the app", "0", "${Probe.camera(window)}")
         let _ = b.replies(mut r, "  it is asked", .Capture { camera: true, microphone: true }, id, say.clone())
         let _ = b.until_true(mut r) { Probe.camera_said() != 0 }
