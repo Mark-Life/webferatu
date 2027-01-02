@@ -113,7 +113,7 @@ static Used megabytes(void) {
 // WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is, nor of which page.
 // But a page with much in there is heard late, and was quick to say it. Only one with a good part of it can be the cause. So that one is ended, and one that is heard at once never, however much it says.
 static void look_for_floods(void) {
-    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 256 << 20, STRANGE = 1 << 20, NEXT = 300, LONG = 3000, SOME = 128 << 20 };
+    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 256 << 20, STRANGE = 1 << 20, NEXT = 300, LONG = 3000, FAR = 256, SOME = 128 << 20 };
     static uint64_t halved, above, ended;
     uint64_t now = wf_now();
     Page *worst = NULL, *first = NULL;
@@ -134,7 +134,7 @@ static void look_for_floods(void) {
     if (used.own <= TOO_MUCH + painted) above = 0;
     else if (!above) above = now;
     // Many pages together can fill it, and none of them has so much there that it must be the cause. Then the one with the most goes.
-    bool stays = above && now - above > LONG;
+    bool stays = above && (now - above > LONG || used.own > TOO_MUCH + FAR + painted);
     if (stays && !worst) worst = first;
     // After a page was ended, what it said is still read and thrown away. In that time others can fill it further, so the next one goes soon, when it has much there by then.
     if (above && now - ended > NEXT && worst) {

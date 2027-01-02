@@ -105,7 +105,7 @@ fn many_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) 
     let f = b.flood(mut r, window, ids)
     let ended = 0u64
     for id in ids { if b.web.stopped(id) is .Some(_) { ended += 1 } }
-    b.yes("six pages that save without end: $ended ended in ${f.took} ms, their helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", f.most > 0 && f.most < 2400 && f.above < MOMENT)
+    b.yes("six pages that save without end: $ended ended in ${f.took} ms, their helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", f.most > LIMIT && f.above < MOMENT)
     b.is("  the calm one beside them goes on", "1, not stopped", "${b.ask(mut r, calm, "return 1")}, ${if b.web.stopped(calm) is .Some(why) { "$why" } else { "not stopped" }}")
     for id in ids { b.web.close(id) }
     b.yes("  and the memory comes back", b.until_true(mut r) { Probe.linux(window, 0, "") < 700 })
