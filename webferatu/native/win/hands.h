@@ -49,7 +49,7 @@ typedef struct Act {
     char *say, *after;
 } Act;
 
-enum { KNOWN = 64 };
+enum { KNOWN = 256 };
 // One act after the other.
 typedef struct Hands {
     Act *all;
@@ -73,6 +73,8 @@ typedef struct Hands {
     // Windows of the browser that were there before the act.
     HWND known[KNOWN];
     int known_count;
+    // The last panel that was made before it.
+    uint64_t newest;
     // The person clicked in another panel meanwhile: a menu may be theirs.
     bool theirs;
     // The pointer, on its way.

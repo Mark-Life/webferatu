@@ -4,21 +4,24 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 28] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "act", "hands", "rows", "drags", "leftovers", "harm", "ends", "still"]
+const ON_WINDOWS: [str; 29] = ["alone", "first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "act", "hands", "rows", "drags", "leftovers", "harm", "ends", "still"]
+const NO_HAND: [str; 7] = ["messages", "heights", "reach", "network", "localhost", "pictures", "stores"]
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
-    // It takes minutes and needs no mouse, so it runs beside the others.
-    let beside = parts.len() == 0 && Probe.part(folder, "pictures") == 1
-    let no_hand = parts.len() == 1 && parts[0] == "pictures"
+    // They take minutes and need no mouse, so they run beside the others.
+    let beside = parts.len() == 0 && Probe.part(folder, "messages heights reach network localhost pictures stores") == 1
+    let no_hand = parts.len() > 0
+    for part in parts { no_hand = no_hand && asked(NO_HAND, part) }
     if !no_hand { Probe.front(r.window_handle(ui.app.MAIN)) }
     if !b.warm(mut r) { return }
     for part in ON_WINDOWS {
-        if parts.len() > 0 && !asked(parts, part) || beside && part == "pictures" { continue }
+        if parts.len() > 0 && !asked(parts, part) || beside && asked(NO_HAND, part) { continue }
         // A part can open a new window, or a second program stand above it.
         let window = r.window_handle(ui.app.MAIN)
         if !no_hand { Probe.front(window) }
         match part {
+            "alone" => panel_alone(mut b, mut r)
             "first" => first_widget(mut b, mut r, window, folder)
             "messages" => messages(mut b, mut r)
             "heights" => heights(mut b, mut r)
@@ -50,10 +53,10 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
         }
     }
     if beside {
-        let end = ui.WindowHost.now_ns() + 300000000000
+        let end = ui.WindowHost.now_ns() + 400000000000
         let how: u32 = 0
         while how == 0 && ui.WindowHost.now_ns() < end { b.turn(mut r); how = Probe.part_ended() }
-        b.is("the pictures, in a second program", "1", "$how")
+        b.is("the parts without a mouse, in a second program", "1", "$how")
     }
 }
 

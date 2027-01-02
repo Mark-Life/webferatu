@@ -28,11 +28,13 @@ static BOOL CALLBACK look_at(HWND w, LPARAM with) {
     RECT r, both;
     wchar_t kind[32] = L"";
     GetWindowThreadProcessId(w, &of);
-    if (of != l->s->process || !IsWindowVisible(w) || (GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TRANSPARENT)) return TRUE;
+    if (of != l->s->process) return TRUE;
+    // Also one that is hidden: a panel can be shown during the act.
+    if (l->marks) { if (h->known_count < KNOWN) h->known[h->known_count++] = w; return TRUE; }
+    if (!IsWindowVisible(w) || (GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TRANSPARENT)) return TRUE;
     GetClassNameW(w, kind, 32);
     if (wcsncmp(kind, L"Chrome_WidgetWin_", 17) || !GetWindowRect(w, &r)) return TRUE;
     for (int i = 0; i < h->known_count; i++) if (h->known[i] == w) return TRUE;
-    if (l->marks) { if (h->known_count < KNOWN) h->known[h->known_count++] = w; return TRUE; }
     if (holds_a_page(&r) || !IntersectRect(&both, &r, &l->beside)) return TRUE;
     l->found = true;
     PostMessageW(w, WM_CLOSE, 0, 0);
@@ -41,14 +43,18 @@ static BOOL CALLBACK look_at(HWND w, LPARAM with) {
 
 void wf_menus_before(Slot *s) {
     Look l = { .s = s, .marks = true };
-    s->panel->hands->known_count = 0;
+    Hands *h = s->panel->hands;
+    h->known_count = 0; h->newest = 0;
+    for (Slot *o = wf_slots(); o; o = o->next) if (o->life > h->newest) h->newest = o->life;
     EnumWindows(look_at, (LPARAM)&l);
 }
 
 bool wf_menus_closed(Slot *s) {
     enum { BESIDE = 8 };
-    // The window for a new page has no size yet.
-    for (Slot *o = wf_slots(); o; o = o->next) if (o->panel && !o->dead && !o->panel->open && o->panel->child) return false;
+    const Hands *h = s->panel->hands;
+    if (h->known_count == KNOWN) return false;
+    // The window for a new page looks the same until it has its size. After one click a page can open a page or a menu, not both.
+    for (Slot *o = wf_slots(); o; o = o->next) if (o->panel && o->life > h->newest) return false;
     Look l = { .s = s, .beside = on_screen(s) };
     InflateRect(&l.beside, BESIDE, BESIDE);
     EnumWindows(look_at, (LPARAM)&l);
