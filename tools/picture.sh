@@ -3,6 +3,7 @@
 set -u
 program="$1" bad=0
 case "$program" in /*) ;; *) program="$PWD/$program" ;; esac
+prompt="$(cd "$(dirname "$0")/.." && pwd)/docs/prompt.md"
 work=$(mktemp -d "$(dirname "$program")/picture.XXXXXX") || exit 1
 trap 'cd / && rm -r "$work"' EXIT
 cd "$work" || exit 1
@@ -28,6 +29,10 @@ yes "  what it tells" "$(has '{"png":"page.png","end":"ready","width":300.0,"hei
 yes "  and the error of a script" "$(has 'ReferenceError')"
 yes "  its pixels" "$(if [ "$(od -An -tu1 -j16 -N8 page.png | tr -s ' \n' ' ')" = ' 0 0 2 88 0 0 1 44 ' ]; then echo true; else echo false; fi)"
 yes "from standard input, cut" "$("$program" - --out in.png --height 100 <page.html >out 2>err; has '"png":"in.png","end":"ready","width":720.0,"height":100.0,"content":150.0,"wide":720.0,"cut":true')"
+awk '/^```html$/ { inside = 1; next } inside && /^```$/ { exit } inside' "$prompt" >prompt.html
+yes "the example in docs/prompt.md" "$(call 0 prompt.html --width 560 --offline)"
+yes "  has no mistake" "$(if grep -q 'webferatu.send' prompt.html; then has '"end":"ready","width":560.0,"height":1'; else echo false; fi)"
+yes "  and says nothing" "$(has '"console":[],"errors":[],"missing":[]')"
 printf '%s' '<p>x<script>for(;;);</script>' >endless.html
 yes "an endless page ends without a picture" "$(call 1 endless.html --seconds 1)"
 yes "  and says so" "$(has '"png":null,"end":"hung"')"

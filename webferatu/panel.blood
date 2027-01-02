@@ -44,7 +44,7 @@ pub enum Trouble {
     TimeUp
     /// The server cannot prove who it is.
     BadCertificate
-    /// macOS lets this app load only `https`. See README.md for the lines in Info.plist.
+    /// macOS lets this app load only `https`. See docs/panels.md for the lines in Info.plist.
     NotSecure
     /// This is no address of a page.
     BadAddress

@@ -18,7 +18,7 @@ window=; if [ "$(uname)" = Linux ] && [ -n "${GITHUB_ACTIONS:-}" ] && [ "${RUNNE
 blood check
 blood lint
 blood test webferatu
-for p in example demo check picture; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
+for p in example stream preview beside demo check picture; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
 sh tools/picture.sh "$out/webferatu-picture"
 if [ "$(uname)" = Darwin ]; then sh tools/check.sh "$out/webferatu-check"; fi
 if [ -n "$window" ]; then sh tools/linux.sh "$(realpath "$out")/webferatu-check"; fi

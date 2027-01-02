@@ -1,0 +1,12 @@
+/// A browser panel beside the chat: the person points, the agent acts.
+Package {
+    name: "webferatu.beside"
+    version: "0.1.0"
+    src: "."
+    entry: "webferatu.beside.main"
+    deps: [
+        Dep { name: "webferatu", source: .Path { path: "../../webferatu" }, allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}

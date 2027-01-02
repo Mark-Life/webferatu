@@ -1,0 +1,78 @@
+/// The app takes a picture of the HTML of a model before the person sees it. With errors it goes back to the model, without it is shown.
+namespace webferatu.preview
+
+/// Put your model in place of these two answers. The first one calls a function that is not there.
+const ANSWERS: [str; 2] = [
+    r#"<h3>Rain</h3><svg id=s viewBox="0 0 300 100" width="100%"></svg><script>const rain = [40,80,20,60]; drawBars(rain)</script>"#,
+    r#"<div style="padding:16px;background:var(--card);border-radius:var(--radius)"><h3 style="margin:0">Rain</h3>
+<svg id=s viewBox="0 0 300 100" width="100%" fill="var(--primary)"></svg></div>
+<script>s.innerHTML=[40,80,20,60].map((h,i)=>`<rect x=${i*75+10} y=${100-h} width=55 height=${h} rx=4 />`).join('')</script>"#,
+]
+
+/// As wide as the widget will be: the window without the edges of the page.
+const WIDTH: f32 = 560.0
+
+@derive(Copy)
+enum Msg { None }
+
+struct State { tries: u64 = 0, looks: Option<webferatu.Id> = .None, widget: Option<webferatu.Id> = .None, said: Vec<str> = [] }
+
+fn options() -> webferatu.Options { webferatu.Options { radius: 10.0 } }
+
+/// The next answer of the model. Nobody sees it yet.
+fn look(mut s: State, mut web: webferatu.Widgets) {
+    s.looks = .Some(web.picture(ANSWERS[s.tries], options(), webferatu.Shot { width: WIDTH, scale: 2.0 }))
+    s.tries += 1
+}
+
+/// In words that a model can use. Empty: all is well.
+fn wrong(p: webferatu.Picture) -> Vec<str> {
+    let all: Vec<str> = []
+    if p.end is .Stopped { why } { all.push("There is no picture: $why") } else if p.content == 0.0 { all.push("The page is empty") }
+    if p.end is .Waiting | .TimeUp { all.push("The page was not done in time") }
+    if p.wide >= p.width + 1.0 { all.push("The page is ${p.wide} points wide, but has only ${p.width}") }
+    for e in p.errors { all.push(e.clone()) }
+    for a in p.missing { all.push("Not loaded: $a") }
+    all
+}
+
+fn judge(mut s: State, mut web: webferatu.Widgets, p: webferatu.Picture) {
+    s.looks = .None
+    let all = wrong(p)
+    if all.is_empty() {
+        // `p.png` is for a model that can see: ask it if this is what it meant.
+        s.said.push("Answer ${s.tries}: no errors, ${p.width} x ${p.height} points, a picture of ${p.png.len()} bytes. Now the person sees it:")
+        s.widget = .Some(web.open(ANSWERS[s.tries - 1], webferatu.Options { first: p.height, ..options() }))
+        return
+    }
+    for a in all { s.said.push("Answer ${s.tries}, back to the model: $a") }
+    if s.tries < ANSWERS.len() { look(mut s, mut web) } else { s.said.push("The model gave no widget that works.") }
+}
+
+fn draw(s: State, web: webferatu.Widgets, mut v: ui.View<Msg>) {
+    v.scroll("chat", ui.Box { w: .Fill, h: .Fill, gap: 14.0, pad: ui.Insets.all(40.0) }) { mut v =>
+        for i in 0..s.said.len() { v.text("said$i", s.said[i], ui.StyleId.none()) }
+        if s.looks is .Some(_) { v.text("looks", "The app looks at answer ${s.tries}", ui.StyleId.none()) }
+        if s.widget is .Some(id) { web.draw(mut v, "widget", id) }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, webferatu.System } {
+        let web = webferatu.Widgets.new()
+        let s = State {}
+        look(mut s, mut web)
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        while web.next(mut r, ui.app.MAIN, mut s,
+            { _, mut sh => sh.window(ui.app.MAIN, "First a picture", WIDTH + 80.0, 480.0) },
+            { _, s, web, mut v => draw(s, web, mut v) },
+            { mut _s, mut _web, move _m, mut _cmds => () }) {
+            for e in move web.events() {
+                if e.what is .Picture { picture } && s.looks == .Some(e.id) { judge(mut s, mut web, picture) }
+                r.invalidate(ui.app.MAIN)
+            }
+        }
+        0
+    }
+}

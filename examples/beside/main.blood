@@ -1,0 +1,92 @@
+/// A page beside the chat. The person points at something and says what is wrong. The agent gets that, and does one step after a yes.
+namespace webferatu.beside
+
+/// A page to try. `webferatu-beside localhost:3000` shows yours.
+const SHOP: str = "data:text/html,<title>Tea shop</title><body style='font:16px system-ui;padding:24px'><h1>Tea shop</h1><p>Green tea <button onclick='n.textContent++'>Add</button><p>Black tea <button onclick='n.textContent++'>Add</button><p>In the basket: <b id=n>0</b>"
+
+enum Msg { Point, Words { text: str }, Send, Allow { yes: bool }, Reload }
+
+struct State { page: webferatu.Id, found: Option<webferatu.Spotted> = .None, step: str = "", words: str = "", wants: Option<(u32, str)> = .None, said: Vec<str> = ["Press Point, then click on something in the page."] }
+
+/// What a model gets of it. `f.png` is a picture of the element.
+fn note(s: State, web: webferatu.Widgets, f: webferatu.Spotted) -> str {
+    let code = if f.source is .Some(c) { "\nCode: ${c.component} in ${c.file}:${c.line}" } else { "" }
+    "${s.words}\nPage: ${web.page(s.page).title}\nElement: ${f.name}, ${f.selector}\nTag: ${f.html}\nText: ${f.text}$code"
+}
+
+fn update(mut s: State, mut web: webferatu.Widgets, move m: Msg) {
+    match move m {
+        .Point => web.pick(s.page, !web.picking(s.page))
+        .Words { text } => s.words = move text
+        .Send => if s.found is .Some(f) {
+            s.said.push("The agent gets:\n${note(s, web, f)}")
+            s.step = f.name.clone()
+            s.found = .None
+            // An agent can act only on what it has seen: `Saw` brings the page in words, with a name for each button.
+            let _ = web.see(s.page)
+            s.words = ""
+        }
+        .Allow { yes } => if s.wants is .Some((ticket, _)) { web.allow(ticket, yes); s.wants = .None }
+        .Reload => web.reload(s.page)
+    }
+}
+
+fn hear(mut s: State, mut web: webferatu.Widgets, what: webferatu.What) {
+    match what {
+        .Picked { found } => s.found = found.clone()
+        // Put your model in place of this: it reads `sight.text` and says what to do. This one clicks what the person pointed at.
+        .Saw { .. } => if !s.step.is_empty() {
+            web.hands(s.page, .Asks)
+            let _ = web.act(s.page, .Click { on: .Name { name: std.mem.take(mut s.step) } })
+        }
+        .Wants { ticket, on, site, .. } => s.wants = .Some((ticket, "The agent wants to click $on ${if site.is_empty() { "" } else { "at $site" }}"))
+        .Did { did, .. } => {
+            s.said.push(match did { .Done { change } => "Done. New in the page: ${change.more}", .Not { why } => "Not done: $why" })
+            s.wants = .None
+            web.hands(s.page, .Off)
+        }
+        .Taken => s.said.push("You use the page: the agent has stopped.")
+        // A page asks for more than this example shows: see chat/ask.blood.
+        .Asks { question, .. } => web.reply(question, .No)
+        _ => ()
+    }
+}
+
+fn draw(s: State, web: webferatu.Widgets, mut v: ui.View<Msg>) {
+    v.row("halves", ui.Box.fill()) { mut v =>
+        v.scroll("chat", ui.Box { w: .Fixed { pt: 340.0 }, h: .Fill, gap: 12.0, pad: ui.Insets { left: 20.0, top: 44.0, right: 20.0, bottom: 20.0 } }) { mut v =>
+            for i in 0..s.said.len() { v.text("said$i", s.said[i], ui.StyleId.none()) }
+            if s.found is .Some(f) {
+                v.text("found", "You point at ${f.name}: ${f.text}", ui.StyleId.none())
+                v.field("words", "What should be done?", s.words, ui.FieldSpec {}, { move text => Msg.Words { text: move text } })
+                v.button("send", "Send to the agent", .Send)
+            } else { v.button("point", if web.picking(s.page) { "Stop pointing" } else { "Point" }, .Point) }
+            if s.wants is .Some((_, what)) {
+                v.text("wants", what, ui.StyleId.none())
+                v.button("yes", "Yes", .Allow { yes: true })
+                v.button("no", "No", .Allow { yes: false })
+            }
+        }
+        let trouble = if web.page(s.page).trouble is .Some(t) { "No page: $t" } else if web.stopped(s.page) is .Some(why) { "No page: $why" } else { "" }
+        if trouble.is_empty() { web.fill(mut v, "page", s.page) } else {
+            v.col("trouble", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(44.0) }) { mut v => v.text("why", trouble, ui.StyleId.none()); v.button("again", "Try again", .Reload) }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, webferatu.System } {
+        let args = std.os.args()
+        let web = webferatu.Widgets.new()
+        let s = State { page: web.browse(if args.is_empty() { SHOP } else { args[0] }, webferatu.Panel { store: .Memory, hands: .Asks }) }
+        let r = ui.app.Runner.open<ui.app.Main, Msg>()
+        defer r.close()
+        while web.next(mut r, ui.app.MAIN, mut s,
+            { _, mut sh => sh.window(ui.app.MAIN, "A page beside the chat", 1000.0, 640.0) },
+            { _, s, web, mut v => draw(s, web, mut v) },
+            { mut s, mut web, move m, mut _cmds => update(mut s, mut web, move m) }) {
+            for e in move web.events() { hear(mut s, mut web, e.what); r.invalidate(ui.app.MAIN) }
+        }
+        0
+    }
+}
