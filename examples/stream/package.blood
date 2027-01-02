@@ -1,0 +1,12 @@
+/// A widget in the answer of a model that arrives in parts.
+Package {
+    name: "webferatu.stream"
+    version: "0.1.0"
+    src: "."
+    entry: "webferatu.stream.main"
+    deps: [
+        Dep { name: "webferatu", source: .Path { path: "../../webferatu" }, allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}

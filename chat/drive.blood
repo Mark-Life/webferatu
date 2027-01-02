@@ -34,6 +34,7 @@ fn Browser.drives_now(b: Browser) -> bool { b.reads != 0 || !b.acts.is_empty() }
 /// A second press stops it.
 fn Browser.drive(mut b: Browser, mut web: webferatu.Widgets, id: webferatu.Id) {
     if b.drives_now() { b.reads = 0; web.hands(id, .Off); return }
+    // A person who watches pressed the button. An app that asks for each act says `.Asks` here.
     web.hands(id, .Free)
     b.reads = web.see(id)
 }

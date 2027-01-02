@@ -21,7 +21,8 @@ if [ "${RUNNER_OS:-}" = Windows ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted
 blood check
 blood lint
 blood test webferatu
-for p in example demo check picture; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
+blood build my.app.main -o "$out/webferatu-example"
+for p in stream preview beside demo check picture; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
 sh tools/picture.sh "$out/webferatu-picture"
 if [ "$(uname)" = Darwin ]; then sh tools/check.sh "$out/webferatu-check"; fi
 if [ -n "$window" ]; then sh tools/linux.sh "$(realpath "$out")/webferatu-check"; fi

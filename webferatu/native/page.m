@@ -8,7 +8,8 @@ static NSString *const PAGE_JS = @WF_PAGE_JS;
 // A mouse and keys are seen in `WFPage`. This hears a press or a change by VoiceOver, a menu or a pinch. A `click` of a script is not trusted, but a text that it puts in with `execCommand` is: such a page stays for nothing.
 static NSString *const USED_JS = @WF_USED_JS;
 
-WKContentWorld *wf_world(void) { return [WKContentWorld worldWithName:@"webferatu"]; }
+// Held here: WebKit ends a world that nobody holds, and all names of elements with it.
+WKContentWorld *wf_world(void) { static WKContentWorld *all; if (!all) all = [WKContentWorld worldWithName:@"webferatu"]; return all; }
 
 // For each pool WebKit reads the list of all fonts before its first process: 20 ms of the main thread and more. A page still has a process, a store and a proxy of its own.
 #pragma clang diagnostic push

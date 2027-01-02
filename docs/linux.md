@@ -12,7 +12,7 @@ The widgets and the panels run in WebKitGTK 4.1, which most systems have or can 
 | The codecs of GStreamer | `gstreamer1.0-plugins-good` and its like | Some video and sound does not play, and a page gets no camera |
 | `/usr/bin/bwrap` | `bubblewrap` | Widgets and panels work, but without the sandbox of WebKit: see [Security](#security) |
 
-To build your app you need nothing more than `ui` needs: no headers of GTK or WebKit.
+To build your app you need nothing more than `ui` needs: no headers of GTK or WebKit. But `ui` needs headers of its own, on Debian and Ubuntu `libwayland-dev libxcb1-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev`. Without them the build is fine, but no window opens, and the program prints the same line without end.
 
 ## What works
 
@@ -50,7 +50,7 @@ your app                                     helper: your program, started a sec
 
 - **No screen is needed.** GTK does not start without one, so the helper brings a small one that exists only in its memory. An agent on a server needs no `Xvfb`. Where a screen is there, it is used: then a picture has the same letters as the widgets on it. No window is ever opened.
 - A page for a picture has the same guards as a widget, in a helper of its own: one for light pages, one for dark ones.
-- Ready is the same as on macOS: see the [README](../README.md#pictures). But here WebKit tells the end of each request, also of one that the page gave up. So such a page does not take all of `within`.
+- Ready is the same as on macOS: see [pictures.md](pictures.md). But here WebKit tells the end of each request, also of one that the page gave up. So such a page does not take all of `within`.
 - A page that talks, asks the web or counts without end does not take away `within`. The answer comes about 2 seconds after it. A picture of a very large page can take up to 15 seconds more, and a page that does not even start is given up after 60.
 - `picture_of` shows the widget on the `background` of its theme. One that lost its page far from the screen gets it again for that.
 - A page for a picture cannot touch the clipboard. A widget can copy only within 5 seconds after a click or a key in a widget of that window: a script or a picture of the app gives it no way.

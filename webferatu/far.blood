@@ -20,7 +20,7 @@ enum Stage { Waits, Live, Goes, Leaves, Returns, Gone { drawn: bool } }
 fn Stage.without_page(s: Stage) -> bool { s is .Waits | .Gone { .. } }
 
 /// How many pages may run at once, 10 if you do not call this. When there are more, those that were near the screen longest ago end, and begin again before they are seen.
-/// A widget that holds something of the person or the app stays: see README.md. So do all near the screen. They count too.
+/// A widget that holds something of the person or the app stays: see docs/widgets.md. So do all near the screen. They count too.
 pub fn Widgets.keep_loaded(mut w: Widgets, most: u64) { w.most = most }
 
 /// A higher window counts as this high: who scrolls in it is not faster, so it gains nothing by pages farther away.
