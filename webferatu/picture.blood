@@ -7,6 +7,7 @@ const HIGHEST: f32 = 16000.0
 const LINES: u64 = 200
 const LONGEST: u64 = 2000
 const FEW: u64 = 10
+const LINE: u64 = 300
 
 /// The widgets that nobody sees have a queue of their own. It stays when the window closes, so their pictures come also then.
 fn hidden(window: u64) -> u64 { window ^ 0x8000_0000_0000_0000 }
@@ -48,7 +49,7 @@ pub fn Picture.wrong(p: Picture) -> Option<str> {
         .Ready | .Moving | .Now => ()
     }
     if !(p.end is .Stopped { .. }) {
-        if p.content == 0.0 { all.push("The page is empty.") }
+        if p.content == 0.0 { all.push("The page has no height: it is empty, or all of it is position:absolute.") }
         if p.wide >= p.width + 1.0 { all.push("The page is ${p.wide.ceil().to_u64()} points wide, but there is room for ${p.width.to_u64()}.") }
         let most = match p.options.height { .Fit { most } => most, .Fixed { points } => points }
         if p.content > most { all.push("The page is ${p.content.ceil().to_u64()} points high, but there is room for ${most.to_u64()}.") }
@@ -65,10 +66,23 @@ fn lines(all: [str]) -> str {
     s
 }
 
+/// The page chooses these words: it cannot add a line of its own. Some errors come without a text from WebKit.
+fn one_line(text: str) -> str {
+    let s = ""
+    let n: u64 = 0
+    for c in text.chars() {
+        if n == LINE { s.push("..."); break }
+        if c < ' ' || (c >= '\u{7f}' && c < '\u{a0}') || c == '\u{2028}' || c == '\u{2029}' { s.push(" ") } else { s.push_char(c) }
+        n += 1
+    }
+    if text.starts_with("Script error.") { s.push(" The browser tells no more. Maybe two scripts declare the same name, or one uses a name of the window such as top, or a script from another site failed.") }
+    s
+}
+
 /// Each once, and not more than a model can use.
 fn some(mut all: Vec<str>, what: str, list: [str]) {
     let told: Vec<str> = []
-    for text in list { if !told.contains(text) { told.push(text.clone()) } }
+    for l in list { let text = one_line(l); if !told.contains(text) { told.push(move text) } }
     for i in 0..std.num.min(told.len(), FEW) { all.push("$what${told[i]}") }
     if told.len() > FEW { all.push("And ${told.len() - FEW} more.") }
 }

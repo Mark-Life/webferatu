@@ -29,11 +29,17 @@
      "addEventListener('unhandledrejection',e=>say('error',show(e.reason)));"
 
 // JavaScriptCore runs a script of only calls and values, as `draw([1,2])`, by a short way for JSONP. An error there has no place,
-// so WebKit hides its text as that of another site. One more line sends such a script the long way. It comes before the script runs.
+// so WebKit hides its text as that of another site. A comment before such a script sends it the long way. It changes nothing else:
+// a script that has only half arrived goes on behind it. Later it is taken out again. A page with a policy of its own may allow only the exact text, so it is left alone.
+// Chromium has no such short way.
+#ifdef _WIN32
+#define WF_ERRORS_JS ""
+#else
 #define WF_ERRORS_JS \
-    "{const see=new MutationObserver(all=>{for(const a of all)for(const s of a.addedNodes)" \
-    "if(s.localName==='script'&&!s.hasAttribute('src')&&(!s.type||/javascript/i.test(s.type))&&s.text.length<20000&&/^(?=[^]*[(=])[\\s\\w$.,:;()[\\]{}=+-]+$/.test(s.text.replace(/\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'/g,'0')))s.append('\\n;0')});" \
-    "see.observe(document,{childList:true,subtree:true});addEventListener('DOMContentLoaded',()=>see.disconnect(),{once:true})}"
+    "{const ours=[],see=new MutationObserver(all=>{if(document.querySelector('meta[http-equiv=\"content-security-policy\" i]:not(#webferatu-closed)'))return;for(const a of all)for(const s of a.addedNodes)" \
+    "if(s.localName==='script'&&!s.hasAttribute('src')&&(!s.type||/javascript/i.test(s.type))&&s.text.length<20000&&/^(?=[^]*[(=])[\\s\\w$.,:;()[\\]{}=+-]+$/.test(s.text.replace(/\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'/g,'0'))){const note=new Text('/**/');ours.push(note);s.prepend(note)}});" \
+    "see.observe(document,{childList:true,subtree:true});addEventListener('DOMContentLoaded',()=>{see.disconnect();for(const note of ours)note.remove()},{capture:true,once:true})}"
+#endif
 
 // What a page may use: `webferatu.send(value)`, `webferatu.save(value)`, `webferatu.saved` and `webferatu.onmessage = value => {}`. And its console.
 #define WF_PAGE_JS \

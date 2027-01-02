@@ -26,6 +26,7 @@ Colors
 
 Scripts
 - Find elements with document.getElementById or querySelector. An id is no safe variable: status and name are already those of the window, and then nothing happens, without an error.
+- Two scripts must not declare the same name with const, let or class, and not one of the window, such as top. Then the script does not run at all.
 - Set what a click does in the script, with button.onclick = ... or addEventListener, not with onclick="..." in the HTML.
 - Libraries, fonts and data can come from the web by https, for example from cdn.jsdelivr.net. Name the exact version.
 - webferatu.send(value) sends a value to the app, for example when the person has chosen something. Any value that JSON can hold, at most 1 MB. Send it after a click, not while the page loads: the page can load again.

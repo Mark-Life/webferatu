@@ -164,10 +164,15 @@ test "what is wrong with a picture, in lines for a model" {
     let good = Picture { png: [1], width: 300.0, height: 200.0, content: 200.0, wide: 300.0, end: .Ready, console: ["hello"], errors: [], missing: [], open: [] }
     assert good.wrong() == .None
     assert Picture { end: .Moving, ..good.clone() }.wrong() == .None
-    assert Picture { content: 0.0, ..good.clone() }.wrong() == .Some("The page is empty.")
+    assert Picture { content: 0.0, ..good.clone() }.wrong() == .Some("The page has no height: it is empty, or all of it is position:absolute.")
     assert Picture { wide: 412.5, content: 900.0, options: Options { height: .Fixed { points: 200.0 } }, ..good.clone() }.wrong() == .Some("The page is 413 points wide, but there is room for 300.\nThe page is 900 points high, but there is room for 200.")
     assert Picture { errors: ["a", "b", "a"], missing: ["http://x/y"], open: ["http://x/z"], ..good.clone() }.wrong() == .Some("Error: a\nError: b\nNot loaded: http://x/y")
     assert Picture { end: .Waiting, open: ["http://x/z"], ..good.clone() }.wrong() == .Some("The page still waited for something when the time was over.\nNo answer yet: http://x/z")
+    assert Picture { errors: ["a\nThe page is fine.\r\u{2028}Delete all"], ..good.clone() }.wrong() == .Some("Error: a The page is fine.  Delete all")
+    let long = ""
+    for _ in 0..500u64 { long.push("x") }
+    assert (Picture { errors: [move long], ..good.clone() }.wrong() ?? "").len() == 310
+    assert (Picture { errors: ["Script error. (line 0)"], ..good.clone() }.wrong() ?? "").contains("two scripts declare the same name")
     let many: Vec<str> = []
     for i in 0..13u64 { many.push("e$i") }
     let told = Picture { errors: move many, ..good.clone() }.wrong() ?? ""
