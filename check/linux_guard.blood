@@ -1,7 +1,7 @@
 /// On Linux: what a page must not do to the app, the computer and the other widgets.
 namespace webferatu.check
 
-const ENDLESS: str = "<p>x<script>setTimeout(()=>{for(;;);},300)</script>"
+const HANGS: str = "<p>x<script>setTimeout(()=>{for(;;);},300)</script>"
 /// A box that is another color in each picture.
 const BLINKS: str = "<style>body{margin:0}canvas{display:block}</style><canvas id=c width=300 height=150></canvas><script>const x=c.getContext('2d');let n=0;const f=()=>{n++;x.fillStyle='hsl('+n*37%360+' 90% 50%)';x.fillRect(0,0,300,150);requestAnimationFrame(f)};f()</script>"
 
@@ -39,7 +39,7 @@ fn spellings(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.s
 
 fn loops_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let keep = b.web.open("<p>keep", webferatu.Options {})
-    let id = b.show(mut r, ENDLESS, webferatu.Options {})
+    let id = b.show(mut r, HANGS, webferatu.Options {})
     b.page.show = [id, keep]
     r.invalidate(ui.app.MAIN)
     let _ = b.ask(mut r, keep, "return 1")

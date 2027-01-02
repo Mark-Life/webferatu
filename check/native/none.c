@@ -94,9 +94,9 @@ uint32_t check_pixel(const uint8_t *png, size_t len, uint32_t x, uint32_t y) { r
 float check_unlike(const uint8_t *a, size_t la, const uint8_t *b, size_t lb, uint32_t more) { return 100; }
 uint32_t check_unseen(uint64_t h) { return 0; }
 uint32_t check_kill_unseen(uint64_t h) { return 0; }
-uint32_t check_busy(void) { return 0; }
 #endif
 #if !defined _WIN32 && !defined __linux__
+uint32_t check_busy(void) { return 0; }
 uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
 uint32_t check_windows(void) { return 0; }
 void check_ticks(uint64_t h) {}

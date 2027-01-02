@@ -15,7 +15,7 @@ const REST: u64 = 100
 const FULL: u64 = 64
 
 /// A kind of event that `ui` does not know, and so passes over.
-const NOTHING: u64 = 0
+const FILLER: u64 = 0
 
 /// Reads the input before `ui` does. The widgets take what is theirs, and `ui` gets the rest. False: it has nothing to read.
 /// `ui` has no place where an app could look at its input first, so this waits in place of the runner, as long as that would.
@@ -42,7 +42,7 @@ fn Widgets.hears<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Ru
             let e = w.left[i]
             let _ = ui.WindowHost.post_event(w.window, e.kind.to_u64(), e.mods.to_u64(), e.a.to_i64(), e.b.to_i64())
         } else {
-            let _ = ui.WindowHost.post_event(w.window, NOTHING, 0, 0, 0)
+            let _ = ui.WindowHost.post_event(w.window, FILLER, 0, 0, 0)
         }
     }
     let rest: Vec<ui.engine.HostEvent> = []

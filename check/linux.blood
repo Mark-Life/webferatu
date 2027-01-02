@@ -31,7 +31,7 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "heavy" => heavy(mut b, mut r, window)
             "secrets" => secrets(mut b, mut r, window)
             "apart" => own_stores(mut b, mut r, window)
-            _ => not_yet(mut b, mut r)
+            _ => { no_pictures(mut b, mut r); not_yet(mut b, mut r) }
         }
     }
 }
@@ -100,3 +100,15 @@ fn frames_speak_for_themselves(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, M
     b.is("  and cannot speak for the page", "1", "${b.count(id, { w => w is .Message { .. } })}")
     b.end(mut r, id)
 }
+
+fn no_pictures(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let unseen = b.web.picture("<p>x", webferatu.Options {}, webferatu.Shot {})
+    b.yes("a picture for the model: not supported", b.until(mut r, unseen, LONG) { w => no_picture(w) } is .Some(_))
+    let id = b.show(mut r, "<p>x", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.web.picture_of(id)
+    b.yes("  also of an open widget", b.until(mut r, id, LONG) { w => no_picture(w) } is .Some(_))
+    b.end(mut r, id)
+}
+
+fn no_picture(w: webferatu.What) -> bool { if w is .Picture { picture } { picture.end == .Stopped { why: .NotSupported } } else { false } }
