@@ -111,6 +111,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) NSMutableDictionary<NSNumber *, NSString *> *loads;
 @property (nonatomic) NSMutableDictionary<NSNumber *, id> *frames;
 @property (nonatomic) NSSet *there;
+// WebKit was asked for the frames and has not answered. `ask_again`: since then one more reason came.
+@property (nonatomic) bool asks_frames, ask_again;
 @property (nonatomic) uint64_t traffic;
 // For the keys that its page stores. It ends with the widget, as its store does.
 @property (nonatomic) NSData *secret;

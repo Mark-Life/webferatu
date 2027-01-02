@@ -18,7 +18,10 @@
     "document.readyState==='loading'?addEventListener('DOMContentLoaded',ready,{once:true}):ready()})()"
 
 // The console and the errors of a page, in its own world. `port` is the name of the handler that hears them.
-#define WF_CONSOLE(port) "const port=webkit.messageHandlers." port ",post=port.postMessage.bind(port),text=JSON.stringify;" \
+// A script that talks without end would fill the memory of the app, which cannot read as fast: after 16 million letters in one turn the rest is dropped. But the last `save` always goes, in the next turn.
+#define WF_CONSOLE(port) "const port=webkit.messageHandlers." port ",put=port.postMessage.bind(port),text=JSON.stringify,most=1<<24,turn=new MessageChannel;let room=most,last='',lost=false;" \
+     "const post=s=>{if(room===most)turn.port2.postMessage(0);if(room>0){room-=s.length+100;put(s)}else if(/^(un)?saved:/.test(s))last=s;else if(!lost){lost=true;put('error:webferatu: the page talks faster than the app reads, so some of it was dropped')}};" \
+     "turn.port1.onmessage=()=>{const s=last;room=most;last='';if(s)post(s)};" \
      "const say=(level,s)=>post(level+':'+String(s).slice(0,8192).replace(/[\\0\\p{Surrogate}]/gu,'\\ufffd'));" \
      "const show=v=>{if(typeof v==='string')return v;if(v instanceof Error)return v.name+': '+v.message;try{return text(v)??String(v)}catch{return String(v)}};" \
      "for(const level of ['log','info','warn','error','debug']){const old=console[level];console[level]=(...all)=>{say(level,all.map(show).join(' '));old.apply(console,all)}}" \

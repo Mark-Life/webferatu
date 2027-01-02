@@ -41,6 +41,8 @@ pub extern service Probe {
     fn outline(window: u64, what: u32) -> f32 = "check_outline"
     /// A script in the page that the library does not know of.
     fn does(window: u64, n: u32, script: [u8]) = "check_does"
+    /// How many of these scripts have not ended. What they told is there when they have.
+    fn doing() -> u32 = "check_doing"
     /// 1 when the page can be seen through what is on it.
     fn clear(window: u64, n: u32) -> u32 = "check_clear"
     fn ready(window: u64, n: u32) -> u32 = "check_ready"
@@ -65,6 +67,10 @@ pub extern service Probe {
     fn unseen_process(window: u64) -> u32 = "check_unseen_process"
     fn kill_unseen(window: u64) -> u32 = "check_kill_unseen"
     fn footprint(pid: u32) -> u32 = "check_footprint"
+    /// Begins again to look for the most memory. Above 2 GB in all this program ends.
+    fn measure() = "check_measure"
+    /// The most since then, in MB: 0 of this program, 1 with all that WebKit runs for it.
+    fn most(all: u32) -> u32 = "check_most"
     fn rooms() -> u32 = "check_rooms"
     fn on_screen() -> u32 = "check_on_screen"
     fn dvorak(command: u32) -> u32 = "check_dvorak"
