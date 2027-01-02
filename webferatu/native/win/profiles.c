@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-// What may not go: the pages of this program that are open.
+// What may not go: the pages of this program that are open, and what comes after `newest` while this runs.
 // `panels`: a private one can go on in a window that its page has opened, so none of them goes.
-typedef struct { bool panels; wchar_t folder[3 * MAX_PATH]; size_t count; uint64_t lives[]; } Sweep;
+typedef struct { bool panels; wchar_t folder[3 * MAX_PATH]; size_t count; uint64_t newest, lives[]; } Sweep;
 static volatile LONG sweeping;
 
 static void remove_tree(const wchar_t *path) {
@@ -33,7 +33,8 @@ static bool runs(DWORD program) {
 
 static bool needed(const Sweep *s, DWORD program, uint64_t life) {
     if (program != GetCurrentProcessId()) return runs(program);
-    if (s->panels) return true;
+    // 0: the page that holds a browser.
+    if (s->panels || !life || life > s->newest) return true;
     for (size_t i = 0; i < s->count; i++) if (s->lives[i] == life) return true;
     return false;
 }
@@ -64,7 +65,7 @@ void wf_sweep_profiles(const wchar_t *folder, bool panels) {
     if (s) {
         s->panels = panels;
         wcsncpy(s->folder, folder, 3 * MAX_PATH - 1);
-        for (Slot *x = wf_slots(); x; x = x->next) s->lives[s->count++] = x->life;
+        for (Slot *x = wf_slots(); x; x = x->next) { s->lives[s->count++] = x->life; if (x->life > s->newest) s->newest = x->life; }
         HANDLE t = CreateThread(NULL, 0, sweep, s, 0, NULL);
         if (t) { CloseHandle(t); return; }
         free(s);
