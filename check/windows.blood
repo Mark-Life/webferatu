@@ -41,7 +41,7 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "point" => point(mut b, mut r)
             "aim" => aim(mut b, mut r)
             "find" => finds_on_windows(mut b, mut r, window, folder)
-            "act" => act(mut b, mut r)
+            "act" => { act(mut b, mut r); seen_acting(mut b, mut r, window, folder) }
             "hands" => hands(mut b, mut r)
             "rows" => rows(mut b, mut r)
             "drags" => drags(mut b, mut r)

@@ -17,7 +17,7 @@ The widgets and the panels run in WebView2, the browser part that Windows 11 has
 | Pictures: `picture`, `picture_of`, the command | as on macOS, see [below](#pictures) |
 | Panels: pages, `go`, `zoom`, stores, `forget`, all questions, downloads | as on macOS, but for [these](#panels) |
 | `see`, `pick` and `find` on a panel | as on macOS, see [below](#see-pick-and-find) |
-| `act` on a panel | `Did` with `Cannot` |
+| `act`, `hands` and `allow` on a panel | as on macOS, see [below](#an-agent-acts) |
 | The text that a person selected, as an event | never comes |
 
 Without WebView2, or when `ui` cannot draw with DirectComposition, a widget says `NotSupported`.
@@ -107,6 +107,20 @@ These would open a window of Windows or Edge that your app could not answer, so 
 - `find` goes through the page and then through each frame in it, and then begins again. It starts at the last place that it found.
 - Not tried: a page that is made larger with two fingers by a person, other scales than 100 %.
 
+### An agent acts
+
+![A panel on Windows after a click of an agent: its pointer and a frame stand at the button, and the page says that tea was added](windows-act.png)
+
+- The clicks and keys of an agent go to the page through the developer tools of Chromium. So the mouse and the keys of the person stay where they are: who types in your app goes on typing there. For the page they count as those of a person (`isTrusted`).
+- `Command` and `Control` are both the Control key, and `Option` is Alt. So `Command+K` from your agent works on both systems.
+- `Cannot` also for `Shift+Delete`, `Control+Insert` and `Shift+Insert`, which cut, copy and paste here.
+- No key goes on to the browser when the page leaves it, as `Control+P` would.
+- What a page opens with a click of the agent, such as the list of a `<select>` or a color window, is stopped. If the page hides it from that guard, its window is closed as soon as it is there, and the act says `Cannot`. The person can see it for a moment.
+- While an act runs, the page does not hear the mouse of the person move. A click or a key of the person goes through, and stops the agent.
+- Nothing is dragged out of the page while an agent uses it.
+- `Hung` comes later than on macOS: a page is asked every 5 seconds. So an act on a page that stands still for less can wait, and then be done.
+- Not tried: other keyboards than the American one, a page that is made larger by the fingers of a person, a real screen with a graphics card.
+
 ## Limits
 
 - The widget and the picture of `ui` are sent one after the other, and nothing ties the two. So in a scroll a widget can stand beside its place for a moment. On a virtual machine without a graphics card: in about 1 of 4 pictures of the screen, by at most 46 pixels. Not tried on a real one. Two cures were tried there, 3 runs each. To wait for the screen first (`DwmFlush`): 5 of 203 pictures, but each frame takes 47 ms in place of 32. To send just before the screen refreshes: 36 of 193 against 66 of 248 without, too little to keep.
@@ -122,8 +136,8 @@ These would open a window of Windows or Edge that your app could not answer, so 
 ## Test
 
 ```
-webferatu-check FOLDER            all, in a window on the screen, with real mouse and keys. Its pictures go into FOLDER. The part `pictures` runs beside it in a second program
+webferatu-check FOLDER            all, in a window on the screen, with real mouse and keys. Its pictures go into FOLDER. The parts that need no mouse run beside it in a second program
 webferatu-check FOLDER demo       pictures of the demo. Needs the web
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks, pictures, panels, astray, stores, questions, panel-keys, beside, point, aim, find, harm, ends or still
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, asks, moves, reach, network, localhost, breaks, pictures, alone, panels, astray, stores, questions, panel-keys, beside, point, aim, find, act, hands, rows, drags, leftovers, harm, ends or still
 webferatu-check FOLDER demo-panel pictures of the demo with a panel. Needs the web
 ```
