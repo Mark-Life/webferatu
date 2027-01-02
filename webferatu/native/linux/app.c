@@ -150,7 +150,7 @@ void wf_place(Slot *s) {
     if (s->late && (some || !same)) { s->late = false; wf_tell(s, TAKEN, 0, 0, 0, 0); }
     if (same && awake == s->seen) return;
     s->w = w; s->h = h; s->dots = dots; s->scale = scale; s->seen = awake;
-    wf_tell(s, STAND, w, h, dots, awake);
+    wf_tell(s, STAND, w, h, dots, awake ? scale : 0);
 }
 
 uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) {

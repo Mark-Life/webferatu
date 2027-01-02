@@ -43,7 +43,7 @@ fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     let _ = b.ask(mut r, id, "f.style.transform='';return 1")
     Probe.magnify(window, 2.0)
     b.wait(mut r, 0.3)
-    if b.picks(mut r, id, 50.0, 110.0) is .Some(f) { b.is("pinched to twice its size", "#row1 0 100 600 100", "${f.selector} ${place(f)}") } else { b.yes("a pick in a pinched page", false) }
+    if Probe.mac() == 3 { b.say("no fingers on Linux") } else if b.picks(mut r, id, 50.0, 110.0) is .Some(f) { b.is("pinched to twice its size", "#row1 0 100 600 100", "${f.selector} ${place(f)}") } else { b.yes("a pick in a pinched page", false) }
 
     b.web.go(id, .To { address: "$at/bundle" })
     b.titled(mut r, "an app in one file with React", "bundle", id)
@@ -66,8 +66,11 @@ fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     b.web.pick(id, true)
     b.wait(mut r, 0.1)
     b.seen.clear()
-    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<7000);")
-    if b.sight(mut r, id) is .Some(s) { b.yes("a page that does not answer: that is said", s.silent && s.text.is_empty()) } else { b.yes("an answer for it", false) }
+    // On Windows and Linux each page is asked only every 5 seconds.
+    let long = if Probe.mac() == 1 { 7000u32 } else { 14000u32 }
+    let _ = b.web.run(id, "const t=Date.now(),end=t+$long;while(Date.now()<end);")
+    if Probe.mac() == 3 { b.wait(mut r, 0.2) }
+    if b.sight(mut r, id) is .Some(s) { b.is("a page that does not answer: that is said", "silent true, 0 letters", "silent ${s.silent}, ${s.text.len()} letters") } else { b.yes("an answer for it", false) }
     b.yes("  it hangs, and the picker goes", b.until(mut r, id, LONG) { w => w == .Stopped { why: .Hung } } is .Some(_) && b.until_true(mut r) { Probe.pointers(window) == 0 })
     b.is("  which is told once", "1", "${b.count(id) { w => w is .Picked { .. } }}")
     b.web.close(id)

@@ -31,7 +31,7 @@ void wf_send(Wire *w, Head h, const void *text, int fd) {
 
 // A file goes with the first byte of its message. True when all is out.
 bool wf_flush(Wire *w) {
-    size_t at = 0, given = 0;
+    size_t at = w->out_at, given = 0;
     while (at < w->out_len && !w->over) {
         const Gift *next = given < w->gift_count ? w->gifts + given : NULL, *then = given + 1 < w->gift_count ? next + 1 : NULL;
         bool gives = next && next->at == at;
@@ -51,10 +51,15 @@ bool wf_flush(Wire *w) {
         if (gives) { close(next->fd); given++; }
         at += (size_t)n;
     }
-    memmove(w->out, w->out + at, w->out_len - at);
-    w->out_len -= at;
     w->gift_count -= given;
-    for (size_t i = 0; i < w->gift_count; i++) w->gifts[i] = (Gift){ w->gifts[i + given].fd, w->gifts[i + given].at - at };
+    memmove(w->gifts, w->gifts + given, w->gift_count * sizeof *w->gifts);
+    w->out_at = at;
+    // Moved only when more has gone than is left: with a long line, a move for each part that goes would take most of the time.
+    if (at >= w->out_len - at) {
+        memmove(w->out, w->out + at, w->out_len - at);
+        for (size_t i = 0; i < w->gift_count; i++) w->gifts[i].at -= at;
+        w->out_len -= at; w->out_at = 0;
+    }
     return !w->out_len;
 }
 

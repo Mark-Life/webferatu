@@ -86,7 +86,7 @@ void wf_tab_lost(Slot *s, bool rests) {
         } else wf_note(s, UNASKED, x->n, 0, 0, 0, NULL, 0);
         free(x->part); free(x);
     }
-    t->veiled = true;
+    t->veiled = true; t->points = false;
     char page[4200];
     int len = snprintf(page, sizeof page, "%s\n\n", t->address);
     if (len < (int)sizeof page) wf_note(s, PAGE_NOW, 0, 0, 0, 0, page, (size_t)len);
@@ -117,6 +117,7 @@ void wf_tab_hears(Slot *s, Head h, const char *text) {
     t->heard = true;
     switch (h.kind) {
         case LEFT: wf_key_left(s, h); return;
+        case POINTS: t->points = h.a != 0; return;
         case TOUCHED: return;
         case SHOWN:
             t->veiled = h.a == 0;
@@ -165,6 +166,29 @@ void webferatu_reply(uint64_t window, uint32_t n, uint32_t question, uint32_t ho
 }
 
 void webferatu_stop_file(uint64_t window, uint32_t n, uint32_t question) { Slot *s = tab(window, n); if (s) wf_tell(s, STOP_FILE, question, 0, 0, 0); }
+
+void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) {
+    Slot *s = tab(window, n);
+    if (s && s->by) wf_tell(s, SEE, ticket, 0, 0, 0); else if (s) wf_note(s, SAW, ticket, 0, 0, 0, NULL, 0);
+}
+void webferatu_pick(uint64_t window, uint32_t n, uint32_t on) {
+    Slot *s = tab(window, n);
+    if (s && s->by) { s->tab->points = s->tab->points || on; wf_tell(s, PICK, on, 0, 0, 0); } else if (s) wf_note(s, PICKED, 0, 0, 0, 0, NULL, 0);
+}
+void webferatu_act(uint64_t window, uint32_t n, uint32_t ticket, uint32_t read, uint32_t asks, uint32_t kind, float x, float y, float a, float b, const uint8_t *text, size_t len) {
+    enum { SEARCH = 10, NOT_READY = 4, NOTHING_SAID = 2, NUMBERS = 200 };
+    static const char WHY[] = "there is no page";
+    Slot *s = tab(window, n);
+    char *all = s && s->by ? malloc(len + NUMBERS) : NULL;
+    if (s && !all) wf_note(s, kind == SEARCH ? FOUND : DID, ticket, kind == SEARCH ? NOTHING_SAID : NOT_READY, 0, 0, WHY, sizeof WHY - 1);
+    if (!all) return;
+    size_t at = (size_t)snprintf(all, NUMBERS, "%u %u %u %u %.9g %.9g %.9g %.9g\x1f", ticket, read, asks, kind, (double)x, (double)y, (double)a, (double)b);
+    memcpy(all + at, text, len);
+    wf_send_text(s, (Head){ 0, ACT, at + len, 0, 0, 0, 0 }, all);
+    free(all);
+}
+void webferatu_allow(uint64_t window, uint32_t n, uint32_t ticket, uint32_t yes) { Slot *s = tab(window, n); if (s && s->by) wf_tell(s, ALLOW, ticket, yes, 0, 0); }
+void webferatu_hands(uint64_t window, uint32_t n, uint32_t how) { Slot *s = tab(window, n); if (s && s->by) wf_tell(s, HANDS, how, 0, 0, 0); }
 
 void webferatu_forget(const uint8_t *store, size_t len) {
     Helper *h = len ? wf_helper(0, FOR_PANELS, false) : NULL;

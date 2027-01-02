@@ -100,6 +100,14 @@ fn panel_in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost
     b.is("and shows the page when it does", "Tea shop", s.web.page(id).title)
     s.wait(3.0)
     b.yes("pictures of it are written", Probe.picture(window, "$folder/panel-light.png") == 1)
+    if Probe.mac() == 3 {
+        s.does(.Browser { step: .Drive })
+        s.until({ s => s.web.page(id).title == "Tea shop" && s.chat.browser.acts_left() > 0 })
+        s.until({ s => s.chat.browser.acts_left() == 0 })
+        b.is("the agent in it did its steps", "0", "${s.chat.browser.acts_left()}")
+        s.wait(0.5)
+        let _ = Probe.picture(window, "$folder/panel-agent.png")
+    }
     s.does(.Theme)
     s.wait(1.0)
     let _ = Probe.picture(window, "$folder/panel-dark.png")

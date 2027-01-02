@@ -59,7 +59,9 @@ static XWindow find(Display *d, XWindow in, uint32_t *count) {
 static XWindow window(void) { return begin() ? find(x, root, NULL) : 0; }
 
 uint32_t check_mac(void) { return 3; }
+uint64_t linux_app;
 void check_front(uint64_t h) {
+    linux_app = h;
     for (int i = 0; i < 50 && !window(); i++) usleep(20000);
     enum { TO_PARENT = 2 };
     CALL(int, XRaiseWindow, (Display *, XWindow), x, window());
