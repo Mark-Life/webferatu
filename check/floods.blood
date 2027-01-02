@@ -1,0 +1,65 @@
+/// Pages that talk or ask without end, and how much memory that takes. Above 2 GB the program ends itself.
+namespace webferatu.check
+
+const U: str = "const U='http://@HOST@/';let n=0;const turns=f=>{f();setTimeout(turns,0,f)};"
+const FLOODS: [(str, str); 3] = [
+    ("logs without end", "turns(()=>{for(let i=0;i<1000;i++)console.log('x'.repeat(1000))})")
+    ("logs in a script without end", "setTimeout(()=>{for(;;)console.log('x'.repeat(1000))},50)")
+    ("asks the web without end", "turns(()=>{for(let i=0;i<100;i++)fetch(U+'x?'+n++).catch(()=>{})})")
+]
+
+fn floods(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let host = "127.0.0.1:${Probe.listen()}"
+    let begin = U.replace("@HOST@", host)
+    unread(mut b, mut r, begin)
+    hoards(mut b, mut r, begin)
+    for (name, script) in FLOODS {
+        Probe.measure()
+        let from = ui.WindowHost.now_ns()
+        let id = b.web.picture("<p>x</p><script>$begin$script</script>", webferatu.Options {}, webferatu.Shot { within: 3.0 })
+        let p = b.picture_from(mut r, id) ?? nothing()
+        let ms = (ui.WindowHost.now_ns() - from) / 1000000
+        b.yes("a picture of a page that $name: ${p.end} after $ms ms, the app ${Probe.most(0)} MB, all ${Probe.most(1)} MB", ms < 6500 && !(p.end == .Now) && Probe.most(0) < 300)
+    }
+}
+
+/// A script that talks without end, and never lets the page rest.
+fn hoards(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, begin: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for (name, script) in [("logs", "console.log(s)"), ("sends", "webferatu.send(s)"), ("saves", "webferatu.save(s)")] {
+        let calm = b.show(mut r, "<p id=p>calm", webferatu.Options {})
+        let _ = b.ask(mut r, calm, "return 1")
+        Probe.measure()
+        let id = b.web.open("<p>x</p><script>$begin const s='x'.repeat(900000);setTimeout(()=>{for(;;)$script},50)</script>", webferatu.Options {})
+        b.page.show = [calm, id]
+        r.invalidate(ui.app.MAIN)
+        b.wait(mut r, 2.0)
+        let half = Probe.most(0)
+        b.wait(mut r, 2.0)
+        let said = b.ask(mut r, calm, "return p.textContent")
+        b.yes("a widget that $name 900 KB without end: the app $half MB, then ${Probe.most(0)} MB, and another widget answers", Probe.most(0) < 300 && said == "\"calm\"")
+        b.web.close(id)
+        b.end(mut r, calm)
+        b.seen.clear()
+    }
+    let id = b.show(mut r, "<script>const s='x'.repeat(900000);for(let i=0;i<60;i++)webferatu.save({i,s});webferatu.send('end')</script>", webferatu.Options {})
+    b.yes("60 saves of 900 KB at once: the last one comes", b.until(mut r, id, LONG) { w => if w is .Saved { json } { json.starts_with("{\"i\":59,") } else { false } } is .Some(_))
+    b.end(mut r, id)
+}
+
+/// The page looks only at the head of the answer, and WebKit forgets that answer while the rest still comes.
+fn unread(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, begin: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    for (name, script) in [
+        ("not read", "fetch(U+'big?drip').then(r=>console.log(r.ok))")
+        ("of a POST, not read", "fetch(U+'big?drip',{method:'POST',body:'1'}).then(r=>console.log(r.ok))")
+        ("read in part", "fetch(U+'big?drip').then(r=>r.body.getReader().read()).then(x=>console.log(!x.done))")
+        ("not read, in a frame", "const f=document.createElement('iframe');document.body.append(f);f.contentWindow.fetch(U+'big?drip').then(r=>console.log(r.ok))")
+        ("read: the control", "fetch(U+'big?drip').then(r=>r.text()).then(x=>console.log(x.length===5000000))")
+    ] {
+        let id = b.web.picture("<body><p>x</p><script>$begin$script</script>", webferatu.Options {}, webferatu.Shot { within: 7.0 })
+        let from = ui.WindowHost.now_ns()
+        let _ = b.until_true(mut r) { let _ = Probe.collect(window); ui.WindowHost.now_ns() - from > 3000000000 }
+        let p = b.picture_from(mut r, id) ?? nothing()
+        b.is("an answer $name", "End.Ready true, ", "${p.end} ${all(p.console)}${all(p.open)}")
+    }
+}

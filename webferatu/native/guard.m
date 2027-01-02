@@ -19,12 +19,12 @@ static NSString *without(NSArray<NSString *> *hosts) {
     return [NSString stringWithFormat:@"[%@]", [all componentsJoinedByString:@","]];
 }
 static NSString *not_local(void) {
-    return without(@[@"localhost", @"[^/:]*\\\\.localhost", @"127\\\\.[0-9.]+", @"0\\\\.0\\\\.0\\\\.0", @"\\\\[::1?\\\\]", @"\\\\[::ffff:7f[0-9a-f:]+\\\\]"]);
+    return without(@[@"localhost", @"[^/:]*\\\\.localhost", @"127\\\\.[0-9.]+", @"0\\\\.0\\\\.0\\\\.0", @"\\\\[::1?\\\\]", @"\\\\[::ffff:0:[0-9a-f]+\\\\]", @"\\\\[::ffff:7f[0-9a-f:]+\\\\]"]);
 }
 
 bool wf_is_local(NSURL *u) {
     NSString *h = [u.host.lowercaseString stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"[]."]];
-    return h && ([h isEqual:@"localhost"] || [h hasSuffix:@".localhost"] || [h hasPrefix:@"127."] || [h isEqual:@"0.0.0.0"] || [h isEqual:@"::1"] || [h isEqual:@"::"] || [h hasPrefix:@"::ffff:7f"]);
+    return h && ([h isEqual:@"localhost"] || [h hasSuffix:@".localhost"] || [h hasPrefix:@"127."] || [h isEqual:@"0.0.0.0"] || [h isEqual:@"::1"] || [h isEqual:@"::"] || [h hasPrefix:@"::ffff:7f"] || [h hasPrefix:@"::ffff:0:"]);
 }
 
 static void rules(NSString *name, NSString *json, void (^then)(WKContentRuleList *)) {

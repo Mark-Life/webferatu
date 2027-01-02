@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 29] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows"]
+const PARTS: [str; 30] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "floods"]
 
 /// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | ask | act | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
 /// On Windows `webferatu-check [FOLDER [demo | PART...]]`, with pictures in the folder.
@@ -68,7 +68,7 @@ pub fn main() -> u8 {
                     "messages" => messages(mut b, mut r)
                     "refusals" => refusals(mut b, mut r)
                     "network" => network(mut b, mut r)
-                    "localhost" => localhost(mut b, mut r)
+                    "localhost" => { localhost(mut b, mut r); spellings(mut b, mut r) }
                     "late" => late(mut b, mut r)
                     "memory" => memory(mut b, mut r)
                     "panels" => panels(mut b, mut r)
@@ -76,6 +76,7 @@ pub fn main() -> u8 {
                     "act" => act(mut b, mut r)
                     "hands" => hands(mut b, mut r)
                     "rows" => rows(mut b, mut r)
+                    "floods" => floods(mut b, mut r)
                     "asks" => asks(mut b, mut r)
                     "aim" => aim(mut b, mut r)
                     "astray" => astray(mut b, mut r)

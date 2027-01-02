@@ -183,3 +183,25 @@ fn localhost(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.s
         b.end(mut r, none)
     }
 }
+
+/// Other ways to write the address of this computer. Newer systems let no page use those of `0.0.0.0`, older ones do.
+const SPELLINGS: [str; 18] = ["localhost.", "a.localhost.", "LOCALHOST", "127.0.0.1.", "127.1", "0x7f.1", "017700000001", "0", "0.0.0.0", "[::1]", "[::]", "[::0.0.0.1]", "[::ffff:0:0]", "[::ffff:0.0.0.0]", "[0:0:0:0:0:ffff:7f00:1]", "[::127.0.0.1]", "[::ffff:0:127.0.0.1]", "[64:ff9b::127.0.0.1]"]
+
+fn spellings(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.listen()
+    let names = ""
+    for s in SPELLINGS { names.push("'$s',") }
+    let page = "<script>const one=(h,i)=>{const at=h+':$port/';try{new WebSocket('ws://'+at+'socket-'+i+'-')}catch{};const f=document.createElement('iframe');f.src='http://'+at+'frame-'+i+'-';document.body.append(f);return Promise.race([fetch('http://'+at+'fetch-'+i+'-').catch(()=>{}),new Promise(f=>setTimeout(f,2000))])};onload=async()=>{await Promise.all([$names].map(one));setTimeout(()=>webferatu.send('end'),1000)}</script><body>"
+    for on in [true, false] {
+        let _ = hits()
+        let id = b.show(mut r, page, webferatu.Options { localhost: on })
+        b.is("localhost $on, all spellings are tried", "\"end\"", b.first_message(mut r, id))
+        let came = hits()
+        for i in 0..SPELLINGS.len() {
+            let ways = ""
+            for way in ["fetch", "frame", "socket"] { if came.contains("/$way-$i-") { ways.push("$way ") } }
+            if on { std.sys.Stdio.eprintln("       ${SPELLINGS[i]}: $ways"); if i < 4 { b.is("control: ${SPELLINGS[i]} leads here", "fetch frame socket ", ways) } } else { b.is("  nothing came by ${SPELLINGS[i]}", "", ways) }
+        }
+        b.close_and_empty(mut r, id)
+    }
+}

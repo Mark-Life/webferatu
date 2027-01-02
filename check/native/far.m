@@ -46,7 +46,9 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) { @autoreleasepool {
     else if (kind == 2) [p otherMouseDown:[NSEvent mouseEventWithType:NSEventTypeOtherMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:w context:nil eventNumber:0 clickCount:1 pressure:1]];
     else [p rightMouseDown:[NSEvent mouseEventWithType:NSEventTypeRightMouseDown location:at modifierFlags:0 timestamp:0 windowNumber:w context:nil eventNumber:0 clickCount:1 pressure:1]];
 } }
-void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) { @autoreleasepool { [page_of(h, n) evaluateJavaScript:[[NSString alloc] initWithBytes:script length:len encoding:NSUTF8StringEncoding] completionHandler:nil]; } }
+static uint32_t doing;
+void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) { @autoreleasepool { doing++; [page_of(h, n) evaluateJavaScript:[[NSString alloc] initWithBytes:script length:len encoding:NSUTF8StringEncoding] completionHandler:^(id r, NSError *e) { doing--; }]; } }
+uint32_t check_doing(void) { return doing; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return page_of(h, n).alphaValue > 0; }
 uint32_t check_ready(uint64_t h, uint32_t n) { return [[(id)wf_find(h, n) valueForKey:@"ready"] boolValue]; }
 // What AppKit tells the page and what stands on it when the mouse moves over them.
