@@ -52,7 +52,7 @@ static const double STEP = 0.02;
     WFBrowser *p = (WFBrowser *)self.panel.page;
     [self counts];
     a.down = true; a.from = from;
-    [self press_begins:a];
+    self.changed = self.panel.looks;
     [p agent:wf_mouse(NSEventTypeLeftMouseDown, p, from, 1)];
     [self handled:a within:AT_MOST then:^{ wf_ask(p, a.frame, CAME_JS, @{}, wf_world(), ^(NSDictionary *r) {
         if (![self lives:a]) return;
@@ -79,7 +79,7 @@ static const double STEP = 0.02;
 // The page that had the press is gone.
 - (bool)other_page:(WFAct *)a {
     if (self.panel.first == a.first) return false;
-    [self let_go:a]; [self settle:a];
+    [self end:a how:GONE say:@"another page came before the drop: look again"];
     return true;
 }
 // The page may have brought something else there since the button went down.
@@ -92,6 +92,7 @@ static const double STEP = 0.02;
         if ([r[@"told"] boolValue]) self.panel.looks = MAX(self.panel.looks, look);
         if (r[@"why"]) { [self end:a.to how:[r[@"why"] intValue] say:r[@"say"]]; return; }
         a.down = false;
+        [self press_begins:a];
         [p agent:wf_mouse(NSEventTypeLeftMouseUp, p, to, 1)];
         [self handled:a within:AT_MOST then:^{ [self settle:a]; }];
     });

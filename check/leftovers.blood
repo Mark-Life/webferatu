@@ -23,9 +23,7 @@ fn leftovers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.s
     at_the_end(mut b, mut r, id)
     other_words(mut b, mut r, id)
     other_field(mut b, mut r, id)
-    let t = b.put(mut r, id, LINKS)
-    let _ = b.ask(mut r, id, "a.onmousedown=()=>{location='/a'};return 1")
-    b.acts(mut r, "another page comes with the press", "done moved: \"a\"", id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+    other_pages(mut b, mut r, id)
     b.web.close(id)
     b.page.side = .None
 }
@@ -86,15 +84,29 @@ fn late_menus(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferat
     b.web.hands(id, .Free)
 }
 
+/// What was dropped is kept over a new page.
+fn other_pages(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let before = "Obstacle.Gone { say: another page came before the drop: look again }"
+    for (name, script, want, dropped) in [("the page loads itself again during a drag", "onmousemove=e=>{if(held&&e.clientX>120){held=false;location.reload()}}", before.clone(), "none"), ("another page comes with the press", "a.onmousedown=()=>{location='/a'}", before.clone(), "none"), ("another page comes with the drop", "onmouseup=e=>{if(held&&e.target===z){sessionStorage.hit='dropped';location='/b'}}", "done moved", "dropped")] {
+        let t = b.put(mut r, id, LINKS)
+        let _ = b.ask(mut r, id, "self.held=false;sessionStorage.hit='none';a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>held=true;$script;return 1")
+        let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+        let got = b.came(mut r, id, one)
+        b.is(name, want, if want == "done moved" && got.starts_with(want) { want.clone() } else { got })
+        b.wait(mut r, 0.3)
+        b.is("  $dropped", "\"$dropped\"", b.ask(mut r, id, "return sessionStorage.hit"))
+    }
+}
+
 fn half_way(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    for how in ["Off", "the person"] {
+    for (how, why) in [("Off", webferatu.Obstacle.Refused), ("the person", webferatu.Obstacle.Taken)] {
         b.web.hands(id, .Free)
         let t = b.put(mut r, id, LINKS)
         let _ = b.ask(mut r, id, LISTS)
         let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
         b.becomes(mut r, "a drag is above something", "\"mid\"", id, "return over?.id??''")
         if how == "Off" { b.web.hands(id, .Off) } else { b.person(mut r, window) }
-        b.is("  $how: the page had a part of it", "done", b.came(mut r, id, one))
+        b.is("  $how: it was not done", "$why", b.came(mut r, id, one))
         b.becomes(mut r, "  the button came up", "true", id, "return ups>0")
         b.is("  and nothing was dropped or clicked", "\"none 0\"", b.ask(mut r, id, "return hit+' '+clicks"))
     }
@@ -172,8 +184,8 @@ fn other_words(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfera
         let _ = b.ask(mut r, id, "self.held=false;a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>held=true;let slept=!$slow,asked=false;const says=()=>z.textContent='Delete for ever';onmousemove=e=>{if(!held)return;if(e.target===z){if(!asked){asked=true;$how}}else if(e.clientX>120&&!slept){slept=true;const t=performance.now()+$slow;while(performance.now()<t);}};onmouseup=e=>{if(held&&e.target===z)hit='dropped '+z.textContent;held=false};return 1")
         let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
         let got = b.came(mut r, id, one)
-        // A page that is busy for 5 seconds may count as `Hung`: that ends the act as `Done` without a change.
-        b.is("a page with other words at the end, $name", want, if slow == "6000" && got == "done" { want.clone() } else { got })
+        // One that is busy for 5 seconds may count as `Hung` before.
+        b.is("a page with other words at the end, $name", want, got.replace("the page has stopped", "the page does not answer"))
         b.becomes(mut r, "  nothing was dropped", "\"none false\"", id, "return hit+' '+held")
     }
     for (name, script) in [("that the browser drags", native), ("that the page drags", mouse)] {
