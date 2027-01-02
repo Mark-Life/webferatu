@@ -85,8 +85,10 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 }
 - (void)keyDown:(NSEvent *)e {
     [self touch];
-    // The input method takes its word back with Escape.
-    if ((self.composing && e.keyCode == 53) || (![self.slot gives_back:e] && ![self.slot hold:e])) [super keyDown:e];
+    // The input method takes its word back with Escape, or goes back a step and marks the word anew. A page can end the word itself, and nobody tells: so one Escape for each step.
+    bool word = self.composing && e.keyCode == 53;
+    if (word) self.composing = false;
+    if (word || (![self.slot gives_back:e] && ![self.slot hold:e])) [super keyDown:e];
 }
 - (void)setMarkedText:(id)s selectedRange:(NSRange)at replacementRange:(NSRange)in { self.composing = [s length] > 0; [super setMarkedText:s selectedRange:at replacementRange:in]; }
 - (void)insertText:(id)s replacementRange:(NSRange)in { self.composing = false; [super insertText:s replacementRange:in]; }

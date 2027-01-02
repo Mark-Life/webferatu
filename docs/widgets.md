@@ -126,7 +126,9 @@ There is one selection at a time: a new one in a widget ends that in another wid
 | the widget, its fields, its own frames (`srcdoc`) | empty |
 | a frame of another site | that site, as `https://example.com` |
 | a frame in a sandbox, or with a `data:` address | `null` |
-| a password, also one that the page shows; a card number or one-time code, by its `autocomplete`; text hidden by `-webkit-text-security` | nothing is told |
+| a password, also when its field shows it later; a card number or one-time code, by its `autocomplete` | nothing is told |
+| text hidden by `-webkit-text-security` | in a field nothing, elsewhere only dots |
+| a password that the page copies into another field | the text: nobody can know that it is one |
 
 So show `site` when it is not empty: a stranger wrote that text. WebKit tells us the site, not the frame. Such a frame can select its own text while the person uses the widget, and that ends another selection.
 
@@ -156,7 +158,7 @@ The text is what the page gives, cut at 100000 letters. It can hold text that th
 - After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
 - A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
-- Tab reaches only what is on the screen, as in all of `ui`: a widget far down comes after a scroll. `ui` does not scroll to the field that Tab goes to in a tall widget.
+- Tab reaches only what is on the screen, as in all of `ui`: a widget far down comes after a scroll. `ui` does not scroll to the field that Tab goes to in a tall widget. A letter that comes in the same instant as the Tab before it, as from a program, is lost.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - With `localhost` or `network` off a page has no WebRTC, no WebTransport and no `SharedWorker`. WebKit does not tell a shared worker that WebTransport is off, so there is none.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.

@@ -57,7 +57,24 @@ fn quote_fields(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { st
     b.hears(mut r, "  the app takes it away", "|", id)
     b.is("  the frame has none", "\"\"", b.ask(mut r, id, "return f.contentWindow.getSelection()+''"))
     b.end(mut r, id)
+    hidden_ones(mut b, mut r, window)
     strangers(mut b, mut r, window)
+}
+
+/// Fields that only look as if they had nothing to hide.
+fn hidden_ones(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.show(mut r, "<input id=u type=PASSWORD value='upper'><input id=a1 autocomplete='off cc-number' value=4111><input id=a2 autocomplete='cc-number foo' value=4222><input id=a3 autocomplete='nope one-time-code' value=123><p id=h></p><script>s=h.attachShadow({mode:'open'});s.innerHTML='<input value=open><input type=password value=used><input type=password value=filled><button>Show</button>';[o,p,q,k]=s.children</script>", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.yes("the widget has the keys", Probe.focus(window) == 1)
+    b.silent(mut r, "a password written in capitals, when the page shows it", window, id, "u.type='text';u.focus();u.select()")
+    for (k, what) in [("a1", "off cc-number"), ("a2", "cc-number foo"), ("a3", "nope one-time-code")] { b.silent(mut r, "nothing of a field for '$what'", window, id, "$k.focus();$k.select()") }
+    selects(window, id, "o.focus();o.select()")
+    b.hears(mut r, "control: a field in a shadow root", "open|", id)
+    selects(window, id, "p.focus();p.select()")
+    b.hears(mut r, "  a password there: only that the other is gone", "|", id)
+    b.silent(mut r, "  nor when the page shows it", window, id, "p.type='text';p.focus();p.select()")
+    b.silent(mut r, "  nor one that was never used, after a press on its button", window, id, "q.value='filled';k.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true}));q.type='text';q.focus();q.select()")
+    b.end(mut r, id)
 }
 
 fn strangers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {

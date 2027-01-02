@@ -6,6 +6,7 @@ const WRITES: str = "<input id=i style='margin-left:30px;font:16px monospace'><d
 fn typing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let window = r.window_handle(ui.app.MAIN)
     Probe.ghost(window)
+    ended_by_page(mut b, mut r, window)
     b.is("an input method stands in for that of macOS", "1", "${Probe.input_method()}")
     let id = b.show(mut r, WRITES, webferatu.Options {})
     let _ = b.ask(mut r, id, "return 1")
@@ -43,4 +44,22 @@ fn typing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     let near = b.ask(mut r, id, "const q=getSelection().getRangeAt(0).cloneRange();q.setStart(q.endContainer,Math.max(0,q.endOffset-1));const c=q.getBoundingClientRect();return Math.abs(c.right-$x)<3&&Math.abs(c.bottom-${y + high})<6?'near':[c.right,c.bottom,$x,$y,$high].join()")
     b.is("  the window of the input method stands at the caret", "true \"near\"", "$came $near")
     b.end(mut r, id)
+}
+
+/// Nobody tells the widget that the word is gone.
+fn ended_by_page(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for act in ["i.blur()", "i.remove()"] {
+        let id = b.show(mut r, "<input id=i><script>n=ends=0;addEventListener('compositionend',()=>ends++,true);addEventListener('keydown',e=>{if(e.key==='Escape')n++;e.preventDefault()},true)</script>", webferatu.Options {})
+        let _ = b.ask(mut r, id, "return 1")
+        b.yes("the widget has the keys", Probe.focus(window) == 1)
+        let _ = b.ask(mut r, id, "i.focus()")
+        Probe.mark(window, "´")
+        b.becomes(mut r, "a word is open", "\"´\"", id, "return i.value")
+        let _ = b.ask(mut r, id, act)
+        Probe.key(window, 27, 53, 0)
+        b.becomes(mut r, "  the page ends it with $act: one Escape is still for it", "1", id, "return n")
+        Probe.key(window, 27, 53, 0)
+        b.yes("  the next gives the keys back", b.until_true(mut r) { Probe.focused(window) == 0 })
+        b.end(mut r, id)
+    }
 }

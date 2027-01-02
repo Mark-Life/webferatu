@@ -244,7 +244,7 @@ When the program is killed, macOS ends the process of its page, also one with an
 
 - Up and down goes to the page of `ui`, sideways to the widget if it is wide.
 - AppKit asks the views about a shortcut first, then the menu bar, then gives the key to the view. The widget says no to the first for a shortcut of the app, and at the last it notes the key. Blood posts it to its own window. **No event is ever sent a second time to the window or the app**: WebKit does that itself, and two of them would never end. The check counts the depth.
-- Escape is always taken by the widget's view, before the page: a page cannot hold the keys. Only while an input method has a word open, Escape is for that.
+- Escape is always taken by the widget's view, before the page: a page cannot hold the keys. Only while an input method has a word open, Escape is for that: one for each step of the word. The page can end the word itself and nobody tells us, so the next Escape is ours again.
 - When something in `ui` gets the focus, the widget loses the keys.
 - **Tab.** `ui` goes round its own controls and knows nothing of a page. A node that handles input is such a control, and it may leave all input to `ui`. So the place of a page is two of them, one above the other: its start and its end (`stops.blood`).
 

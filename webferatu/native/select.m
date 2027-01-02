@@ -3,10 +3,12 @@
 #import <QuartzCore/QuartzCore.h>
 
 // In a field: its selected text. Nothing of one that hides what is written, or did, or holds a card.
+// The observer does not see into a shadow root, so what hides its text there is noted each time the person does something in it.
 #define FIELD_JS \
-    "const secret=new WeakSet,own=k=>Reflect.get(Document.prototype,k,document);new MutationObserver(all=>{for(const m of all)if(m.oldValue==='password')secret.add(m.target)}).observe(document,{subtree:true,attributeFilter:['type'],attributeOldValue:true});" \
+    "const secret=new WeakSet,own=k=>Reflect.get(Document.prototype,k,document);new MutationObserver(all=>{for(const m of all)if(/^password$/i.test(m.oldValue))secret.add(m.target)}).observe(document,{subtree:true,attributeFilter:['type'],attributeOldValue:true});" \
+    "for(const what of ['pointerdown','keydown','focusin','input'])addEventListener(what,x=>{for(const n of x.composedPath())if(n instanceof ShadowRoot)for(const e of n.querySelectorAll('input[type=password i]'))secret.add(e)},true);" \
     "const field=()=>{let e=own('activeElement');while(e&&e.shadowRoot)e=e.shadowRoot.activeElement;" \
-    "if(!(e instanceof HTMLTextAreaElement||e instanceof HTMLInputElement)||e.type==='password'||secret.has(e)||/password|one-time|cc-/i.test(e.autocomplete)||getComputedStyle(e).webkitTextSecurity!=='none')return null;" \
+    "if(!(e instanceof HTMLTextAreaElement||e instanceof HTMLInputElement)||e.type==='password'||secret.has(e)||/password|one-time|cc-/i.test(e.getAttribute('autocomplete'))||getComputedStyle(e).webkitTextSecurity!=='none')return null;" \
     "const from=e.selectionStart??0,to=e.selectionEnd??0,text=e.value.slice(from,to);return text.trim()?{e,from,to,text}:null};"
 
 // WebKit takes the selection away when something else gets the keys, also a button of the app that wants to use it. Then it is put back.
