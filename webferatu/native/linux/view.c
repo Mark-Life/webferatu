@@ -180,12 +180,12 @@ void wf_add_script(Page *p, const char *text, int frames, const char *world) {
     webkit_user_script_unref(s);
 }
 
-// A page can send long texts here too.
+// A page can send long texts here too, and things that have no text.
 static int hears_turn(Object *m, Object *value, void *reply, void *data) {
     (void)data;
     if (jsc_value_is_number(value)) { webkit_script_message_reply_return_value(reply, value); return 1; }
     char *t = jsc_value_to_string(value);
-    for (Page *p = wf_pages(); p; p = p->next) if (p->manager == m) { wf_hears(p, strlen(t), 0); break; }
+    for (Page *p = wf_pages(); p; p = p->next) if (p->manager == m) { wf_hears(p, t ? strlen(t) : 0, 0); break; }
     g_free(t);
     return 0;
 }
