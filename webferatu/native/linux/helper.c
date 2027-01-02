@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "helper.h"
+#include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +59,7 @@ void wf_line(Page *p, const char *level, const char *text) {
 }
 
 Page *wf_page(uint32_t n) { for (Page *p = pages; p; p = p->next) if (p->n == n) return p; return NULL; }
+Page *wf_page_of(Object *view) { for (Page *p = pages; p; p = p->next) if (p->view == view) return p; return NULL; }
 bool wf_lives(Page *p) { for (Page *q = pages; q; q = q->next) if (q == p) return !p->dead; return false; }
 
 static size_t megabytes(void) {
@@ -169,6 +171,15 @@ static void no_windows(void) {
     if (type) memcpy(type + SHOW, &f, sizeof f);
 }
 
+// /dev/dri/renderD128 and so on.
+static bool has_graphics_card(void) {
+    DIR *all = opendir("/dev/dri");
+    bool found = false;
+    for (struct dirent *e; all && (e = readdir(all));) found = found || !strncmp(e->d_name, "renderD", 7);
+    if (all) closedir(all);
+    return found;
+}
+
 static const char *begin(void) {
     const char *name = wf_load();
     if (name) return name;
@@ -177,6 +188,8 @@ static const char *begin(void) {
     setenv("GTK_USE_PORTAL", "0", 1);
     // A page needs no other program of the session. And a closed room waits for a portal that does not start.
     setenv("DBUS_SESSION_BUS_ADDRESS", "disabled:", 1);
+    // Without one WebKit would paint with a graphics card made of software, which takes 18 MB more for each page.
+    if (!has_graphics_card()) setenv("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1", 0);
     if (!gtk_init_check(NULL, NULL)) return "there is no screen";
     no_windows();
     wf_hear_copies();

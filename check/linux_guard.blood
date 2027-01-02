@@ -61,6 +61,9 @@ fn one_link(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
 
 fn copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let field = "<input id=t style='display:block;width:300px;height:40px'>"
+    // The part before may have left the page scrolled.
+    Probe.wheel(window, 300.0, 300.0, 0, -6000, 0)
+    b.wait(mut r, 0.5)
     for text in ["first", "second"] {
         let id = b.show(mut r, "$field<script>t.value='$text'</script>", webferatu.Options {})
         let _ = b.ask(mut r, id, "return 1")
@@ -135,4 +138,19 @@ fn secrets(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) ne
     b.yes("the processes of the widgets have HOME", Probe.linux(window, 3, "HOME=") > 1)
     b.is("  but not a key of the app", "0", "${Probe.linux(window, 3, "WEB_CHECK_KEY")}")
     b.end(mut r, id)
+}
+
+/// All pages have one network process, and each has a store of its own.
+fn own_stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let helper = "self.heard='';new BroadcastChannel('c').onmessage=e=>heard=e.data;const db=()=>new Promise((y,n)=>{const q=indexedDB.open('d',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>y(q.result);q.onerror=()=>n(q.error)}),done=q=>new Promise((y,n)=>{q.onsuccess=()=>y(q.result??'');q.onerror=()=>n(q.error)});"
+    let first = b.web.open("<p>1<script>$helper</script>", webferatu.Options {})
+    let second = b.show(mut r, "<p>2<script>$helper</script>", webferatu.Options {})
+    b.page.show = [first, second]
+    r.invalidate(ui.app.MAIN)
+    b.is("a page stores a text in five ways", "\"kept-text kept-text kept-text kept-text\"", b.ask(mut r, first, "localStorage.k=sessionStorage.k='kept-text';document.cookie='k=kept-text';const d=await db();await done(d.transaction('s','readwrite').objectStore('s').put('kept-text',1));let c='kept-text';try{const k=await caches.open('k');await k.put('/k',new Response('kept-text'))}catch(e){c=e.name}new BroadcastChannel('c').postMessage('kept-text');return [localStorage.k,document.cookie.split('=')[1],await done(d.transaction('s').objectStore('s').get(1)),c].join(' ')"))
+    b.wait(mut r, 0.5)
+    b.is("  another widget finds none", "\"[] [] [] [] [] []\"", b.ask(mut r, second, "const d=await db();let c='';try{c=await (await caches.match('/k'))?.text()??''}catch{}return [localStorage.k??'',sessionStorage.k??'',document.cookie,await done(d.transaction('s').objectStore('s').get(1)),c,heard].map(x=>'['+x+']').join(' ')"))
+    b.is("  nor does the same page when it is loaded again", "\"[] [] []\"", { b.web.reload(first); b.ask(mut r, first, "const d=await db();return [localStorage.k??'',document.cookie,await done(d.transaction('s').objectStore('s').get(1))].map(x=>'['+x+']').join(' ')") })
+    b.web.close(second)
+    b.end(mut r, first)
 }

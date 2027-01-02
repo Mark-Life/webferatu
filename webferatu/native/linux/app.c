@@ -126,12 +126,29 @@ static void stop(Slot *s, int why) {
     if (why != HUNG) no_tiles(s);
 }
 
+static void copied(Window *w, Head h, const char *text) {
+    free(w->copied);
+    w->copied = NULL;
+    if (h.a && h.len) w->copied = strndup(text, h.len);
+    else if (h.len) blood_ui_clipboard_write(w->id, (const uint8_t *)text, h.len);
+}
+
+// A copy can be on its way while the last widget closes.
+static void last_copy(Window *w) {
+    enum { ENOUGH = 8 << 20 };
+    wf_receive(&w->wire, ENOUGH);
+    size_t at = 0; Head h; const char *text;
+    while (wf_first(&w->wire, &h, &text, &at)) if (h.kind == COPIED) copied(w, h, text);
+    for (int fd; (fd = wf_take_fd(&w->wire)) >= 0;) close(fd);
+}
+
 // The window is over, or its helper is.
 static void window_ends(Window *w) {
     for (Window **at = &windows; *at; at = &(*at)->next) if (*at == w) { *at = w->next; break; }
     if (w->watch) blood_ui_unwatch_fd(w->watch);
     if (w->timer_watch) blood_ui_unwatch_fd(w->timer_watch);
     for (Slot *s = slots; s; s = s->next) if (s->in == w) { stop(s, CRASHED); s->in = NULL; }
+    last_copy(w);
     if (w->copied) blood_ui_clipboard_write(w->id, (const uint8_t *)w->copied, strlen(w->copied));
     free(w->copied);
     close(w->timer);
@@ -179,13 +196,6 @@ static void buffer(Slot *s, Head h, int fd) {
     if (fd >= 0) close(fd);
     no_picture(s);
     if (at != MAP_FAILED) { s->shared = at; s->shared_room = room; }
-}
-
-static void copied(Window *w, Head h, const char *text) {
-    free(w->copied);
-    w->copied = NULL;
-    if (h.a && h.len) w->copied = strndup(text, h.len);
-    else if (h.len) blood_ui_clipboard_write(w->id, (const uint8_t *)text, h.len);
 }
 
 static void hear(Window *w, Head h, const char *text) {

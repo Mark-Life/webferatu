@@ -1,7 +1,7 @@
 /// On Linux, in a window of an X server: `webferatu-check [FOLDER [PART...]]`. What is the same as on Windows is in windows.blood.
 namespace webferatu.check
 
-const ON_LINUX: [str; 18] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets"]
+const ON_LINUX: [str; 19] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart"]
 
 const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
 
@@ -29,6 +29,7 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "unseen" => unseen(mut b, mut r, window)
             "heavy" => heavy(mut b, mut r, window)
             "secrets" => secrets(mut b, mut r, window)
+            "apart" => own_stores(mut b, mut r, window)
             _ => not_yet(mut b, mut r)
         }
     }

@@ -97,7 +97,7 @@ void wf_guard(Page *p, Object *settings, void (*then)(Page *, bool)) {
         enum { CUSTOM = 2 };
         // Port 9 of this computer: nothing listens there.
         void *proxy = webkit_network_proxy_settings_new("http://127.0.0.1:9", NULL);
-        webkit_website_data_manager_set_network_proxy_settings(webkit_web_context_get_website_data_manager(p->context), CUSTOM, proxy);
+        webkit_website_data_manager_set_network_proxy_settings(webkit_web_view_get_website_data_manager(p->view), CUSTOM, proxy);
         webkit_network_proxy_settings_free(proxy);
     }
     if (made[kind]) { webkit_user_content_manager_add_filter(p->manager, made[kind]); then(p, true); return; }

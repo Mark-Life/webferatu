@@ -146,7 +146,7 @@ static int no_permission(Object *view, Object *request, void *p) { (void)view; (
 static int no_file(Object *view, Object *request, Page *p) { (void)view; webkit_file_chooser_request_cancel(request); wf_line(p, "warn", "webferatu: a widget cannot open files"); return 1; }
 static int no_login(Object *view, Object *request, void *p) { (void)view; (void)p; webkit_authentication_request_cancel(request); return 1; }
 static int no_color(Object *view, Object *request, Page *p) { (void)view; webkit_color_chooser_request_cancel(request); wf_line(p, "warn", "webferatu: there is no list of colors here"); return 1; }
-static void no_download(Object *context, Object *download, Page *p) { (void)context; webkit_download_cancel(download); wf_line(p, "warn", "webferatu: downloads are not possible"); }
+static void no_download(Object *context, Object *download, void *data) { (void)context; (void)data; Page *p = wf_page_of(webkit_download_get_web_view(download)); webkit_download_cancel(download); if (p) wf_line(p, "warn", "webferatu: downloads are not possible"); }
 
 // WebKit puts each page into a closed room of `bwrap`, which it takes from this path, and ends the program if that fails. Some systems forbid such rooms.
 static bool rooms(void) {
@@ -193,19 +193,31 @@ static void guarded(Page *p, bool good) {
     p->html = NULL;
 }
 
+// One for all pages, as each has a network process of its own. What a page stores is not shared: its view is ephemeral, and has a store in memory for itself.
+static Object *context(void) {
+    enum { NO_CACHE = 0 };
+    static Object *one;
+    if (one) return one;
+    char folder[4096];
+    snprintf(folder, sizeof folder, "%s/webferatu/pages", g_get_user_cache_dir());
+    Object *nothing = g_object_new(webkit_website_data_manager_get_type(), "base-data-directory", folder, "base-cache-directory", folder, NULL);
+    one = webkit_web_context_new_with_website_data_manager(nothing);
+    g_object_unref(nothing);
+    webkit_web_context_set_sandbox_enabled(one, rooms());
+    webkit_web_context_set_cache_model(one, NO_CACHE);
+    ON(one, "download-started", no_download, NULL);
+    return one;
+}
+
 void wf_open(Page *p, bool dark) {
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", (int)dark, NULL);
-    enum { NO_CACHE = 0 };
     p->active = wf_now();
-    p->context = webkit_web_context_new_ephemeral();
     static bool told;
     if (!rooms() && !told) { told = true; wf_line(p, "warn", "webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit"); }
-    webkit_web_context_set_sandbox_enabled(p->context, rooms());
-    webkit_web_context_set_cache_model(p->context, NO_CACHE);
     p->manager = webkit_user_content_manager_new();
     Object *settings = webkit_settings_new();
     g_object_set(settings, "enable-developer-extras", 0, "enable-back-forward-navigation-gestures", 0, "javascript-can-open-windows-automatically", 0, "enable-fullscreen", 0, "enable-smooth-scrolling", 0, "enable-webrtc", (int)(p->online && p->local), NULL);
-    p->view = g_object_new(webkit_web_view_get_type(), "web-context", p->context, "user-content-manager", p->manager, "settings", settings, NULL);
+    p->view = g_object_new(webkit_web_view_get_type(), "web-context", context(), "is-ephemeral", 1, "user-content-manager", p->manager, "settings", settings, NULL);
     p->window = gtk_offscreen_window_new();
     wf_hold_view(p);
     ON(p->view, "draw", wf_draws, p);
@@ -217,7 +229,6 @@ void wf_open(Page *p, bool dark) {
     ON(p->view, "run-color-chooser", no_color, p);
     ON(p->view, "authenticate", no_login, p);
     ON(p->view, "show-option-menu", wf_lists, p);
-    ON(p->context, "download-started", no_download, p);
     static const char *const NEVER[] = { "script-dialog", "print", "context-menu", "enter-fullscreen", "show-notification" };
     for (size_t i = 0; i < sizeof NEVER / sizeof *NEVER; i++) ON(p->view, NEVER[i], refused, p);
     webkit_web_view_set_background_color(p->view, &(Rgba){ 0 });
@@ -318,11 +329,9 @@ void wf_end(Page *p) {
     wf_no_list(p);
     if (p->view) g_signal_handlers_disconnect_matched(p->view, BY_DATA, 0, 0, NULL, NULL, p);
     if (p->manager) g_signal_handlers_disconnect_matched(p->manager, BY_DATA, 0, 0, NULL, NULL, p);
-    if (p->context) g_signal_handlers_disconnect_matched(p->context, BY_DATA, 0, 0, NULL, NULL, p);
     // One in an endless loop does not end by itself.
     if (p->view) webkit_web_view_terminate_web_process(p->view);
     if (p->window) gtk_widget_destroy(p->window);
     if (p->manager) g_object_unref(p->manager);
-    if (p->context) g_object_unref(p->context);
     wf_no_paint(p);
 }

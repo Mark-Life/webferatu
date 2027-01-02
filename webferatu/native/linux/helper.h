@@ -10,7 +10,7 @@ typedef struct Page {
     // Only its own script knows it, so a frame cannot speak for the page.
     char secret[33];
     uint32_t n;
-    Object *window, *view, *context, *manager;
+    Object *window, *view, *manager;
     char *html;
     bool online, local, began, loaded, ready, sized, hung, dead, used, shown, inside, keys;
     Script *waiting;
@@ -47,6 +47,7 @@ Page *wf_page(uint32_t n);
 bool wf_floods(Page *p, size_t said);
 // A page that is gone answers nothing any more, so what comes late looks here.
 bool wf_lives(Page *p);
+Page *wf_page_of(Object *view);
 
 // view.c
 void wf_open(Page *p, bool dark);
