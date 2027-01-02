@@ -54,7 +54,7 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
 - (BOOL)isFlipped { return YES; }
 - (void)enter:(bool)back {
     if (self.hidden || self.dead || self.hung || self.page.hidden) return;
-    if (!self.page) [self.window makeFirstResponder:self];
+    if (!self.page) { if (self.acceptsFirstResponder) [self.window makeFirstResponder:self]; }
     else if (back) [self.window selectKeyViewPrecedingView:self.after];
     else [self.window selectKeyViewFollowingView:self.before];
 }

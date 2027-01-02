@@ -64,7 +64,7 @@ With a `trouble`, or when it has `stopped`, the page is hidden, so your text abo
 | `Did { ticket, did }`, `Wants { ticket, act, on, site, frame }`, `Taken` | What came of an act, an act that waits for your yes, the person uses the page: see [agent.md](agent.md#an-agent-acts) |
 | `Answer`, `Stopped`, `Awake` | As for a widget |
 
-**Keys.** The page gets each key first. A shortcut with Command that it does not use goes to your app, and Escape that it does not use gives the keys back. So Command and K of your app works, unless the page has one of its own.
+**Keys.** The page gets each key first. A shortcut with Command that it does not use goes to your app, and Escape that it does not use gives the keys back. On macOS Tab goes in and out as in a [widget](widgets.md#what-it-does). So Command and K of your app works, unless the page has one of its own.
 
 **An app in a bundle** can load `http://localhost` only with these lines in its `Info.plist`. A program without a bundle needs nothing:
 

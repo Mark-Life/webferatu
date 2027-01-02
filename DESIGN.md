@@ -23,7 +23,7 @@ picture (the command) ───>  widgets   the list, requests, events
                             ears      Linux: what is for a widget and not for `ui`
 ```
 
-`Engine` is a service of twenty-one functions: open, close, drop, stay, unselect, style, tell, run, picture, place, covers, ground, settle, waits, unfocus, next, browse, ask, forget, hear, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
+`Engine` is a service of twenty-two functions: open, close, drop, stay, unselect, style, tell, run, picture, place, covers, ground, settle, waits, unfocus, enter, next, browse, ask, forget, hear, and wait. Only the last one waits, for a program without a window of `ui`. Only `Engine.System` and `native` know WebKit. Another engine is another layer of that service; an app picks one in its `provide`. The unit tests do that with an engine that only writes down what it is asked.
 
 ## One turn
 
@@ -204,6 +204,8 @@ What a person does on the picture waits in `native/hold.m`: clicks with their pl
 
 WebKit takes the selection away when another view gets the keys, also for a click on the button that wants to quote it. So our script puts it back when it went together with the keys. A script can select too. Such a selection counts only within a second after a person did something in that widget, in a busy page after its next answer: else a page could take the selection away somewhere else.
 
+The script runs in each frame, in a world of its own, so a page cannot call the part that tells. WebKit says from which site a message comes, and the app hears that as `site`. The place of the frame is asked from the page around it, as a frame of another site does not know it.
+
 ## Pictures
 
 A picture is a widget like the others, with the same document, guards and rule for its height. Only its window is another: it is never opened, so macOS shows nothing and no app loses the keys. WebKit stops animations in such a window and paints its controls grey. So ours says that it is on the screen and in use. It is closed after the picture.
@@ -242,8 +244,18 @@ When the program is killed, macOS ends the process of its page, also one with an
 
 - Up and down goes to the page of `ui`, sideways to the widget if it is wide.
 - AppKit asks the views about a shortcut first, then the menu bar, then gives the key to the view. The widget says no to the first for a shortcut of the app, and at the last it notes the key. Blood posts it to its own window. **No event is ever sent a second time to the window or the app**: WebKit does that itself, and two of them would never end. The check counts the depth.
-- Escape is always taken by the widget's view, before the page: a page cannot hold the keys.
+- Escape is always taken by the widget's view, before the page: a page cannot hold the keys. Only while an input method has a word open, Escape is for that.
 - When something in `ui` gets the focus, the widget loses the keys.
+- **Tab.** `ui` goes round its own controls and knows nothing of a page. A node that handles input is such a control, and it may leave all input to `ui`. So the place of a page is two of them, one above the other: its start and its end (`stops.blood`).
+
+  ```
+  Tab ->          button   [ start   first field ... last field   end ]   button
+  <- Shift+Tab
+  ```
+
+  When the focus of `ui` comes to the start, the page gets the keys at its first field. At the end, at its last. When WebKit leaves the page, the focus of `ui` goes to that end and we post one more Tab. So `ui` finds the next control itself, and a shortcut of the app for Tab still works.
+
+**A screen reader.** `ui` overrides the children of its view for the accessibility tree, and its element for a place has none. macOS puts the page behind all words of `ui`. `access.m` adds the page to the element at its place: for that it replaces one method of the class `UiA11yElement` of `ui` while the program runs. If a later `ui` has no such class, all is as macOS does it. `tools/tree.sh` reads the tree from another program.
 
 ## What a page can do
 
@@ -355,6 +367,7 @@ act ──> queue ──> find the name ──> bring into view ──> show the
 |---|---|---|
 | `webferatu/*_tests.blood` | nothing | Heights, places, theme, document, the list with a written engine |
 | `check` | macOS | What we need from the inside of `ui`, widgets far from the screen, selected text, heights, `vh`, messages, refusals, network against a listener of its own, crash, hang, memory, keys, panels against a site of its own and with stores of its own, also in a second start of the program, questions of a page, files and downloads in a folder of its own, what an agent sees of a page and a person pointing at it, an agent acting in it while a person types beside it, pictures: when they are taken, what they tell, that nothing stays, that controls are not grey. No visible window |
+| `tools/tree.sh` | macOS of GitHub | What a screen reader finds: the order of Blood, widget and panel, and the names |
 | `tools/picture.sh` | each system | The command: what it writes, its exit codes, that it never writes over the page, and an endless page. On macOS that it is no app in the Dock, on the others pages that talk without end, and on Linux all of it without a screen |
 | `check FOLDER` | Windows, a free screen | Widgets and panels there, with real input and pictures of the screen: see docs/windows.md |
 | `check FOLDER` | Linux, an X server | The same there: see docs/linux.md |
