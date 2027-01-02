@@ -1,0 +1,100 @@
+/// Selected text in the fields and the frames of a widget.
+namespace webferatu.check
+
+const FORM: str = "<style>body{margin:0}input,textarea{display:block;margin:0 0 10px 30px}</style><input id=i value='one two three'><textarea id=t>first line\nsecond</textarea><input id=p type=password value='my secret'><input id=c autocomplete=cc-number value='4111 1111'><input id=h value='hidden so' style='-webkit-text-security:disc'><iframe id=f srcdoc=\"<body style='margin:0'><p id=p style='margin:10px 0 0 5px'>Words inside\" style='position:absolute;left:30px;top:220px;width:300px;height:60px;border:2px solid'></iframe>"
+
+fn from(w: webferatu.What) -> str { if w is .Selected { text, site, .. } { "$text|$site" } else { "" } }
+
+/// The person does something there, and then this script selects.
+fn selects(window: u64, id: webferatu.Id, script: str) needs { Probe } { Probe.press(window, id.number(), 2); Probe.does(window, id.number(), script) }
+
+fn Bench.hears(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let came = b.until(mut r, id, LONG) { w => w is .Selected { .. } && from(w) == want } is .Some(_)
+    let all = ""
+    if !came { for e in b.seen { if e.what is .Selected { .. } { all.push("${from(e.what)} ") } } }
+    b.is(what, want, if came { want } else { all })
+    b.seen.clear()
+}
+
+fn Bench.silent(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, window: u64, id: webferatu.Id, script: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.seen.clear()
+    selects(window, id, script)
+    b.wait(mut r, 0.4)
+    let all = ""
+    for e in b.seen { if e.what is .Selected { .. } { all.push("${from(e.what)} ") } }
+    b.is(what, "", all)
+    b.seen.clear()
+}
+
+fn quote_fields(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.ghost(window)
+    let id = b.show(mut r, FORM, webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.yes("the widget has the keys", Probe.focus(window) == 1)
+    selects(window, id, "i.focus();i.setSelectionRange(4,7)")
+    b.yes("text in a field: which, and where the field is", b.until(mut r, id, LONG) { w => if w is .Selected { text, x, y, h, .. } { text == "two" && x == 30.0 && y == 0.0 && h > 10.0 } else { false } } is .Some(_))
+    b.yes("  it stays while Blood has the keys", b.keeps_it(mut r, window, id))
+    b.web.unselect(id)
+    b.hears(mut r, "  the app takes it away", "|", id)
+    b.is("  the field has none", "true", b.ask(mut r, id, "return i.selectionStart===i.selectionEnd"))
+    b.yes("the widget has the keys", Probe.focus(window) == 1)
+    selects(window, id, "t.focus();t.select()")
+    b.hears(mut r, "text in a large field", "first line\nsecond|", id)
+    selects(window, id, "p.focus();p.select()")
+    b.hears(mut r, "a password: only that the other is gone", "|", id)
+    b.silent(mut r, "  nor when the page shows it", window, id, "p.type='text';p.focus();p.select()")
+    b.silent(mut r, "no number of a card", window, id, "c.focus();c.select()")
+    b.silent(mut r, "nothing that a style hides", window, id, "h.focus();h.select()")
+    selects(window, id, "i.focus();i.select()")
+    b.hears(mut r, "control: the first field again", "one two three|", id)
+
+    selects(window, id, "f.contentWindow.focus();f.contentWindow.getSelection().selectAllChildren(f.contentDocument.getElementById('p'))")
+    b.yes("text in a frame: which, and where in the widget", b.until(mut r, id, LONG) { w => if w is .Selected { text, x, y, site, .. } { text == "Words inside" && site == "" && x == 37.0 && y >= 230.0 && y < 236.0 } else { false } } is .Some(_))
+    b.is("  the field has none any more", "true", b.ask(mut r, id, "return i.selectionStart===i.selectionEnd"))
+    b.yes("  it stays while Blood has the keys", b.keeps_it(mut r, window, id))
+    b.web.unselect(id)
+    b.hears(mut r, "  the app takes it away", "|", id)
+    b.is("  the frame has none", "\"\"", b.ask(mut r, id, "return f.contentWindow.getSelection()+''"))
+    b.end(mut r, id)
+    hidden_ones(mut b, mut r, window)
+    strangers(mut b, mut r, window)
+}
+
+/// Fields that only look as if they had nothing to hide.
+fn hidden_ones(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.show(mut r, "<input id=u type=PASSWORD value='upper'><input id=a1 autocomplete='off cc-number' value=4111><input id=a2 autocomplete='cc-number foo' value=4222><input id=a3 autocomplete='nope one-time-code' value=123><p id=h></p><script>s=h.attachShadow({mode:'open'});s.innerHTML='<input value=open><input type=password value=used><input type=password value=filled><button>Show</button>';[o,p,q,k]=s.children</script>", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.yes("the widget has the keys", Probe.focus(window) == 1)
+    b.silent(mut r, "a password written in capitals, when the page shows it", window, id, "u.type='text';u.focus();u.select()")
+    for (k, what) in [("a1", "off cc-number"), ("a2", "cc-number foo"), ("a3", "nope one-time-code")] { b.silent(mut r, "nothing of a field for '$what'", window, id, "$k.focus();$k.select()") }
+    selects(window, id, "o.focus();o.select()")
+    b.hears(mut r, "control: a field in a shadow root", "open|", id)
+    selects(window, id, "p.focus();p.select()")
+    b.hears(mut r, "  a password there: only that the other is gone", "|", id)
+    b.silent(mut r, "  nor when the page shows it", window, id, "p.type='text';p.focus();p.select()")
+    b.silent(mut r, "  nor one that was never used, after a press on its button", window, id, "q.value='filled';k.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,composed:true}));q.type='text';q.focus();q.select()")
+    b.end(mut r, id)
+}
+
+fn strangers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let site = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let id = b.show(mut r, "<input id=i value='one two'><iframe id=f src='$site/words'></iframe>", webferatu.Options { network: true, localhost: true })
+    b.is("a frame of another site cannot reach our part that tells", "\"undefined\"", b.ask(mut r, id, "return new Promise(d=>{onmessage=e=>d(e.data);const i=setInterval(()=>f.contentWindow.postMessage('ask','*'),50);setTimeout(()=>{clearInterval(i);d('nothing came')},3000)})"))
+    b.yes("the widget has the keys", Probe.focus(window) == 1)
+    selects(window, id, "f.focus();f.contentWindow.postMessage('select','*')")
+    b.hears(mut r, "text in it: the app hears which, and whose it is", "Words of the frame|$site", id)
+    let _ = b.ask(mut r, id, "i.focus()")
+    // By a key, as a person does it: to a script that selects here WebKit tells nothing.
+    Probe.key(window, 97, 0, 1)
+    b.hears(mut r, "  the widget itself has no site", "one two|", id)
+    selects(window, id, "f.focus();f.contentWindow.postMessage('select','*')")
+    b.hears(mut r, "the frame again", "Words of the frame|$site", id)
+    let _ = b.ask(mut r, id, "f.remove()")
+    b.hears(mut r, "  it is taken out: its text is gone", "|", id)
+    let _ = b.ask(mut r, id, "const s=document.createElement('iframe');s.id='s';s.sandbox='allow-scripts';s.srcdoc=\"<p id=p>Sand<script>onmessage=()=>getSelection().selectAllChildren(p)<\"+\"/script>\";document.body.append(s);await new Promise(d=>s.onload=d)")
+    selects(window, id, "s.focus();s.contentWindow.postMessage('select','*')")
+    b.hears(mut r, "a frame in a sandbox has no site, and the app hears that", "Sand|null", id)
+    b.end(mut r, id)
+}

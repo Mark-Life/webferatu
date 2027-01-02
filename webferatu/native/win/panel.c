@@ -167,7 +167,6 @@ static void starts(Slot *s, void *sender, void *args, uint32_t data) {
     enum { REDIRECTED = 5, NUMBER = 9 };
     (void)sender; (void)data;
     Panel *p = s->panel;
-    p->waits = 0;
     BOOL person = FALSE, redirected = FALSE;
     uint64_t number = 0;
     wchar_t *to = wf_take(args, NAVIGATION_ADDRESS);
@@ -190,6 +189,7 @@ static void starts(Slot *s, void *sender, void *args, uint32_t data) {
     // The request is out already, and only a stop ends it.
     if (p->halt) { CALL(args, NAVIGATION_CANCEL, (void *, BOOL), TRUE); CALL(s->view, VIEW_STOP, (void *)); }
     if (p->expects) p->expects--;
+    if (!p->expects) p->waits = 0;
     p->halt = p->failing = p->file_came = p->distrusted = false;
     p->now = number; p->loading = p->leaving = true; s->asked = 0;
     set(&p->cause, NULL);
@@ -275,9 +275,10 @@ static void differs(Slot *s, void *sender, void *args, uint32_t data) { (void)se
 static void moved(Slot *s, void *sender, void *args, uint32_t data) {
     (void)sender; (void)data;
     BOOL other = TRUE;
-    s->panel->waits = 0;
+    // It can be late, and of the page before.
+    if (!s->panel->expects) s->panel->waits = 0;
     CALL(args, 3, (void *, BOOL *), &other);
-    if (!other && s->panel->expects) { s->panel->expects = 0; s->panel->loading = false; set(&s->panel->coming, NULL); }
+    if (!other && s->panel->expects) { s->panel->expects = s->panel->waits = 0; s->panel->loading = false; set(&s->panel->coming, NULL); }
     if (!other) { s->panel->quiet = false; set(&s->panel->here, wf_take(s->view, VIEW_SOURCE)); }
     wf_changed(s);
 }

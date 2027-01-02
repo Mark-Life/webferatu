@@ -1,0 +1,22 @@
+/// The colors a widget gets from a theme of `ui`.
+namespace webferatu
+
+fn value(t: Theme, name: str) -> str {
+    for v in t.vars { if v.name == name { return v.value.clone() } }
+    ""
+}
+
+test "a quiet area is seen on a card" {
+    assert value(Theme.light(), "card") == "#f4f4f5"
+    assert value(Theme.light(), "muted") == "#e2e2e4"
+    assert value(Theme.dark(), "card") == "#18181b"
+    assert value(Theme.dark(), "muted") == "#2a2a2c"
+}
+
+test "on a card of glass it is glass" {
+    let t = ui.Theme.dark()
+    t.surface = ui.Color { r: 1.0, g: 1.0, b: 1.0, a: 0.06 }
+    let glass = Theme.of(true, t)
+    assert value(glass, "card") == "#ffffff0f"
+    assert value(glass, "muted") == "#f8f8f922"
+}

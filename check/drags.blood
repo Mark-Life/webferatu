@@ -25,6 +25,7 @@ fn drags(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     b.titled(mut r, "a page", "page b", id)
     right_button(mut b, mut r, id, window)
     by_mouse(mut b, mut r, id, window)
+    with_a_hand(mut b, mut r, id, window)
     by_browser(mut b, mut r, id)
     modified(mut b, mut r, id, window)
     sought(mut b, mut r, id, at)
@@ -89,6 +90,25 @@ fn by_mouse(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.
     b.is("  the agent stops, and it was not done", "${webferatu.Obstacle.Taken}", b.came(mut r, id, three))
     b.becomes(mut r, "  and lets go before, where it was", "\"a 3 0\"", id, "return hit+' '+up+' '+late")
     b.web.hands(id, .Free)
+}
+
+/// The person moves the mouse over the page while the agent drags. Such a page drops where it last heard of the mouse.
+fn with_a_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let t = b.put(mut r, id, "$CARD$ZONE<button id=d style='position:absolute;left:200px;top:400px;width:120px;height:40px'>Delete</button>")
+    let _ = b.ask(mut r, id, "self.heard=self.moved=0;self.fell='';let on=false,last='';onpointerdown=onpointerup=onpointermove=null;onmousedown=()=>on=true;onmousemove=e=>{last=document.elementFromPoint(e.clientX,e.clientY)?.id??'';if(last==='d')on?heard++:moved++};onmouseup=()=>{if(on)fell+=last;on=false};return 1")
+    Probe.hand(window, 640.0, 420.0)
+    b.becomes(mut r, "the page hears the mouse of the person", "true", id, "return moved>0")
+    let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+    for i in 0..400u64 {
+        if b.seen.any({ e => if e.what is .Did { ticket, .. } { ticket == one } else { false } }) { break }
+        Probe.hand(window, 640.0 + (i % 5).to_f32(), 420.0)
+        b.wait(mut r, 0.02)
+    }
+    b.is("  they move it all the time while the agent drags", "done", b.came(mut r, id, one))
+    b.is("  it fell where the agent meant, and the page heard nothing of theirs", "\"z 0\"", b.ask(mut r, id, "return fell+' '+heard"))
+    let _ = b.ask(mut r, id, "moved=0;return 1")
+    Probe.hand(window, 641.0, 421.0)
+    b.becomes(mut r, "  then it hears them again", "true", id, "return moved>0")
 }
 
 /// What the browser itself drags: a link, a picture, or `draggable`.

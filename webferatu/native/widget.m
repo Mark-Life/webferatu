@@ -68,8 +68,11 @@ enum { FIRST = 480 };
 }
 
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+    if (self.dead) return;
+    // Only our own script can call this one, in the page and in each frame.
+    if ([m.name isEqual:@"select"]) { if (m.frameInfo.isMainFrame) [self talked]; [self selected:m.body in:m.frameInfo]; return; }
     // A frame in the page can reach the handler too, but it is not the widget.
-    if (self.dead || !m.frameInfo.isMainFrame) return;
+    if (!m.frameInfo.isMainFrame) return;
     [self talked];
     if ([m.name isEqual:@"size"]) {
         if ([m.body isEqual:@"ready"]) {
@@ -88,7 +91,6 @@ enum { FIRST = 480 };
         }
         return;
     }
-    if ([m.name isEqual:@"select"]) { [self selected:m.body]; return; }
     if ([m.name isEqual:@"used"]) { [self used_by_person]; return; }
     if (![m.body isKindOfClass:NSString.class]) return;
     NSString *s = m.body;
@@ -172,6 +174,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     s.room = room > 0 ? (WFRoom *)w : nil; s.online = network; s.local = localhost; s.waiting = [NSMutableArray new];
     WKWebViewConfiguration *c = wf_configuration(s);
     [s hold_page:[[WFPage alloc] initWithFrame:NSMakeRect(0, 0, 640, FIRST) configuration:c]];
+    wf_keeps_keys(s.page, YES);
     s.page.slot = s; s.page.navigationDelegate = s; s.page.UIDelegate = s;
     s.page.allowsBackForwardNavigationGestures = NO; s.page.allowsMagnification = NO; s.page.allowsLinkPreview = NO;
     s.page.appearance = look(dark);
