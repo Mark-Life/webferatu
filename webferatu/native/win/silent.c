@@ -1,11 +1,11 @@
 // A browser process that stands still. Some calls into WebView2 send a message to a window of that process and wait for good, and our loop with them.
-// So its window is asked first, with an end to the waiting.
+// So its window is asked first, with an end to the waiting. It can still stop right after that: then a clock outside of our loop ends it.
 #include "panel.h"
 #include <stdio.h>
 
-enum { ANSWERS_IN = 100, ASKED_AGAIN = 1000, SAME_TURN = 16, LIMIT = 20 };
+enum { ANSWERS_IN = 100, ASKED_AGAIN = 1000, LONGEST_CALL = 5000, LIMIT = 20 };
 static UINT32 processes[BROWSERS];
-static ULONGLONG silent[BROWSERS], heard[BROWSERS];
+static ULONGLONG silent[BROWSERS];
 static UINT_PTR timer;
 
 typedef struct { DWORD process; HWND window; } Its;
@@ -40,12 +40,10 @@ bool wf_answers(Slot *s) {
     int b = wf_browser(s);
     ULONGLONG now = GetTickCount64();
     if (silent[b] && now - silent[b] < ASKED_AGAIN) return false;
-    if (now - heard[b] < SAME_TURN) return true;
     HWND h = window_of(s);
     DWORD_PTR nothing;
     bool yes = !h || SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, ANSWERS_IN, &nothing) || !IsWindow(h);
     silent[b] = yes ? 0 : GetTickCount64();
-    if (yes) heard[b] = now;
     return yes;
 }
 
@@ -58,6 +56,22 @@ static void end_browser(Slot *s) {
     CloseHandle(p);
     silent[wf_browser(s)] = 0;
 }
+
+static void CALLBACK too_long(void *process, BOOLEAN fired) {
+    (void)fired;
+    HANDLE p = OpenProcess(PROCESS_TERMINATE, FALSE, (DWORD)(uintptr_t)process);
+    if (!p) return;
+    TerminateProcess(p, 1);
+    CloseHandle(p);
+}
+
+HANDLE wf_begins_call(Slot *s) {
+    HANDLE clock = NULL;
+    if (s->process) CreateTimerQueueTimer(&clock, NULL, too_long, (void *)(uintptr_t)s->process, LONGEST_CALL, 0, WT_EXECUTEONLYONCE);
+    return clock;
+}
+
+void wf_ends_call(HANDLE clock) { if (clock) DeleteTimerQueueTimer(NULL, clock, INVALID_HANDLE_VALUE); }
 
 static void gives_up(Slot *s) {
     enum { SURE = 400 };

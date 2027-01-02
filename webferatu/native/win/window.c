@@ -133,15 +133,15 @@ void wf_stand(Slot *s) {
     if (!sized && !moved && !turned) return;
     if (!wf_answers(s)) { owe(s, STAND); return; }
     s->scale = scale; s->bounds = to; s->seen = awake;
-    if (sized) CALL(s->controller, CONTROLLER_SCALE, (void *, double), scale);
-    if (moved) CALL(s->controller, CONTROLLER_BOUNDS, (void *, RECT), to);
-    if (turned) CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), awake);
+    if (sized) CALL_ENDS(s, s->controller, CONTROLLER_SCALE, (void *, double), scale);
+    if (moved) CALL_ENDS(s, s->controller, CONTROLLER_BOUNDS, (void *, RECT), to);
+    if (turned) CALL_ENDS(s, s->controller, CONTROLLER_VISIBLE, (void *, BOOL), awake);
 }
 
 static void hide(Slot *s) {
     bool turned = s->seen && s->sized && s->controller && !s->shots;
     if (turned && !wf_answers(s)) owe(s, HIDE);
-    else if (turned) { s->seen = false; CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE); }
+    else if (turned) { s->seen = false; CALL_ENDS(s, s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE); }
     s->part = (Rect4){ 0 };
     if (s->cut) { sides(s->cut, 0, 0, 0, 0); s->in->changed = true; }
 }
