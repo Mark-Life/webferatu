@@ -89,6 +89,7 @@ float check_outline(uint64_t h, uint32_t what) {
     return a.count ? (float)(int[]){ a.x + 2, a.y + 2, a.r - a.x + 1 - 4, a.d - a.y + 1 - 4 }[what & 3] : -1;
 }
 void check_move(uint64_t h, float x, float y) { check_mouse(h, x, y, 1); }
+void check_hand(uint64_t h, float x, float y) { check_mouse(h, x, y, 1); }
 uint32_t check_page_keys(uint64_t h) { Slot *s = panel(h); Window *w = wf_window(h); return s && w && w->keys == s->life; }
 // No menu and no window of the system can come: a list is a part of the page.
 uint32_t check_catch_menus(void) { check_windows(); return 1; }

@@ -19,6 +19,7 @@ uint32_t check_page_keys(uint64_t h) { return 0; }
 void check_deaf(uint32_t on) {}
 uint32_t check_pointers(uint64_t h) { return 0; }
 void check_move(uint64_t h, float x, float y) {}
+void check_hand(uint64_t h, float x, float y) {}
 float check_outline(uint64_t h, uint32_t what) { return -1; }
 #endif
 void check_quiet(void) {}
@@ -42,9 +43,6 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_doing(void) { return 0; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
-void check_move(uint64_t h, float x, float y) {}
-void check_hand(uint64_t h, float x, float y) {}
-float check_outline(uint64_t h, uint32_t what) { return -1; }
 uint32_t check_guard_keychain(void) { return 0; }
 uint32_t check_keys_given(void) { return 0; }
 uint32_t check_ready(uint64_t h, uint32_t n) { return 0; }
