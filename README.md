@@ -220,7 +220,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `BadAddress`, `NoPage` | No address of a page. A file, not a page |
 | `Halted`, `Other` | Stopped before there was a page. Something else, in the words of macOS |
 
-With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself.
+With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself. Before macOS 27, WebKit shows an empty page without a `trouble` for a port that browsers refuse, such as 9.
 
 Three limits. Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there. "Open Link in New Window" does nothing when its menu was open for more than 5 seconds. `loading` can stay true after a page went to an address like `vscode:`.
 
