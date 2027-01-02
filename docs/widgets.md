@@ -18,6 +18,7 @@ HTML between two texts of your page: all calls, options, events and limits. The 
 | `web.keep_loaded(n)` | How many pages may run at once, 10 if you do not call it. See [Many widgets](#many-widgets) |
 | `web.unselect(id)` | Takes the selection of text in it away |
 | `web.picture(html, options, shot)` | Takes a [picture](pictures.md) of HTML that is not on the screen |
+| `web.show(picture)` | Opens a widget with the page and the options of a picture. It is as high as the picture at once |
 | `web.picture_of(id)` | Takes one of an open widget as it is now |
 | `web.run(id, script)` | Runs a script. It is no click of a person, and a message of `web.tell` is none either. So the page cannot copy with it, start sound, start a video in a widget, or open a file choice (before macOS 13.3 it can), and in a panel `.Back` passes over places it adds. For these let the person click in the page. One answer comes for each ticket, as an error when the page ended before. Only a widget you closed tells nothing more |
 
@@ -31,7 +32,7 @@ Nothing waits for a page. Each call returns at once.
 | `first` | 120 | The height until the page tells its own. In an old chat give the last `points` of its `Height`: then no text moves when it loads |
 | `radius` | 0 | Round corners |
 | `saved` | none | What `Saved` brought for this widget before: its page finds it in `webferatu.saved` |
-| `theme` | `Theme.light()` | Colors, fonts and light or dark, as CSS variables with the names of shadcn/ui: `var(--primary)`. Or `Theme.dark()`, or `Theme.of(dark, colors)` with the `ui.Theme` of your app. `theme.set("radius", "4px")` changes or adds one. A window of `ui` is dark if you do not say else, so give a widget in it `Theme.dark()` |
+| `theme` | `Theme.app()` | Colors, fonts and light or dark, as CSS variables with the names of shadcn/ui: `var(--primary)`. The default has the colors of `ui` and is light or dark as the `theme` of your window, also when that changes. Or `Theme.light()`, `Theme.dark()`, or `Theme.of(dark, colors)` with the `ui.Theme` of your app: these stay until `restyle`. `theme.set("radius", "4px")` changes or adds one |
 
 | Event | |
 |---|---|

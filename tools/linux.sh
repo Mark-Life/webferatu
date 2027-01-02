@@ -39,7 +39,7 @@ part() {
     echo "$(date +%T) done: $1"
 }
 # These need the mouse, or time it: one after the other.
-for parts in "first messages heights hand system" "moves files copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
+for parts in "first easy messages heights hand system" "moves files copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
 # These mostly wait: three at a time.
 (part pictures pictures; part questions questions; part tricks tricks) &
 (part still still; part harm harm; part replaced replaced) &

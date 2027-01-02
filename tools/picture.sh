@@ -28,6 +28,24 @@ yes "a picture" "$(call 0 page.html --width 300 --scale 2)"
 yes "  what it tells" "$(has '{"png":"page.png","end":"ready","width":300.0,"height":150.0,"content":150.0,"wide":300.0,"cut":false,"console":["hello"],"errors":["')"
 yes "  and the error of a script" "$(has 'ReferenceError')"
 yes "  its pixels" "$(if [ "$(od -An -tu1 -j16 -N8 page.png | tr -s ' \n' ' ')" = ' 0 0 2 88 0 0 1 44 ' ]; then echo true; else echo false; fi)"
+printf '%s\n' '<p>x' '<script>drawBars([40,80])</script>' >short.html
+"$program" short.html >out 2>err
+yes "the error of a script that is only a call" "$(if has drawBars | grep -q true; then has '(line 2)'; else echo false; fi)"
+# What we do for that text may never change a right page, nor hide another error.
+printf '%s' "<p>x<script>window.add=a=>console.log('sum '+a)
+;let seen=1;</script><script>document.write('<scr'+'ipt>add([40,80,')</script>20,60])</script>" >half.html
+"$program" half.html >out 2>err
+yes "  a script that arrives in two halves runs" "$(has 'sum 40,80,20,60')"
+printf '%s' '<p>x<script>let a=1;</script><script>if (a == 1)</script>' >cut.html
+"$program" cut.html >out 2>err
+yes "  one that is not finished is an error" "$(has 'SyntaxError')"
+printf '%s' "<meta http-equiv=Content-Security-Policy content=\"script-src 'sha256-dO9ddzRlxtsQa1Dydd/+849Zz3EANgUnRqrrllORllk=' 'nonce-a'\"><script nonce=a>window.add=a=>console.log('sum '+a)</script><script>add([1,2])</script>" >policy.html
+"$program" policy.html >out 2>err
+yes "  one that a policy allows by its exact text runs" "$(has 'sum 1,2')"
+printf '%s' "<p>x<script>class Text {}</script><script>window.add=a=>console.log('sum '+a)
+;let seen=1;</script><script>add([1,2])</script>" >own.html
+"$program" own.html >out 2>err
+yes "  a page with a Text of its own runs" "$(has '"console":["sum 1,2"],"errors":[]')"
 yes "from standard input, cut" "$("$program" - --out in.png --height 100 <page.html >out 2>err; has '"png":"in.png","end":"ready","width":720.0,"height":100.0,"content":150.0,"wide":720.0,"cut":true')"
 awk '/^```html$/ { inside = 1; next } inside && /^```$/ { exit } inside' "$prompt" >prompt.html
 yes "the example in docs/prompt.md" "$(call 0 prompt.html --width 560 --offline)"
