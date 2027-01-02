@@ -60,10 +60,6 @@ static NSString *const SOURCE_JS =
      "for(let g=0;g<+at[2]&&g<lines.length;g++){let gen=0;for(const seg of lines[g].split(',')){const v=[];let n=0,b=0;for(const ch of seg){const d=A.indexOf(ch);n|=(d&31)<<b;b+=5;if(d<32){v.push(n&1?-(n>>1):n>>1);n=b=0}}if(!v.length)continue;gen+=v[0];if(v.length<4)continue;src+=v[1];line+=v[2];col+=v[3];if(g===+at[2]-1&&(gen<at[3]||!hit))hit=[src,line+1,col+1]}}"
      "if(!hit)return [who,'',0,0];const own=new URL(at[1]).pathname,file=new URL(map.sources[hit[0]],at[1]).pathname,name=decodeURIComponent(file);if(name.includes('/node_modules/'))continue;return [who,name.startsWith('/@fs/')?name.slice(4):file===own?name.slice(1):name,hit[1],hit[2]]}return [who,'',0,0]}catch{return [who,'',0,0]}";
 
-void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id)) {
-    [p callAsyncJavaScript:js arguments:with inFrame:f inContentWorld:world completionHandler:^(id r, NSError *e) { then(e ? nil : r); }];
-}
-
 // WebKit tells which frames a page has, in the order in which the page counts them. nil: an old WebKit, or the two do not agree.
 void wf_frames(WKWebView *p, void (^then)(id)) {
     SEL get = NSSelectorFromString(@"_frames:");

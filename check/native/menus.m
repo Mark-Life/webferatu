@@ -25,12 +25,14 @@ uint32_t check_catch_menus(void) {
     return 1;
 }
 uint32_t check_menus(uint64_t h) { return opened + (uint32_t)check_page(h).window.childWindows.count; }
-// From now on scripts for the page get no answer.
-static void no_answer(id k, SEL s, NSString *js, NSDictionary *with, WKFrameInfo *f, WKContentWorld *w, id then) {}
+// From now on scripts for the page get no answer, but for the empty one that asks if it is alive. All calls of WebKit for scripts end in this one.
+typedef void (*Script)(id, SEL, NSString *, BOOL, NSURL *, NSDictionary *, BOOL, WKFrameInfo *, WKContentWorld *, id);
+static Script run;
+static void no_answer(id k, SEL s, NSString *js, BOOL body, NSURL *from, NSDictionary *with, BOOL click, WKFrameInfo *f, WKContentWorld *w, id then) { if (!js.length) run(k, s, js, body, from, with, click, f, w, then); }
 void check_deaf(uint32_t on) {
-    static IMP real; Method m = class_getInstanceMethod(WKWebView.class, @selector(callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:));
-    if (!real) real = method_getImplementation(m);
-    method_setImplementation(m, on ? (IMP)no_answer : real);
+    Method m = class_getInstanceMethod(WKWebView.class, NSSelectorFromString(@"_evaluateJavaScript:asAsyncFunction:withSourceURL:withArguments:forceUserGesture:inFrame:inWorld:completionHandler:"));
+    if (!run) run = (Script)method_getImplementation(m);
+    method_setImplementation(m, on ? (IMP)no_answer : (IMP)run);
 }
 // A slow machine: the yes to a new page comes so many seconds late, so the page begins as late.
 void check_late(float seconds) {

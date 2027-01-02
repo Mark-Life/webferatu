@@ -76,6 +76,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks);
 - (void)guard:(WFAct *)a for:(NSString *)name around:(NSArray *)around then:(void (^)(void))then;
 - (void)show:(NSPoint)at around:(NSRect)r;
 - (void)handled:(WFAct *)a within:(double)most then:(void (^)(void))then;
+- (void)until:(bool (^)(void))right of:(WFAct *)a then:(void (^)(void))then;
 - (void)settle:(WFAct *)a;
 - (void)settle:(WFAct *)a since:(double)since;
 - (void)end:(WFAct *)a how:(int)how say:(NSString *)say;

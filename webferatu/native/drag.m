@@ -66,9 +66,12 @@ static const double STEP = 0.02;
     if (![self lives:a] || [self other_page:a]) return;
     WFBrowser *p = (WFBrowser *)self.panel.page; double k = fmin((double)i / MOVES, 1);
     [p agent:wf_mouse(NSEventTypeLeftMouseDragged, p, NSMakePoint(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k), 1)];
-    [self handled:a within:AT_LEAST then:^{ in_s(STEP, ^{
-        if (i < MOVES + RESTS) [self move:a from:from to:to step:i + 1]; else if ([self lives:a]) [self release:a at:to];
-    }); }];
+    [self handled:a within:AT_LEAST then:^{ in_s(STEP, ^{ if (i < MOVES + RESTS) [self move:a from:from to:to step:i + 1]; else [self arrives:a at:to]; }); }];
+}
+// A busy page gets the last moves late, and a question to it can go past them. So nothing is dropped before it has them all.
+- (void)arrives:(WFAct *)a at:(NSPoint)to {
+    WFBrowser *p = (WFBrowser *)self.panel.page; double since = CACurrentMediaTime();
+    [self until:^bool { return !p.owed || CACurrentMediaTime() - since > AT_MOST; } of:a then:^{ if (p.owed) [self end:a how:NOT_READY say:@"the page does not answer"]; else [self release:a at:to]; }];
 }
 // The page that had the press is gone.
 - (bool)other_page:(WFAct *)a {

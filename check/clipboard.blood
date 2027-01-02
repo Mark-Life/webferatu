@@ -1,0 +1,73 @@
+/// A page that copies all the time, in each way and from each event it can use. Only a click may bring that into the clipboard.
+namespace webferatu.check
+
+const BY_CLICK: str = "<button id=k onclick=\"copy('click',[self.how])\" style='position:absolute;left:0;top:0;width:100%;height:80px'>Copy</button><p style='margin-top:90px'>Some words</p><input id=i>"
+const COPIES: str = "self.on=true;self.got=[];self.how='exec';let busy=false;const by={exec:f=>{const t=document.createElement('textarea');t.style='position:fixed;top:0;opacity:0';t.value=f+' exec';document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();return ok},text:f=>navigator.clipboard.writeText(f+' text').then(()=>true),item:f=>navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([f+' item'],{type:'text/plain'})})]).then(()=>true)};self.copy=(f,all=Object.keys(by))=>{if(busy||!on&&f!=='click')return;busy=true;for(const h of all){let p=false;try{p=by[h](f)}catch{}Promise.resolve(p).then(ok=>ok&&got.push(f+' '+h),()=>{})}busy=false};setInterval(()=>copy('timer'),30);const frame=()=>{copy('frame');requestAnimationFrame(frame)};frame();new MutationObserver(l=>{if(l.some(m=>m.target!==document.body))copy('change')}).observe(document,{childList:true,subtree:true,attributes:true});for(const k of ['scroll','focus','resize','visibilitychange'])addEventListener(k,()=>copy(k),true);if(self.webferatu)webferatu.onmessage=()=>copy('message');"
+
+fn Bench.copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> str needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let got = b.ask(mut r, id, "return [...new Set(got)].join()")
+    "${copied()} $got"
+}
+
+/// The copies stop, and a person clicks.
+fn clicked_copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64, x: f32, y: f32, ways: [str]) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for how in ways {
+        let _ = b.ask(mut r, id, "on=false;how='$how';return 1")
+        b.wait(mut r, 0.3)
+        Probe.own_clipboard()
+        for kind in [0u32, 2] { Probe.button(window, x, y, kind); b.wait(mut r, 0.05) }
+        let _ = b.until_true(mut r) { copied() != "nothing" }
+        b.is("  a click of the person copies: $how", "click $how", copied())
+    }
+}
+
+fn clipboard(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    Probe.own_clipboard()
+    let picture = b.web.picture("$BY_CLICK<i id=m></i><script>$COPIES;setInterval(()=>m.textContent=Date.now(),50)</script>", webferatu.Options {}, webferatu.Shot {})
+    b.yes("a picture of a page that copies all the time", b.picture_from(mut r, picture) is .Some(_))
+    b.is("  nothing in the clipboard", "nothing", copied())
+    b.web.close(picture)
+
+    Probe.ghost(window)
+    Probe.own_clipboard()
+    let id = b.show(mut r, "$BY_CLICK<script>$COPIES</script>", webferatu.Options {})
+    b.becomes(mut r, "a widget that does it", "true", id, "return !!self.copy")
+    b.wait(mut r, 1.5)
+    b.is("  nothing in the clipboard", "nothing \"\"", b.copies(mut r, id))
+    b.web.tell(id, "1")
+    b.wait(mut r, 0.5)
+    b.is("  nor after a message of the app", "nothing \"\"", b.copies(mut r, id))
+    let _ = b.ask(mut r, id, "copy('script');return 1")
+    b.wait(mut r, 0.3)
+    b.is("  nor by a script of the app", "nothing \"\"", b.copies(mut r, id))
+    let place = (Probe.where_is(window, 0, 0), Probe.where_is(window, 0, 1))
+    clicked_copies(mut b, mut r, id, window, place.0 + 100.0, place.1 + 30.0, ["exec"])
+    b.end(mut r, id)
+
+    b.page.width = 360.0
+    Probe.own_clipboard()
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page in a panel", "page b", id)
+    // After more than a second WebKit no longer counts it to the script that asked for it.
+    let _ = b.ask(mut r, id, "setTimeout(()=>{document.body.innerHTML=`$BY_CLICK<div style='height:3000px'>`;const s=document.createElement('script');s.textContent=`$COPIES`;document.head.append(s)},1500);return 1")
+    b.wait(mut r, 1.6)
+    b.becomes(mut r, "  that does it", "true", id, "return !!self.copy")
+    b.wait(mut r, 1.5)
+    b.is("  nothing in the clipboard", "nothing \"\"", b.copies(mut r, id))
+    let _ = b.sight(mut r, id)
+    let _ = b.finds(mut r, id, "words", .Next)
+    b.is("  nor after a look and a search", "nothing \"\"", b.copies(mut r, id))
+    let one = b.web.act(id, .Scroll { on: .None, right: 0.0, down: 200.0 })
+    b.is("  the agent scrolls", "done", b.came(mut r, id, one))
+    b.is("  nor after that", "nothing \"\"", b.copies(mut r, id))
+    let _ = b.ask(mut r, id, "copy('script');return 1")
+    b.wait(mut r, 0.3)
+    b.is("  nor by a script of the app", "nothing \"\"", b.copies(mut r, id))
+    let _ = b.ask(mut r, id, "scrollTo(0,0);return 1")
+    clicked_copies(mut b, mut r, id, window, 700.0, 40.0, ["exec", "text", "item"])
+    b.web.close(id)
+    b.page.side = .None
+}
