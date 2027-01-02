@@ -51,7 +51,7 @@ your app                                     helper: your program, started a sec
 - A page that talks, asks the web or counts without end does not take away `within`. The answer comes about 2 seconds after it. A picture of a very large page can take up to 15 seconds more, and a page that does not even start is given up after 60.
 - `picture_of` shows the widget on the `background` of its theme. One that lost its page far from the screen gets it again for that.
 - A page for a picture cannot touch the clipboard, and `picture_of` gives a widget no way to it.
-- Large pictures take memory while they are made: five at once of 4000 x 6200 points, the most there is, took 4 GB. Ask for such ones one after the other.
+- Large pictures take memory while they are made: five at once of 4000 x 6200 points, the most there is, took 1.5 GB in the helper.
 - What a guard stops is not always in `missing`: an image is, a `fetch` is not. The script gets its `TypeError`.
 - The first picture needs a folder that it can write to, `$XDG_CACHE_HOME` or `~/.cache`. Without one it ends with `Unguarded`, and `errors` says so.
 

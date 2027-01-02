@@ -94,9 +94,9 @@ static Used megabytes(void) {
 }
 
 // WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is, nor of which page.
-// But a page with much in there is heard late, and was quick to say it. So that one is ended, and one that is heard at once never, however much it says.
+// But a page with much in there is heard late, and was quick to say it. Only one with a good part of it can be the cause. So that one is ended, and one that is heard at once never, however much it says.
 static void look_for_floods(void) {
-    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 32 << 20, STRANGE = 1 << 20, STEP = 256 };
+    enum { TOO_MUCH = 1024, END = 3072, LATE = 500, MUCH = 256 << 20, STRANGE = 1 << 20, STEP = 256 };
     static uint64_t halved;
     static size_t last;
     uint64_t now = wf_now();

@@ -91,19 +91,31 @@ void wf_paint(Page *p) {
     wf_say(p, PAINTED, p->w, p->h, d.y, d.y + d.h, NULL);
 }
 
+// WebKit gives a page its next frame only after this one has been drawn. Not by GTK: it sends each to the X server, and where that is slow they pile up, 95 MB for a large one.
+static void let_go_on(Page *p) {
+    enum { RGB = 1 };
+    void *pixel = cairo_image_surface_create(RGB, 1, 1), *c = cairo_create(pixel);
+    p->painting = true;
+    gtk_widget_draw(p->view, c);
+    p->painting = false;
+    cairo_destroy(c);
+    cairo_surface_destroy(pixel);
+}
+
 // GTK wants the page in a window that nobody sees. In place of that we paint what is new.
 int wf_draws(Object *view, void *cairo, Page *p) {
     if (p->painting) return 0;
     p->frames++;
-    if (p->for_picture) return 0;
+    if (p->for_picture) { let_go_on(p); return 1; }
     Box r;
     if (gdk_cairo_get_clip_rectangle(cairo, &r)) {
         int own = gtk_widget_get_scale_factor(view);
         p->dirty = both(p->dirty, (Box){ r.x * own, r.y * own, r.w * own, r.h * own });
     }
     wf_paint(p);
-    // WebKit gives a page its next frame only after this one has been drawn. Out of view we draw nothing, but a picture needs the newest.
-    return !p->shots;
+    // Out of view we draw nothing, but a picture needs the newest.
+    if (p->shots) let_go_on(p);
+    return 1;
 }
 
 void *wf_whole(Page *p, Rgba ground) {

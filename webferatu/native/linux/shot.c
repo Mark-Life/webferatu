@@ -76,7 +76,7 @@ static void ask(Shot *x, Page *p, int phase, const char *script, void (*then)(Sh
     webkit_web_view_call_async_javascript_function(p->view, script, -1, values, WF_WORLD, NULL, NULL, answers, q);
 }
 
-// To look at a large page takes long. While we do that, WebKit paints on and keeps each picture. So the longer it takes, the longer is the pause.
+// To look at a large page takes long, and all other pages wait for that. So the longer it takes, the longer is the pause.
 static uint64_t look_takes;
 static void rest(Shot *x) {
     enum { MOST = 1000 };
