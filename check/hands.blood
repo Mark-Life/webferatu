@@ -6,7 +6,7 @@ const LOOK_FIRST: str = "you have not seen this page yet: look first"
 /// Other parts in the page, and what the agent reads of them.
 fn Bench.put(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, html: str) -> str needs { ui.WindowHost, webferatu.Engine } {
     let _ = b.ask(mut r, id, "self.n=0;self.hit='none';document.body.style.margin=0;document.body.innerHTML=`$html`;return 1")
-    if b.sight(mut r, id) is .Some(s) { s.text } else { "" }
+    if b.sight(mut r, id) is .Some(s) { s.text } else { "nothing was seen" }
 }
 
 fn Bench.person(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { ui.WindowHost, webferatu.Engine, Probe } {
@@ -92,9 +92,10 @@ fn menus(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
     b.acts(mut r, "  text for it, and a key that would open it", list, id, .Key { key: "ArrowDown" })
     b.is("  it has the text", "\"Gr\"", b.ask(mut r, id, "return document.querySelector('[list]').value"))
     b.is("no menu and no window of macOS came", "0", "${Probe.menus(window) - before}")
-    let _ = b.ask(mut r, id, "s.style.cssText='position:absolute;left:0;top:0;width:100%;height:100vh';return 1")
+    let _ = b.ask(mut r, id, "s.style.cssText='position:absolute;left:0;top:0;width:100%;height:100vh';self.log=[];for(const k of ['mousedown','mouseup','click','focus','blur'])addEventListener(k,e=>log.push(k+(e.defaultPrevented?'!':'')+e.target.nodeName),true);return 1")
     b.person(mut r, window)
     let _ = b.until_true(mut r) { Probe.menus(window) > before }
+    std.sys.Stdio.eprintln("       ${b.ask(mut r, id, "return log.join(' ')+' '+document.activeElement.id+' '+innerHeight+' '+s.offsetHeight")}")
     b.is("  the person still gets the menu", "1", "${Probe.menus(window) - before}")
     b.web.hands(id, .Free)
 }

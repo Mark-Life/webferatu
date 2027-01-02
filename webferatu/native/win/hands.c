@@ -32,7 +32,11 @@ static bool in_time(Act *a) {
     if (!wf_act_lives(a)) return false;
     return wf_now() < wf_act_until(a) || (top->pressed ? wf_act_ends(a, DONE, "") : wf_act_ends(a, NOT_READY, "the page does not answer"));
 }
-bool wf_act_pause(Act *a, double seconds) { wf_step(a->s); return wf_pause(a->j, seconds) && in_time(a); }
+static void close_menus(Slot *s) {
+    Hands *h = s->panel->hands;
+    if (!h->theirs && wf_menus_closed(s)) wf_agent_opened(s);
+}
+bool wf_act_pause(Act *a, double seconds) { wf_step(a->s); if ((a->of ? a->of : a)->pressed) close_menus(a->s); return wf_pause(a->j, seconds) && in_time(a); }
 
 bool wf_act_fails(Act *a, const wchar_t *r) {
     if (!in_time(a)) return false;
@@ -139,6 +143,8 @@ static bool starts(Act *a) {
 
 static void do_it(Act *a) {
     a->again = false;
+    hands(a)->theirs = false;
+    wf_menus_before(a->s);
     if (!starts(a)) return;
     bool named = strcmp(a->on, "\"\"") != 0;
     if (a->kind == WAIT) wf_wait_act(a);
@@ -194,10 +200,11 @@ static void work(Job *j, Slot *s, void *with) {
         }
         wf_halt(j, false);
         if (!wf_goes_on(j)) break;
-        if (h->on && h->shown && wf_now() - h->rests < LEAVES) { wf_step(s); wf_pause(j, EVERY); continue; }
+        if (h->owed || wf_now() < h->menu) { wf_step(s); wf_pause(j, EVERY); continue; }
+        // At once, as the next click may be one of the person.
+        if (h->guarded.count) { wf_unguard(j, s); continue; }
+        if (h->on && h->shown && wf_now() - h->rests < LEAVES) { wf_step(s); close_menus(s); wf_pause(j, EVERY); continue; }
         if (h->shown) leaves(s);
-        if (h->owed || wf_now() < h->menu) { wf_pause(j, EVERY); continue; }
-        wf_unguard(j, s);
         if (!h->all && !h->owed) break;
     }
     h->job = NULL;
@@ -221,6 +228,7 @@ static void stop(Slot *s) {
 void wf_ends_acting(Slot *s) { if (s->panel && s->panel->hands) stop(s); }
 
 void wf_used_by_person(Slot *s) {
+    for (Slot *o = wf_slots(); o; o = o->next) if (o != s && o->panel && o->panel->hands) o->panel->hands->theirs = true;
     Hands *h = s->panel ? s->panel->hands : NULL;
     if (!h) return;
     h->person = wf_now();

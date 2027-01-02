@@ -14,17 +14,17 @@ float check_ghost_wide(uint64_t h) { Slot *s = panel(h); return s ? roundf(s->pa
 uint32_t check_page_keys(uint64_t h) { return check_focused(h); }
 
 // Menus, lists and windows of a page are windows of the browser. One thread sees each that comes, and closes it after a moment.
+enum { MOST = 400 };
+static struct { HWND w; ULONGLONG at; } all[MOST];
+static int count;
 static volatile LONG opened;
 static BOOL CALLBACK see_one(HWND w, LPARAM with) {
-    enum { MOST = 400 };
-    static struct { HWND w; ULONGLONG at; } all[MOST];
-    static int count;
     wchar_t kind[64] = L"", file[MAX_PATH] = L"";
     DWORD of = 0, size = MAX_PATH;
     if (!IsWindowVisible(w)) return TRUE;
     for (int i = 0; i < count; i++) {
         if (all[i].w != w) continue;
-        if (all[i].at && GetTickCount64() - all[i].at > 300) { PostMessageW(w, WM_CANCELMODE, 0, 0); PostMessageW(w, WM_CLOSE, 0, 0); }
+        if (all[i].at && GetTickCount64() - all[i].at > 1000) { PostMessageW(w, WM_CANCELMODE, 0, 0); PostMessageW(w, WM_CLOSE, 0, 0); }
         return TRUE;
     }
     GetClassNameW(w, kind, 64);
@@ -37,13 +37,21 @@ static BOOL CALLBACK see_one(HWND w, LPARAM with) {
     LONG style = GetWindowLongW(w, GWL_STYLE), more = GetWindowLongW(w, GWL_EXSTYLE);
     RECT r = { 0 };
     GetWindowRect(w, &r);
-    if (menu) { printf("       a window of the browser: %ls %lx %lx, %ld %ld %ld %ld\n", kind, style, more, r.left, r.top, r.right, r.bottom); fflush(stdout); }
+    if (menu) { printf("       a window of the browser: %ls %lx %lx, %ld %ld %ld %ld\n", kind, style, more, r.left, r.top, r.right, r.bottom); printf("       holds a page: %d\n", FindWindowExW(w, NULL, L"Chrome_RenderWidgetHostHWND", NULL) != NULL); fflush(stdout); }
     menu = menu && ((more & HOLDS_A_PAGE) != HOLDS_A_PAGE || r.bottom - r.top < 600);
     if (count < MOST) { all[count].w = w; all[count++].at = menu ? GetTickCount64() : 0; }
     if (menu) InterlockedIncrement(&opened);
     return TRUE;
 }
-static DWORD WINAPI see_all(void *none) { (void)none; for (;;) { EnumWindows(see_one, 0); Sleep(30); } }
+static void tell_gone(void) {
+    for (int i = 0; i < count; i++) {
+        if (!all[i].at || (IsWindow(all[i].w) && IsWindowVisible(all[i].w))) continue;
+        printf("       it is gone after %llu ms\n", GetTickCount64() - all[i].at);
+        fflush(stdout);
+        all[i] = all[--count]; i--;
+    }
+}
+static DWORD WINAPI see_all(void *none) { (void)none; for (;;) { EnumWindows(see_one, 0); tell_gone(); Sleep(30); } }
 uint32_t check_catch_menus(void) {
     static HANDLE seer;
     if (!seer) { EnumWindows(see_one, 1); seer = CreateThread(NULL, 0, see_all, NULL, 0, NULL); }

@@ -49,6 +49,7 @@ typedef struct Act {
     char *say, *after;
 } Act;
 
+enum { KNOWN = 64 };
 // One act after the other.
 typedef struct Hands {
     Act *all;
@@ -69,6 +70,11 @@ typedef struct Hands {
     unsigned code;
     bool due;
     double told;
+    // Windows of the browser that were there before the act.
+    HWND known[KNOWN];
+    int known_count;
+    // The person clicked in another panel meanwhile: a menu may be theirs.
+    bool theirs;
     // The pointer, on its way.
     bool shown, stands;
     Spot from, to;
@@ -128,6 +134,11 @@ bool wf_use(Act *a);
 bool wf_settle(Act *a, double since);
 bool wf_script(Act *a, const char *js, const char *with);
 bool wf_wait_act(Act *a);
+
+// menus.c
+void wf_menus_before(Slot *s);
+// True: one was open, and is being closed.
+bool wf_menus_closed(Slot *s);
 
 // keys.c
 bool wf_press_key(Act *a);
