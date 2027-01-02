@@ -80,7 +80,7 @@ What differs from macOS:
 | A download that breaks off | `Failed`. Chromium would begin again by itself, without end |
 | A camera in a frame | The question names the page around the frame. That page must have allowed it |
 | The browser process ends | Each panel says `Stopped`, and a download `Failed`. `Reload` loads the page where the person was. What was before it in `Back` is gone |
-| The browser process stands still | The app goes on. What you ask of a panel gets no answer: after 20 seconds that browser is ended, each panel says `Stopped`, and the next `go` starts a new one |
+| The browser process stands still | The app goes on. If it stops in the middle of a call, the app waits 5 seconds, once. What you ask of a panel gets no answer: after 20 seconds that browser is ended, each panel says `Stopped`, and the next `go` starts a new one |
 | Menu of the right button | Back, reload, copy, paste and such. What would open a window of Edge is not in it |
 
 These would open a window of Windows or Edge that your app could not answer, so they are not there or say no: print, passkeys, choosing a file by script, share, payment, USB, Bluetooth, serial, speech recognition, a picture of the screen, a certificate of the person for a server, notifications.

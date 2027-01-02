@@ -112,9 +112,38 @@ fn browser_ends(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u6
     b.web.close(id)
 }
 
+/// It can stand still at any moment, also between two calls of ours.
+fn still_at_once(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, at: str, times: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory })
+    let most = 0u64
+    for n in 0..times {
+        if n % 2 == 1 { Probe.mouse(window, 540.0, 300.0, 1); b.press(mut r) }
+        let by = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+        while Probe.panel_browser(window, 1) == 0 && ui.WindowHost.now_ns() < by { b.turn(mut r) }
+        b.seen.clear()
+        if n % 3 == 0 { b.web.go(id, .To { address: "$at/a" }) }
+        if n % 3 == 1 { b.page.width = if b.page.width == 360.0 { 300.0 } else { 360.0 } }
+        if n % 3 == 2 { b.web.run(id, "1") }
+        let (from, last) = (ui.WindowHost.now_ns(), ui.WindowHost.now_ns())
+        while last - from < 1500000000 {
+            b.turn(mut r)
+            let now = ui.WindowHost.now_ns()
+            most = std.num.max(most, now - last)
+            last = now
+        }
+        let _ = Probe.panel_browser(window, 0)
+        b.stopped(mut r, "it stands still and ends, $n", id, LONG)
+        b.web.go(id, .To { address: "$at/gray" })
+    }
+    b.titled(mut r, "a page at last", "gray", id)
+    b.yes("the app goes on each time: ${most / 1000000} ms at most", most < 7000000000)
+    b.web.close(id)
+}
+
 /// It stands still: nothing answers any more.
 fn browser_still(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let at = open_site(mut b)
+    still_at_once(mut b, mut r, window, at, 6)
     let first = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory })
     b.titled(mut r, "a page", "gray", first)
     let other = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })

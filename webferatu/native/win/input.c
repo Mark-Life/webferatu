@@ -37,7 +37,7 @@ static void take_keys(Window *w, Slot *s) {
     enum { BY_PROGRAM };
     if (!wf_answers(s)) return;
     w->keys = s->life;
-    CALL(s->controller, CONTROLLER_FOCUS, (void *, int), BY_PROGRAM);
+    CALL_ENDS(s, s->controller, CONTROLLER_FOCUS, (void *, int), BY_PROGRAM);
 }
 
 // Blood's window class hears two clicks as two. A page wants to know that they are a double one.
@@ -124,7 +124,7 @@ LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, D
             break;
         // Menus of a page open beside it.
         case WM_WINDOWPOSCHANGED:
-            for (Slot *s = wf_slots(); s; s = s->next) if (s->in == w && s->controller && wf_answers(s)) CALL(s->controller, CONTROLLER_MOVED, (void *));
+            for (Slot *s = wf_slots(); s; s = s->next) if (s->in == w && s->controller && wf_answers(s)) CALL_ENDS(s, s->controller, CONTROLLER_MOVED, (void *));
             break;
         case WM_DESTROY: wf_window_ends(w); break;
         default: if (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST && mouse(w, m, wp, lp)) return 0;

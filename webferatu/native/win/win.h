@@ -189,6 +189,10 @@ void wf_disown(int browser, int how);
 // False when its browser process stands still: then no call that waits for it. Takes 100 ms at most.
 bool wf_answers(Slot *s);
 void wf_know_process(Slot *s);
+// Around a call that waits for the browser process: after 5 seconds that is ended, and the call returns.
+HANDLE wf_begins_call(Slot *s);
+void wf_ends_call(HANDLE clock);
+#define CALL_ENDS(s, ...) do { HANDLE wf_clock = wf_begins_call(s); CALL(__VA_ARGS__); wf_ends_call(wf_clock); } while (0)
 // In a second, for what a page owes.
 void wf_look_again(void);
 

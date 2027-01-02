@@ -34,7 +34,7 @@ static void stop(Slot *s, int why) {
     if (s->panel) { wf_panel_stopped(s, why); return; }
     if (s->dead) return;
     s->dead = true;
-    if (s->controller && wf_answers(s)) CALL(s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE);
+    if (s->controller && wf_answers(s)) CALL_ENDS(s, s->controller, CONTROLLER_VISIBLE, (void *, BOOL), FALSE);
     wf_note(s, STOPPED, why, 0, 0, 0, NULL);
 }
 
@@ -405,7 +405,7 @@ void wf_begin(Slot *s, void *environment) {
 }
 
 void wf_close_page(Slot *s) {
-    if (s->controller) CALL(s->controller, CONTROLLER_CLOSE, (void *));
+    if (s->controller) CALL_ENDS(s, s->controller, CONTROLLER_CLOSE, (void *));
     if (s->controller && s->panel) wf_store_left(s);
     RELEASE(s->view);
     RELEASE(s->controller);
@@ -427,7 +427,7 @@ void wf_shut(Slot *s, bool keep) {
     for (Slot *x = wf_slots(); x; x = x->next) if (x != s && wf_browser(x) == wf_browser(s) && !x->shut) keep = false;
     keep = keep && s->controller && wf_keep(wf_browser(s), wf_environment_now(wf_browser(s)), wf_keeper_parent());
     void *p = wf_profile(s);
-    if (s->controller) CALL(s->controller, CONTROLLER_CLOSE, (void *));
+    if (s->controller) CALL_ENDS(s, s->controller, CONTROLLER_CLOSE, (void *));
     if (p) CALL(p, PROFILE_DELETE, (void *));
     RELEASE(p);
     if (!keep) wf_environment_rest(wf_browser(s));
