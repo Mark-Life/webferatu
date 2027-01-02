@@ -18,11 +18,6 @@ static const double ANSWERS = 3;
 @property (nonatomic) uint64_t presses;
 @end
 
-static void deaf(WKWebView *p, BOOL on) {
-    SEL set = NSSelectorFromString(@"_setIgnoresNonWheelEvents:");
-    if ([p respondsToSelector:set]) ((void (*)(id, SEL, BOOL))[p methodForSelector:set])(p, set, on);
-}
-
 @implementation WFPointer
 - (BOOL)isFlipped { return YES; }
 // A click would take them from the page.
@@ -45,7 +40,7 @@ static void deaf(WKWebView *p, BOOL on) {
     // One that only waits for a second click would take the mouse from this one.
     for (NSView *v in s.box.subviews.copy) if ([v isKindOfClass:WFPointer.class]) [v removeFromSuperview];
     [s.box addSubview:self positioned:NSWindowAbove relativeTo:s.page];
-    deaf(s.page, YES);
+    ((WFBrowser *)s.page).picked = true;
     __weak WFPointer *me = self;
     // Blood takes its keys before anyone hears of them, so this view has them for the time. A page that has them keeps them, or it would hear of this.
     self.takes = true;
@@ -68,7 +63,7 @@ static void deaf(WKWebView *p, BOOL on) {
     self.frame_of_it.hidden = YES;
     if (later > 0) [self leave_in:later]; else [self leave];
 }
-- (void)leave { [self removeFromSuperview]; if (!self.panel.pointer) deaf(self.panel.page, NO); }
+- (void)leave { [self removeFromSuperview]; if (!self.panel.pointer) ((WFBrowser *)self.panel.page).picked = false; }
 // The second click of a double click is not for the page.
 - (void)leave_in:(double)seconds {
     uint64_t press = ++self.presses;

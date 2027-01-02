@@ -49,3 +49,10 @@ uint32_t check_drag_ways(uint64_t h) { @autoreleasepool {
     ((void (*)(id, SEL, id, NSPoint, NSSize, id, id, id, BOOL))[p methodForSelector:OLD])(p, OLD, nil, NSZeroPoint, NSZeroSize, nil, nil, nil, NO);
     return drags - before;
 } }
+// The mouse of the person moves over the page, as AppKit tells it: to the owners of its tracking areas. Never the real mouse.
+void check_hand(uint64_t h, float x, float y) { @autoreleasepool {
+    WKWebView *p = check_page(h); NSWindow *w = p.window; bool told = false;
+    NSEvent *e = [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:NSMakePoint(x, NSHeight(w.contentView.frame) - y) modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:w.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0];
+    for (NSTrackingArea *t in p.trackingAreas) if ([t.owner respondsToSelector:@selector(mouseMoved:)]) { [t.owner mouseMoved:e]; told = true; }
+    if (!told) [p mouseMoved:e];
+} }

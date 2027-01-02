@@ -136,8 +136,8 @@ pub fn Chat.listen(mut c: Chat, mut web: webferatu.Widgets) -> bool {
             .Link { address } => { c.told = "A click on $address"; changed = true }
             .Stopped { .. } => changed = true
             .Awake => changed = true
-            .Selected { text, x, y, h, .. } => {
-                if !text.is_empty() { c.selected = .Some(Selected { id: e.id, text: text.clone(), x, below: y + h }) } else if c.selected is .Some(s) && s.id == e.id { c.selected = .None }
+            .Selected { text, x, y, h, site, .. } => {
+                if !text.is_empty() { c.selected = .Some(Selected { id: e.id, text: if site.is_empty() { text.clone() } else { "$text (from $site)" }, x, below: y + h }) } else if c.selected is .Some(s) && s.id == e.id { c.selected = .None }
                 changed = true
             }
             _ => ()

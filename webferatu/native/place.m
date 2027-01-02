@@ -16,15 +16,19 @@ static NSString *const GROUND_JS =
 - (BOOL)isFlipped { return YES; }
 @end
 
-// Before and after the page in the order of Tab: here the keys go back to Blood.
-@interface WFEdge : NSView @end
+// Before and after the page in the order of Tab: here the keys go back to Blood. `left`: the page had them. An agent can press Tab in a page that has none.
+@interface WFEdge : NSView
+@property (nonatomic, weak) WFPlace *place;
+@property (nonatomic) bool left;
+@end
 @implementation WFEdge
 - (BOOL)acceptsFirstResponder { return YES; }
-- (BOOL)canBecomeKeyView { return YES; }
+- (BOOL)canBecomeKeyView { self.left = self.place.page && self.window.firstResponder == self.place.page; return YES; }
 - (BOOL)becomeFirstResponder {
-    NSView *v = self.superview;
-    while (v && ![v isKindOfClass:WFPlace.class]) v = v.superview;
-    dispatch_async(dispatch_get_main_queue(), ^{ [self.window makeFirstResponder:((WFPlace *)v).blood]; });
+    WFPlace *p = self.place;
+    if (self.left) wf_note(p, LEFT, self == p.before, 0, 0, 0, nil);
+    self.left = false;
+    dispatch_async(dispatch_get_main_queue(), ^{ [self.window makeFirstResponder:p.blood]; });
     return YES;
 }
 @end
@@ -43,10 +47,17 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
 - (void)hold_page:(WKWebView *)page {
     self.page = page;
     WFEdge *before = [WFEdge new], *after = [WFEdge new];
+    before.place = after.place = self; self.before = before; self.after = after;
     [self.box addSubview:before]; [self.box addSubview:page]; [self.box addSubview:after];
     before.nextKeyView = page; page.nextKeyView = after;
 }
 - (BOOL)isFlipped { return YES; }
+- (void)enter:(bool)back {
+    if (self.hidden || self.dead || self.hung || self.page.hidden) return;
+    if (!self.page) { if (self.acceptsFirstResponder) [self.window makeFirstResponder:self]; }
+    else if (back) [self.window selectKeyViewPrecedingView:self.after];
+    else [self.window selectKeyViewFollowingView:self.before];
+}
 - (bool)has_keys {
     NSResponder *f = self.window.firstResponder;
     return [f isKindOfClass:NSView.class] && [(NSView *)f isDescendantOf:self];
@@ -131,13 +142,14 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
 
 NSString *wf_text(const uint8_t *s, size_t len) { return [[NSString alloc] initWithBytes:s length:len encoding:NSUTF8StringEncoding] ?: @""; }
 
-void wf_add(WFPlace *s) { if (!slots) slots = [NSMutableArray new]; [slots addObject:s]; }
+void wf_add(WFPlace *s) { wf_join_pages(); if (!slots) slots = [NSMutableArray new]; [slots addObject:s]; }
 void wf_remove(WFPlace *s) { s.gone = true; [s removeFromSuperview]; [slots removeObjectIdenticalTo:s]; }
 
 WFPlace *wf_find(uint64_t window, uint32_t n) {
     for (WFPlace *s in slots) if (s.window_id == window && s.n == n) return s;
     return nil;
 }
+NSArray *wf_all(void) { return slots; }
 NSArray *wf_slots(uint64_t window) {
     NSMutableArray<WFPlace *> *all = [NSMutableArray new];
     for (WFPlace *s in slots) if (s.window_id == window) [all addObject:s];
@@ -215,5 +227,7 @@ void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4
 } }
 
 void webferatu_hide(uint64_t window, uint32_t n) { @autoreleasepool { [wf_find(window, n) hide]; } }
+
+void webferatu_enter(uint64_t window, uint32_t n, uint32_t back) { @autoreleasepool { [wf_find(window, n) enter:back]; } }
 
 void webferatu_unfocus(uint64_t window) { @autoreleasepool { for (WFPlace *s in slots) if (s.window_id == window) [s unfocus]; } }

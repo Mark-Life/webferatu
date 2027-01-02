@@ -8,7 +8,7 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, TAKEN, WANTS, PRESSED, FOUND };
+enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, TAKEN, WANTS, PRESSED, FOUND, LEFT = 33 };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @class WFSlot;
@@ -20,6 +20,7 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic, weak) NSView *blood;
 @property (nonatomic) NSView *box;
 @property (nonatomic) WKWebView *page;
+@property (nonatomic, weak) NSView *before, *after;
 // Where it stands in the window, from the top left, and its element in the accessibility tree of `ui` while the window is resized.
 @property (nonatomic) NSRect stands;
 // What the last frame asked for.
@@ -48,6 +49,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 - (void)hide;
 - (void)end;
 - (void)unfocus;
+// Tab comes from Blood: to the first element of the page, or `back` to its last.
+- (void)enter:(bool)back;
 // Escape gives the keys back, and a shortcut of the app goes there. False for any other key.
 - (bool)gives_back:(NSEvent *)e;
 - (void)watch;
@@ -58,6 +61,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @interface WFPage : WKWebView
 @property (nonatomic, weak) WFSlot *slot;
+// An input method has begun a word that is not in the page for good.
+@property (nonatomic) bool composing;
 - (void)take:(NSEvent *)e;
 @end
 
@@ -94,8 +99,12 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) uint64_t departure;
 // The cover goes as soon as there is something under it.
 @property (nonatomic) bool eager;
-// A mouse button is down in it. `selecting`: a person has selected text in it, and it is still there.
-@property (nonatomic) bool pressed, selecting;
+// A mouse button is down in it.
+@property (nonatomic) bool pressed;
+// The page or the frame in it where a person has selected text: the number that our script gave itself there. nil: there is none.
+@property (nonatomic) NSNumber *chosen;
+@property (nonatomic) WKFrameInfo *chosen_in;
+@property (nonatomic) uint64_t choices;
 @property (nonatomic) NSMutableArray<WFHeld *> *held;
 // What waited was too much or too old. So nothing more waits until the next click.
 @property (nonatomic) bool late;
@@ -134,7 +143,7 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 - (void)forget_held;
 @end
 @interface WFSlot (Select)
-- (void)selected:(NSArray *)a;
+- (void)selected:(NSArray *)a in:(WKFrameInfo *)f;
 @end
 
 // far.m
@@ -145,6 +154,7 @@ extern NSString *const WF_SELECT_JS;
 
 // place.m
 NSArray<__kindof WFPlace *> *wf_slots(uint64_t window);
+NSArray<__kindof WFPlace *> *wf_all(void);
 __kindof WFPlace *wf_find(uint64_t window, uint32_t n);
 void wf_add(WFPlace *s);
 void wf_remove(WFPlace *s);
@@ -175,6 +185,13 @@ void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *));
 
 // frame.m
 void wf_moved(uint64_t window);
+// The element of a place in the accessibility tree of `ui`, and the other way round.
+id wf_element_of(WFPlace *s);
+// act.m: WebKit gives a page the keys of the window when it gets a click or asks for them. `on`: not this one. False: this macOS cannot.
+bool wf_keeps_keys(WKWebView *p, BOOL on);
+// access.m: from now on a screen reader finds each page at its place.
+void wf_join_pages(void);
+WFPlace *wf_place_at(NSView *blood, NSRect screen);
 // False when no frame waits: then the move is for the caller to do.
 bool wf_move_later(uint64_t window, dispatch_block_t move);
 

@@ -45,11 +45,13 @@ Nothing waits for a page. Each call returns at once.
 | `Picture` | A [picture](pictures.md) that you asked for |
 | `Dropped` | Its page has ended, as it is far from the screen. See [Many widgets](#many-widgets) |
 | `Saved` | The page called `webferatu.save(value)`: store the JSON with your chat if you like |
-| `Selected` | macOS only. The text that a person selected in it, and the box around it, from the top left of the widget. An empty text: it is gone |
+| `Selected` | macOS only. The text that a person selected in it, and the box around it, from the top left of the widget. An empty text: it is gone. `site` tells whose it is, see [Quotes](#quotes) |
 
 Height: `100vh` in a page is 480 points, or the height you fixed. It does not follow the content, so a page with `min-height: 100vh` is 480 points high, or higher if its content is. What still follows the window, such as `dvh` or a canvas that a script makes as high as the window, gets a few changes and then stays.
 
-Keys: a shortcut of your app such as Command and K works while a widget has the keys. Copy, cut, paste, select all and undo stay in the widget. Escape gives the keys back, Tab goes out at the end.
+Keys: a shortcut of your app such as Command and K works while a widget has the keys. Copy, cut, paste, select all and undo stay in the widget. Escape gives the keys back. While an input method has a word open, Escape is for that. On macOS a script of the page cannot take the keys from your app: `focus()` only chooses a field inside the page, until the person clicks or tabs into the widget.
+
+Tab, macOS only: it goes from `ui` into a widget or a panel, through its fields, and out to the next control of `ui`. Shift and Tab goes the same way back. Your app does nothing for it. After Escape, Tab goes past the widget. One without anything to focus is one stop. As in Safari, Tab stops at buttons of a page only when "Keyboard navigation" is on in the settings of macOS.
 
 ## Many widgets
 
@@ -117,7 +119,20 @@ All pages come from one pool of WebKit. With a pool for each, macOS would read t
 
 `Selected` has the text and its place, so your app can show a button there: an overlay in a stack with the widget, as in [chat/chat.blood](../chat/chat.blood). A click on that button does not take the selection away. `web.unselect(id)` does.
 
-There is one selection at a time: a new one in a widget ends that in another widget or in a field of `ui`, and the other way round. Text in the fields and frames of a page is not told. The text is what the page gives, cut at 100000 letters. It can hold text that the person does not see, so do not take it for something the person said.
+There is one selection at a time: a new one in a widget ends that in another widget or in a field of `ui`, and the other way round. Text in a field and in a frame counts too. For a field the box is that of the field, for a frame in a frame that of the outer one.
+
+| Selected in | `site` |
+|---|---|
+| the widget, its fields, its own frames (`srcdoc`) | empty |
+| a frame of another site | that site, as `https://example.com` |
+| a frame in a sandbox, or with a `data:` address | `null` |
+| a password, also when its field shows it later; a card number or one-time code, by its `autocomplete` | nothing is told |
+| text hidden by `-webkit-text-security` | in a field nothing, elsewhere only dots |
+| a password that the page copies into another field | the text: nobody can know that it is one |
+
+So show `site` when it is not empty: a stranger wrote that text. WebKit tells us the site, not the frame. Such a frame can select its own text while the person uses the widget, and that ends another selection.
+
+The text is what the page gives, cut at 100000 letters. It can hold text that the person does not see, so do not take it for something the person said.
 
 ## Always
 
@@ -143,7 +158,7 @@ There is one selection at a time: a new one in a widget ends that in another wid
 - After a click or key of a person, a page can open the share sheet of macOS, and the small "Paste" menu when it asks for the clipboard.
 - A page that hangs is found within about 10 seconds if it came into view, was used, or sent something in the last half minute. A page at rest is asked once a minute, so it can take 65 seconds, or 5 after a click on it.
 - `history.back()` does nothing: WebKit keeps no history for such a page.
-- Tab goes out of a widget, but not from `ui` into one: click it.
+- Tab reaches only what is on the screen, as in all of `ui`: a widget far down comes after a scroll. `ui` does not scroll to the field that Tab goes to in a tall widget. A letter that comes in the same instant as the Tab before it, as from a program, is lost.
 - `localhost: false` covers `localhost`, all names that end in `.localhost`, `127.x.x.x`, `0.0.0.0` and `::1`. It does not cover the address that this computer has in your network or VPN, its `.local` name, a public name that leads to it, or other computers at home.
 - With `localhost` or `network` off a page has no WebRTC, no WebTransport and no `SharedWorker`. WebKit does not tell a shared worker that WebTransport is off, so there is none.
 - `network: false` is for pages with mistakes, and tested against the ways we know. It is no promise against an attacker.
@@ -151,6 +166,7 @@ There is one selection at a time: a new one in a widget ends that in another wid
 - In a scroll faster than 3 windows a second no page begins: widgets that were never near the screen are gray places until you go slower. One that comes back moves again about 1.2 seconds after its page has loaded, or when it is clicked: until then you see its last picture.
 - A widget above the screen that loads for the first time moves the text below it, unless `first` is right: see [Many widgets](#many-widgets). `ui` does not hold the page still.
 - A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
-- VoiceOver, and a pinch with two fingers: not tried.
+- A screen reader finds the page of a widget and of a panel between the words of `ui`, with the names of buttons and fields: a program reads that in our check. VoiceOver itself is not tried, nor is a pinch with two fingers.
+- Accents and Japanese in steps are checked with a program in place of the input method, in a widget. With a real one, on the last picture of a widget, and in a panel: not tried.
 - What the app did not read in time is limited to 4 MB for each widget. Of what a script sends without a rest, all after 16 million letters is dropped, but not the last `save`. A page with bad intent can go around that, and fill the memory of your app with one huge text, or as long as its script runs. So can a page in a picture, in processes of its own: these end some seconds after the picture.
-- Widgets use twelve names of WebKit that Apple does not document: `_callAsyncJavaScript:arguments:inFrame:inContentWorld:withUserGesture:completionHandler:` or `_evaluateJavaScript:asAsyncFunction:withSourceURL:withArguments:forceUserGesture:inFrame:inWorld:completionHandler:`, `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it can write to the clipboard after any script from here, may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
+- Widgets use thirteen names of WebKit that Apple does not document: `_callAsyncJavaScript:arguments:inFrame:inContentWorld:withUserGesture:completionHandler:` or `_evaluateJavaScript:asAsyncFunction:withSourceURL:withArguments:forceUserGesture:inFrame:inWorld:completionHandler:`, `drawsBackground`, `_webProcessIdentifier`, `_setShouldSuppressFirstResponderChanges:`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it can write to the clipboard after any script from here, a script can take the keys from your app, may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.

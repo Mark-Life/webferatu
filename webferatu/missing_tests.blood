@@ -22,6 +22,7 @@ layer Missing: Engine {
     fn waits(_window: u64, _on: bool) -> () { () }
     fn hear(_window: u64, mut _events: [ui.engine.HostEvent], count: u64) -> u64 { count }
     fn unfocus(_window: u64) -> () { () }
+    fn enter(_at: Spot, _back: bool) -> () { () }
     fn next(_window: u64) -> Option<(u32, Note)> { .None }
 }
 

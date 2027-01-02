@@ -19,14 +19,13 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
     let again: f32 = 0.0
     let tops: Vec<f32> = []
     let places: Vec<Stand> = []
+    let enters: Option<Stop> = .None
     let leased = r.take_slot(slot)
     if move leased is .Some(lw) {
         w.dark = lw.sh.core.theme is .Dark
         let focus = lw.session.scene.focused()
-        if focus != w.focus {
-            w.focus = focus
-            if focus != ui.Id.none() { Engine.unfocus(w.window) }
-        }
+        if focus != w.focus { enters = w.focus_moved(focus, stop_of(lw.session.scene.slab.v.decl, focus)) }
+        w.goes_out(mut lw.session.scene)
         let dialogs = ui.engine.active_modal_range(lw.session.scene.slab.v.decl, lw.session.scene.slab.shown).depth
         if dialogs > w.dialogs { Engine.unfocus(w.window) }
         w.dialogs = dialogs
@@ -60,6 +59,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
         w.send(false)
         w.put(places)
         for i in 0..panels.len() { if i < w.tabs.len() { Engine.place(Spot { window: w.window, n: w.tabs[i].id.n }, panels[i]) } }
+        if enters is .Some(s) { Engine.enter(Spot { window: w.window, n: s.n }, s.end) }
     }
     Engine.settle(w.window, near, again)
     w.repaint(mut r, id)

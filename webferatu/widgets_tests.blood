@@ -44,6 +44,7 @@ layer Written: Engine needs { Book } {
     fn waits(_window: u64, _on: bool) -> () { () }
     fn hear(_window: u64, mut _events: [ui.engine.HostEvent], count: u64) -> u64 { count }
     fn unfocus(_window: u64) -> () { () }
+    fn enter(at: Spot, back: bool) -> () { Book.write("enter${at.n}:$back") }
     fn next(_window: u64) -> Option<(u32, Note)> { Book.take() }
 }
 
