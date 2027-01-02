@@ -89,7 +89,8 @@ fn panel_in_demo(mut b: Bench, folder: str) needs { std.sys.Stdio, ui.WindowHost
     let window = s.r.window_handle(ui.app.MAIN)
     Probe.front(window)
     let id = s.chat.browser.tabs[0]
-    s.until({ s => s.web.page(id).trouble == .Some(webferatu.Trouble.NoServer) })
+    // The first start of a browser can take longer than one wait.
+    for _ in 0..3u64 { s.until({ s => s.web.page(id).trouble == .Some(webferatu.Trouble.NoServer) }) }
     b.is("the demo says that the server does not run", "http://$at/shop", if s.web.page(id).trouble == .Some(webferatu.Trouble.NoServer) { s.chat.browser.typed } else { "nothing" })
     s.wait(1.5)
     let _ = Probe.picture(window, "$folder/panel-error.png")
