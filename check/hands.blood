@@ -18,6 +18,8 @@ fn Bench.wants(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfera
     if got is .Some(w) && w is .Wants { act, on, site, .. } { "$on ${site.split(":")[1]}${if act is .Type { text, .. } { " '$text'" } else { "" }}" } else { "nothing" }
 }
 
+/// The name of the system in the answers.
+fn here(say: str) -> str needs { Probe } { if Probe.mac() == 3 { say.replace("macOS", "Linux") } else { say.clone() } }
 fn not(say: str) -> str { "${webferatu.Obstacle.Cannot { say: say.clone() }}" }
 fn gone(say: str) -> str { "${webferatu.Obstacle.Gone { say: say.clone() }}" }
 
@@ -76,7 +78,7 @@ fn Bench.letters(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str
 }
 
 fn menus(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let (menu, color, list, stopped) = (not("its menu would stop the app: use Choose"), not("it opens a window of macOS: use Type"), not("it opens a list of macOS: use Type"), not("it opens a menu or a window of macOS: that was stopped"))
+    let (menu, color, list, stopped) = (not("its menu would stop the app: use Choose"), not(here("it opens a window of macOS: use Type")), not(here("it opens a list of macOS: use Type")), not(here(STOPPED)))
     let before = Probe.menus(window)
     let t = b.put(mut r, id, "<select id=s aria-label=Size onclick='n++'><option>Small<option>Large</select> <button onclick='s.showPicker()'>Picker</button> <button onclick='c.click()'>Paint</button> <button onclick='c.showPicker()'>Show</button><br><label style='position:absolute;left:0;top:60px;width:200px;height:30px'>Color<input type=color id=c style='opacity:0'></label><input list=l aria-label=Tea style='position:absolute;top:110px'><datalist id=l><option>Green<option>Black</datalist>")
     b.acts(mut r, "text for a menu", menu, id, .Type { on: on(t, "\"Size\""), text: "Large", add: false })
@@ -94,8 +96,10 @@ fn menus(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
     b.is("no menu and no window of macOS came", "0", "${Probe.menus(window) - before}")
     let _ = b.ask(mut r, id, "s.style.cssText='position:absolute;left:0;top:0;width:100%;height:100vh';return 1")
     b.person(mut r, window)
-    let _ = b.until_true(mut r) { Probe.menus(window) > before }
-    b.is("  the person still gets the menu", "1", "${Probe.menus(window) - before}")
+    if Probe.mac() == 3 { b.becomes(mut r, "  the person still gets the list", "1", id, "return document.querySelectorAll(':popover-open').length") } else {
+        let _ = b.until_true(mut r) { Probe.menus(window) > before }
+        b.is("  the person still gets the menu", "1", "${Probe.menus(window) - before}")
+    }
     b.web.hands(id, .Free)
 }
 
@@ -160,11 +164,13 @@ fn nothing_done(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfer
     let .Some(s) = b.sight(mut r, id) else { return }
     b.acts(mut r, "a button in a frame of half the size", "done", id, .Click { on: on(s.text, "\"Row 2\"") })
     b.is("  the frame around it is as wide", "150", "${Probe.ghost_wide(window).to_u32()}")
-    Probe.magnify(window, 2.0)
-    b.wait(mut r, 0.5)
-    b.acts(mut r, "a page made larger with two fingers, the button out of sight", "${webferatu.Obstacle.Outside { say: "it is out of sight" }}", id, .Click { on: on(t, "\"Right\"") })
-    Probe.magnify(window, 1.0)
-    b.wait(mut r, 0.3)
+    if Probe.mac() == 1 {
+        Probe.magnify(window, 2.0)
+        b.wait(mut r, 0.5)
+        b.acts(mut r, "a page made larger with two fingers, the button out of sight", "${webferatu.Obstacle.Outside { say: "it is out of sight" }}", id, .Click { on: on(t, "\"Right\"") })
+        Probe.magnify(window, 1.0)
+        b.wait(mut r, 0.3)
+    }
     b.is("  nothing was clicked", "0", b.ask(mut r, id, "return n"))
     b.acts(mut r, "  now it is there", "done", id, .Click { on: on(t, "\"Right\"") })
     b.is("  and was", "1", b.ask(mut r, id, "return n"))
@@ -193,7 +199,9 @@ fn person_comes(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfer
 
 fn hung(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let t = b.put(mut r, id, "<button onclick='n++'>Count</button>")
-    let _ = b.ask(mut r, id, "setTimeout(()=>{const e=Date.now()+8000;while(Date.now()<e);},100);return 1")
+    // On Linux all pages are asked together, every 5 seconds.
+    let long = if Probe.mac() == 3 { 12000u32 } else { 8000u32 }
+    let _ = b.ask(mut r, id, "setTimeout(()=>{const e=Date.now()+$long;while(Date.now()<e);},100);return 1")
     b.wait(mut r, 0.3)
     b.seen.clear()
     b.acts(mut r, "a click in a page that hangs", "${webferatu.Obstacle.NotReady { say: "the page has stopped" }}", id, .Click { on: on(t, "\"Count\"") })

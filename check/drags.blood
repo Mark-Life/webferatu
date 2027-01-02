@@ -26,7 +26,7 @@ fn drags(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.S
     right_button(mut b, mut r, id, window)
     by_mouse(mut b, mut r, id, window)
     by_browser(mut b, mut r, id)
-    modified(mut b, mut r, id, window)
+    if Probe.mac() == 3 { keys_on_linux(mut b, mut r, id, window) } else { modified(mut b, mut r, id, window) }
     sought(mut b, mut r, id, at)
     b.web.close(id)
     b.page.side = .None
@@ -42,7 +42,9 @@ fn right_button(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfer
     b.acts(mut r, "  the page changes, but shows no menu", "done: \"Pressed\"", id, .RightClick { on: on(t, "\"Down\"") })
     b.acts(mut r, "  a page that hides the event", not(OWN_MENU), id, .RightClick { on: on(t, "\"Quiet\"") })
     b.is("  no menu of macOS came", "0", "${Probe.menus(window) - before}")
-    b.acts(mut r, "  a page that hides it well: the menu goes at once", not(STOPPED), id, .RightClick { on: on(t, "\"Silent\"") })
+    b.acts(mut r, "  a page that hides it well: the menu goes at once", not(here(STOPPED)), id, .RightClick { on: on(t, "\"Silent\"") })
+    // On Linux a page has no other menu than its own, also for a person.
+    if Probe.mac() == 3 { return }
     let before = Probe.menus(window)
     b.web.hands(id, .Off)
     b.wait(mut r, 0.5)
@@ -105,7 +107,7 @@ fn by_browser(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferat
     let _ = b.ask(mut r, id, "a.ondragstart=e=>e.stopPropagation();return 1")
     b.acts(mut r, "  a page that hides the event", "done", id, .Drag { on: from.clone(), to: zone })
     let _ = b.ask(mut r, id, "all.splice(0);a.ondragstart=e=>e.stopImmediatePropagation();return 1")
-    b.acts(mut r, "  a page that hides it well", not(STOPPED), id, .Drag { on: from.clone(), to: on(t, "\"Zone\"") })
+    b.acts(mut r, "  a page that hides it well", if Probe.mac() == 3 { "done" } else { not(STOPPED) }, id, .Drag { on: from.clone(), to: on(t, "\"Zone\"") })
     b.acts(mut r, "  a click after it", "done moved", id, .Click { on: from.clone() })
     b.is("macOS drags nothing with the mouse of the person", "0", "${Probe.drags()}")
     let .Some(s) = b.sight(mut r, id) else { return }

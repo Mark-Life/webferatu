@@ -6,13 +6,13 @@
 
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
 // From the helper: what Blood reads, and below 100 what only app.c reads.
-enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, DRAWN = 30, REDRAWN, SHOWN };
-// `BUFFER`: a file descriptor comes with it. `PAINTED`: `a` and `b` pixels in it are new, in the rows from `c` to `d`. `LEAVES`: Tab went past the end. `COPIED`: a text for the clipboard, with `a` only for when the helper ends, as it has it there itself. Without a text: forget that. `LEFT`: a key that a panel did not take, as it was in `TYPE`. `SHOT`: a picture of `a` x `b` points as PNG, and why it was taken then. `ENDS_ITSELF`: the helper of the panels has nothing more to do and ends, so it takes no new page.
-enum { BUFFER = 64, PAINTED, CURSOR, LEAVES, COPIED, GO_ON, SHOT, LEFT, ENDS_ITSELF };
+enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, TAKEN_OVER, WANTS, PRESSED, FOUND, DRAWN, REDRAWN, SHOWN };
+// `BUFFER`: a file descriptor comes with it. `PAINTED`: `a` and `b` pixels in it are new, in the rows from `c` to `d`. `LEAVES`: Tab went past the end. `COPIED`: a text for the clipboard, with `a` only for when the helper ends, as it has it there itself. Without a text: forget that. `LEFT`: a key that a panel did not take, as it was in `TYPE`. `SHOT`: a picture of `a` x `b` points as PNG, and why it was taken then. `ENDS_ITSELF`: the helper of the panels has nothing more to do and ends, so it takes no new page. `POINTS`: the person points at something in a panel, or not any more.
+enum { BUFFER = 64, PAINTED, CURSOR, LEAVES, COPIED, GO_ON, SHOT, LEFT, ENDS_ITSELF, POINTS };
 enum { CRASHED = 0, HUNG, UNGUARDED, NO_ENGINE };
 // To the helper. `END` is a `CLOSE` with an answer: `DROPPED`, after all that the page said before. `PING`: is answered with `GO_ON`, as all is. `MEASURED`: the app has read the height with this number, and a new size came before.
-// For a panel: `BROWSE` has the store, the name of the browser and the address, with a zero after each. `WAITS`: how many seconds a question may wait for its answer.
-enum { OPEN = 1, CLOSE, STAND, STYLE, TELL, RUN, GROUND, MOVE, PRESS, RELEASE, LEAVE, WHEEL, TYPE, KEYS, TAKEN, PASTE, END, SHOOT, PING, MEASURED, BROWSE, GO, REPLY, STOP_FILE, FORGET, WAITS };
+// For a panel: `BROWSE` has the store, the name of the browser and the address, with a zero after each. `WAITS`: how many seconds a question may wait for its answer. `STAND` has in `d` how many pixels make a point, or 0 for one that is not seen. `ACT`: all its numbers, then on what and the text, with `\x1f` between.
+enum { OPEN = 1, CLOSE, STAND, STYLE, TELL, RUN, GROUND, MOVE, PRESS, RELEASE, LEAVE, WHEEL, TYPE, KEYS, TAKEN, PASTE, END, SHOOT, PING, MEASURED, BROWSE, GO, REPLY, STOP_FILE, FORGET, WAITS, SEE, PICK, ACT, ALLOW, HANDS };
 // How to `GO`. How to `REPLY`. What a page asks. How a file is.
 enum { LOAD = 0, BACK, FORWARD, RELOAD, HALT };
 enum { SAY_NO = 0, SAY_YES, SAY_TEXT, SAY_PATHS, SAY_LOGIN, SAY_ENOUGH };

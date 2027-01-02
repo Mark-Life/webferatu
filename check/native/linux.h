@@ -13,3 +13,5 @@ pid_t linux_page(pid_t helper);
 pid_t linux_child(pid_t helper, const char *name, bool newest);
 bool linux_alive(pid_t pid);
 uint32_t check_windows(void);
+// The window that was first.
+extern uint64_t linux_app;

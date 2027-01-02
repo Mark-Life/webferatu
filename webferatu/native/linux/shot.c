@@ -47,7 +47,7 @@ static void finish(Shot *x, int why, const uint8_t *png, size_t len) {
     Page *p = page_of(x);
     x->done = true;
     if (!p) return;
-    wf_say_bytes(p, SHOT, png ? p->w / p->dots : 0, png ? p->h / p->dots : 0, why, png, len);
+    wf_say_bytes(p, SHOT, png ? p->w / p->dots : 0, png ? p->h / p->dots : 0, why, 0, png, len);
     // What it says from now on is for nobody.
     if (p->for_picture) { p->over = true; webkit_web_view_terminate_web_process(p->view); }
 }
@@ -148,7 +148,7 @@ static void rests(Shot *x, Page *p, const char *now) {
 }
 
 // The PNG takes long to pack, and the widgets beside it must go on.
-typedef struct { uint32_t turn; void *surface; uint8_t *png; size_t len, room; } Pack;
+typedef struct { void *surface; uint8_t *png; size_t len, room; void (*then)(void *, const uint8_t *, size_t); void *data; } Pack;
 static int more(void *data, const uint8_t *bytes, unsigned count) {
     enum { GOOD = 0, NO_MEMORY = 1 };
     Pack *k = data;
@@ -164,8 +164,7 @@ static int more(void *data, const uint8_t *bytes, unsigned count) {
 }
 static int packed(void *data) {
     Pack *k = data;
-    Shot *x = waits_for(k->turn);
-    if (x) finish(x, k->len ? x->why : NO_ANSWER, k->png, k->len);
+    k->then(k->data, k->len ? k->png : NULL, k->len);
     free(k->png); free(k);
     return 0;
 }
@@ -176,15 +175,19 @@ static void *pack(void *data) {
     g_timeout_add(0, packed, k);
     return NULL;
 }
-static void draw(Shot *x, Page *p) {
-    Pack *k = calloc(1, sizeof *k);
+void wf_pack(void *surface, void (*then)(void *, const uint8_t *, size_t), void *data) {
+    Pack *k = surface ? calloc(1, sizeof *k) : NULL;
     pthread_t t;
-    x->phase = PACKED; x->turn = ++turns;
-    if (k) *k = (Pack){ .turn = x->turn, .surface = wf_whole(p, x->ground) };
-    if (k && k->surface && !pthread_create(&t, NULL, pack, k)) { pthread_detach(t); return; }
-    if (k && k->surface) cairo_surface_destroy(k->surface);
+    if (k) *k = (Pack){ .surface = surface, .then = then, .data = data };
+    if (k && !pthread_create(&t, NULL, pack, k)) { pthread_detach(t); return; }
+    if (surface) cairo_surface_destroy(surface);
     free(k);
-    finish(x, NO_ANSWER, NULL, 0);
+    then(data, NULL, 0);
+}
+static void drawn(void *turn, const uint8_t *png, size_t len) { Shot *x = waits_for((uint32_t)(uintptr_t)turn); if (x) finish(x, png ? x->why : NO_ANSWER, png, len); }
+static void draw(Shot *x, Page *p) {
+    x->phase = PACKED; x->turn = ++turns;
+    wf_pack(wf_whole(p, x->ground), drawn, (void *)(uintptr_t)x->turn);
 }
 
 static void step(Shot *x, Page *p, uint64_t now) {

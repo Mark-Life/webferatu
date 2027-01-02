@@ -51,6 +51,13 @@ typedef struct Panel {
     char *later_to;
     // The work of a click is done: one window, or one link for the app. No questions until the page is another one, or none at all.
     bool spent, quiet, muted, gone;
+    // When it was allowed to go somewhere, until that begins.
+    uint64_t goes;
+    // `points`: the app's mouse is for who picks something in it. `works`: an agent uses it, so nothing may open. The last key of an agent, by its time.
+    bool points, works;
+    uint32_t agent_key;
+    // agent.c: what is drawn above the page, in points: nothing, a frame, or the pointer of the agent too.
+    struct { int what; double x, y, w, h, at_x, at_y; } marks;
     // When the last no came, and if a frame was told that it may not ask.
     uint64_t refuses;
     bool frames;
@@ -94,6 +101,28 @@ bool wf_is_hidden(Page *p);
 void wf_renew(Page *p);
 void wf_hear_panel(Page *p);
 void wf_free_panel(Page *p);
+
+// The place among those where the page was.
+void *wf_here(Page *p);
+bool wf_loads_now(Page *p);
+
+// reach.c: the doors of our script in each frame.
+void wf_open_doors(Object *manager);
+// A script for the page itself: where React keeps the line of an element.
+char *wf_source_script(void);
+
+// agent.c: who sees, points at and uses a page. Most of it is in agent/*.js. `what`: of `heard` there.
+void wf_agent(Page *p, const char *what, double a, double b, double c);
+void wf_agent_acts(Page *p, const char *text);
+void wf_agent_tells(const char *what, const char *a, const char *b, const char *c);
+// A message of the app, before the page has it. True: it was not for the page.
+bool wf_agent_hears(Page *p, Head h);
+
+void wf_hear_finds(Page *p);
+
+// marks.c
+void wf_draw_marks(Page *p, void *cairo);
+void wf_mark(Page *p, int what, const double *numbers);
 
 // make.c. `by`: the view that opens this one.
 void wf_build(Page *p, Object *by);

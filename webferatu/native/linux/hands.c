@@ -14,7 +14,9 @@ static uint32_t keys_down(uint32_t mods) {
     return (mods & UI_CONTROL ? CONTROL : 0) | (mods & UI_SHIFT ? SHIFT : 0) | (mods & UI_ALT ? ALT : 0) | (mods & UI_SUPER ? SUPER : 0);
 }
 
-static void touched(Page *p) { p->touched = wf_now(); }
+// An agent was the last who touched a page.
+static bool by_agent;
+static void touched(Page *p) { p->touched = wf_now(); by_agent = false; }
 // A button that comes up, or a click that goes on, is not one more.
 static void begins(Page *p) { touched(p); if (p->panel) p->panel->spent = false; }
 
@@ -107,6 +109,36 @@ void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods, double own)
     if (wf_lives(p)) key(p, EV_KEY_UP, name, state, last);
 }
 
+static uint32_t agent_time(uint32_t least) {
+    static uint32_t last;
+    uint32_t now = (uint32_t)wf_now();
+    return last = now > last + least ? now : last + least;
+}
+void wf_agent_touches(Page *p) { begins(p); by_agent = true; }
+void wf_agent_mouse(Page *p, int kind, double x, double y, uint32_t button, int clicks) {
+    // WebKit counts two clicks as a double one when they come within this time.
+    enum { APART = 1000 };
+    if (!gtk_widget_get_window(p->view)) return;
+    double own = gtk_widget_get_scale_factor(p->view);
+    uint32_t bit = (uint32_t)BUTTON_1 << (button - 1);
+    x *= p->scale / own; y *= p->scale / own;
+    if (kind == MOVE) {
+        Motion *e = event(p, EV_MOTION, false);
+        e->time = agent_time(1); e->x = x; e->y = y; e->x_root = x; e->y_root = y; e->state = clicks ? 0 : bit;
+        give(p, e);
+        return;
+    }
+    Button *e = event(p, kind == PRESS ? EV_PRESS : EV_RELEASE, false);
+    e->time = agent_time(kind == PRESS && clicks == 1 ? APART : 1); e->x = x; e->y = y; e->x_root = x; e->y_root = y; e->button = button; e->state = kind == PRESS ? 0 : bit;
+    give(p, e);
+}
+void wf_agent_key(Page *p, uint32_t name, uint32_t state) {
+    if (!gtk_widget_get_window(p->view)) return;
+    uint32_t time = p->panel->agent_key = agent_time(1);
+    key(p, EV_KEY_DOWN, name, state, time);
+    if (wf_lives(p)) key(p, EV_KEY_UP, name, state, time);
+}
+
 static void focus(Object *widget, bool in) {
     Focus *e = gdk_event_new(EV_FOCUS);
     e->window = g_object_ref(gtk_widget_get_window(widget)); e->sent = 1; e->in = in;
@@ -166,6 +198,8 @@ static bool nobody_touched(void) {
 
 static int keeps_and_tells(Object *board, const void *kinds, unsigned count, void *give, void *clear, void *data, int owned) {
     if (nobody_touched()) return 0;
+    // What is marked goes into a second clipboard, which the middle button pastes. That of the person stays.
+    if (board != gtk_clipboard_get(NULL) && by_agent) return 0;
     if (board != gtk_clipboard_get(NULL)) return keeps(board, kinds, count, give, clear, data, owned);
     // The clipboard calls the one before first.
     int good = keeps(board, kinds, count, give, is_cleared, data, owned);

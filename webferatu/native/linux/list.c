@@ -34,6 +34,7 @@ void wf_no_list(Page *p) {
 int wf_lists(Object *view, Object *menu, void *event, Box *at, Page *p) {
     (void)view; (void)event;
     wf_no_list(p);
+    if (wf_agent_works(p)) { webkit_option_menu_close(menu); return 1; }
     unsigned count = webkit_option_menu_get_n_items(menu);
     size_t size = 100;
     for (unsigned i = 0; i < count; i++) size += strlen(webkit_option_menu_item_get_label(webkit_option_menu_get_item(menu, i))) + 2;

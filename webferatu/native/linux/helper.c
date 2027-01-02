@@ -61,7 +61,7 @@ static void send_it(Head h, const char *text, int fd) {
     if (!all && !pushes && !missing) { pushes = true; g_unix_fd_add(SOCKET, G_OUT, push, NULL); }
 }
 
-void wf_say_bytes(Page *p, uint32_t kind, double a, double b, double c, const void *bytes, size_t len) { send_it((Head){ p->n, kind, len, a, b, c, 0 }, bytes, -1); }
+void wf_say_bytes(Page *p, uint32_t kind, double a, double b, double c, double d, const void *bytes, size_t len) { send_it((Head){ p->n, kind, len, a, b, c, d }, bytes, -1); }
 
 // Of a page that nobody sees the app wants only its height, its end, and the first lines: it keeps 200 of each sort.
 static bool of_use(Page *p, uint32_t kind, const char *text) {
@@ -178,7 +178,7 @@ static void close_page(Page *p) {
 
 Page *wf_new_page(uint32_t n) {
     Page *p = calloc(1, sizeof *p);
-    if (p) { p->n = n; p->next = pages; pages = p; }
+    if (p) { p->n = n; p->scale = 1; p->next = pages; pages = p; }
     return p;
 }
 
@@ -219,6 +219,11 @@ static void for_panel(Head h, const char *text) {
         case REPLY: wf_reply(p, (uint32_t)h.a, (int)h.b, own, h.len); break;
         case STOP_FILE: wf_stop_file(p, (uint32_t)h.a); break;
         case WAITS: wf_waits(p, (uint32_t)h.a, h.b); break;
+        case SEE: wf_agent(p, "see", h.a, 0, 0); break;
+        case PICK: wf_agent(p, "pick", h.a, 0, 0); break;
+        case ACT: wf_agent_acts(p, own); break;
+        case ALLOW: wf_agent(p, "allow", h.a, h.b, 0); break;
+        case HANDS: wf_agent(p, "hands", h.a, 0, 0); break;
         default: break;
     }
     if (h.kind == CLOSE) { if (p) close_page(p); if (!missing) g_timeout_add(RESTS_AFTER, rests, NULL); }
@@ -232,9 +237,9 @@ static void hear(Head h, const char *text) {
     if (!p) return;
     if (h.kind == END) wf_say(p, DROPPED, 1, 0, 0, 0, NULL);
     if (h.kind == CLOSE || h.kind == END) { close_page(p); return; }
-    if (p->dead) return;
+    if (p->dead || (p->panel && wf_agent_hears(p, h))) return;
     switch (h.kind) {
-        case STAND: wf_stand(p, (int)h.a, (int)h.b, h.c, h.d != 0); break;
+        case STAND: if (h.d > 0) p->scale = h.d; wf_stand(p, (int)h.a, (int)h.b, h.c, h.d > 0); break;
         case MEASURED: p->measured = (uint32_t)h.a; break;
         case SHOOT: { char *own = strndup(text, h.len); if (own) wf_shoot(p, h.a, h.b, own); free(own); break; }
         case RUN: case TELL: case STYLE: {

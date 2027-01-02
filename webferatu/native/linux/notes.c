@@ -53,7 +53,7 @@ void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, con
     if (kind == ANSWER) { if (!s->owed) return; s->owed--; }
     bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
     if (talk && s->unread >= MOST) { drop(s); return; }
-    if (len > LONGEST && kind != PICTURE) {
+    if (len > LONGEST && kind != PICTURE && kind != SAW && kind != PICKED) {
         if (kind == ANSWER) { b = 0; text = "the answer is longer than 1 MB"; }
         else { kind = LINE; text = "error:webferatu: a text longer than 1 MB was dropped"; }
         len = strlen(text);

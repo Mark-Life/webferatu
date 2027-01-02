@@ -355,6 +355,7 @@ void wf_watch(Page *p) {
     if (p->asked) {
         if (now - p->asked < PATIENCE || p->hung) return;
         p->hung = true;
+        if (p->panel) wf_agent(p, "ends", 0, 0, 0);
         wf_say(p, STOPPED, HUNG, 0, 0, 0, NULL);
         return;
     }

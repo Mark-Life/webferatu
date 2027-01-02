@@ -59,6 +59,7 @@ void wf_build(Page *p, Object *by) {
         snprintf(dialogs, sizeof dialogs, DIALOGS, wf_dialog_key());
         wf_add_script(p, dialogs, ALL_FRAMES, NULL);
         wf_add_script(p, WF_CURSOR_JS, ALL_FRAMES, WF_WORLD);
+        wf_open_doors(p->manager);
     }
     wf_hear_panel(p);
 }
@@ -76,11 +77,17 @@ void wf_take_down(Page *p) {
     wf_no_list(p);
     wf_forget_loads(p);
     g_signal_handlers_disconnect_matched(p->view, BY_DATA, 0, 0, NULL, NULL, p);
+    g_signal_handlers_disconnect_matched(webkit_web_view_get_find_controller(p->view), BY_DATA, 0, 0, NULL, NULL, p);
     g_signal_handlers_disconnect_matched(p->manager, BY_DATA, 0, 0, NULL, NULL, p);
     g_signal_handlers_disconnect_matched(p->window, BY_DATA, 0, 0, NULL, NULL, p);
     // One that hangs does not end by itself. Else other pages can live in the same process.
     if (p->hung) webkit_web_view_terminate_web_process(p->view); else webkit_web_view_stop_loading(p->view);
     gtk_widget_destroy(p->window);
+    bool last = true;
+    for (Page *o = wf_pages(); o; o = o->next) last = last && (o == p || o->manager != p->manager);
+    char doors[32];
+    snprintf(doors, sizeof doors, "%p", (void *)p->manager);
+    if (last) wf_agent_tells("shuts", doors, "", "");
     g_object_unref(p->manager);
     p->view = p->window = p->manager = NULL;
 }

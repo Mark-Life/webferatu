@@ -12,7 +12,8 @@ fn Bench.picks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfera
     let window = r.window_handle(ui.app.MAIN)
     b.seen.clear()
     b.web.pick(id, true)
-    b.wait(mut r, 0.05)
+    // A second click soon after the one before would belong to that one.
+    b.wait(mut r, if Probe.mac() == 3 { 0.45 } else { 0.05 })
     Probe.move_to(window, 380.0 + x, y)
     for kind in [0u32, 2] { Probe.button(window, 380.0 + x, y, kind); b.wait(mut r, 0.02) }
     let got = b.until(mut r, id, LONG) { w => w is .Picked { .. } }

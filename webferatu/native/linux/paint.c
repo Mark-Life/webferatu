@@ -16,6 +16,8 @@ static Box both(Box a, Box b) {
     return (Box){ x, y, r - x, d - y };
 }
 
+void wf_soil(Page *p, Box b) { p->dirty = both(p->dirty, b); }
+
 static Box within(Box a, int w, int h) {
     int x = a.x < 0 ? 0 : a.x, y = a.y < 0 ? 0 : a.y, r = a.x + a.w > w ? w : a.x + a.w, d = a.y + a.h > h ? h : a.y + a.h;
     return (Box){ x, y, r > x ? r - x : 0, d > y ? d - y : 0 };
@@ -82,6 +84,13 @@ void wf_paint(Page *p) {
     p->painting = false;
     cairo_destroy(c);
     cairo_surface_set_device_scale(p->surface, 1, 1);
+    if (p->panel && p->panel->marks.what) {
+        c = cairo_create(p->surface);
+        cairo_rectangle(c, d.x, d.y, d.w, d.h);
+        cairo_clip(c);
+        wf_draw_marks(p, c);
+        cairo_destroy(c);
+    }
     cairo_surface_flush(p->surface);
     const uint8_t *from = cairo_image_surface_get_data(p->surface);
     int stride = cairo_image_surface_get_stride(p->surface);
