@@ -64,18 +64,20 @@ fn without_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std
     b.end(mut r, widget)
 }
 
-/// An app with one widget that is closed and opened again: the browser has stayed.
-fn browser_stays(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+/// An app with one widget that is closed and opened again: the browser has stayed. How long it takes is no check, as it waits for what else the computer does.
+fn browser_stays(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let most: u64 = 0
+    let browsers: Vec<u32> = []
     for _ in 0..8u64 {
         let id = b.show(mut r, "<p>x<script>webferatu.send(1)</script>", webferatu.Options {})
         let from = ui.WindowHost.now_ns()
         let _ = b.until(mut r, id, 30.0) { w => w is .Message { .. } }
         most = std.num.max(most, (ui.WindowHost.now_ns() - from) / 1000000)
+        if !browsers.contains(Probe.browser()) { browsers.push(Probe.browser()) }
         b.end(mut r, id)
         b.wait(mut r, 1.5)
     }
-    b.yes("the only widget, opened 8 times with a rest between: the slowest took $most ms", most < 4000)
+    b.yes("the only widget, opened 8 times with a rest between, has one browser: ${browsers.len()}. The slowest took $most ms", browsers.len() == 1 && browsers[0] != 0)
 }
 
 /// Nothing hangs, and nothing stays.

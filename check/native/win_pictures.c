@@ -69,6 +69,8 @@ uint32_t check_kill_unseen(uint64_t h) {
     return s && s->view && SUCCEEDED(CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Page.crash", L"{}", NULL));
 }
 
+uint32_t check_browser(void) { for (Slot *s = wf_slots(); s; s = s->next) if (!s->room) return s->process; return 0; }
+
 static uint64_t ms(FILETIME t) { return ((uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime) / 10000; }
 uint32_t check_busy(void) {
     uint64_t all = 0;
