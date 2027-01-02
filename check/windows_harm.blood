@@ -159,15 +159,13 @@ fn browser_still(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u
     let next = b.beside(mut r, "$at/a", webferatu.Panel { store: .Memory })
     let from = ui.WindowHost.now_ns()
     let (last, most) = (from, 0u64)
-    // On Linux a page that had not begun does so in a new process, and the app hears nothing of the old one.
-    let linux = Probe.mac() == 3
-    while b.web.stopped(next) != .Some(webferatu.Why.Crashed) && b.web.page(next).title.is_empty() && last - from < 40000000000 {
+    while b.web.stopped(next) != .Some(webferatu.Why.Crashed) && last - from < 40000000000 {
         b.turn(mut r)
         let now = ui.WindowHost.now_ns()
         most = std.num.max(most, now - last)
         last = now
     }
-    if linux { b.is("a new panel gets another one", "page a", b.web.page(next).title) } else { b.is("a new panel hears that there is no browser", "Option.Some { value: Why.Crashed }", "${b.web.stopped(next)}") }
+    b.is("a new panel hears that there is no browser", "Option.Some { value: Why.Crashed }", "${b.web.stopped(next)}")
     b.yes("  the app never stood still: ${most / 1000000} ms at most", most < 1000000000)
     b.stopped(mut r, "  the page in it hears it too", first, LONG)
     b.web.go(next, .Reload)

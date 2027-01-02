@@ -43,9 +43,9 @@ for parts in "first messages heights hand system" "moves files copies unseen" "n
 # These mostly wait.
 for parts in pictures still floods; do part "$parts" "$parts" & done
 wait
-for parts in questions "stores harm"; do part "$parts" "${parts%% *}" & done
+for parts in questions harm; do part "$parts" "${parts%% *}" & done
 wait
-for parts in panels "astray panel-keys beside"; do part "$parts" "${parts%% *}" & done
+for parts in panels "stores astray panel-keys beside"; do part "$parts" "${parts%% *}" & done
 wait
 cat "$shots"/log-*.txt
 [ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 12 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1

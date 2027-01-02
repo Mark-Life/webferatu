@@ -32,7 +32,7 @@ static void browses(Slot *s) {
 static bool begins(Slot *s) {
     s->by = wf_helper(s->window, FOR_PANELS, false);
     if (!s->by) return false;
-    s->tab->heard = false; s->tab->veiled = true;
+    s->tab->heard = s->tab->ran = false; s->tab->veiled = true;
     s->sized = true; s->seen = s->late = false;
     s->w = s->h = 0; s->ground = -2;
     browses(s);
@@ -69,11 +69,11 @@ static void waits(Tab *t, uint32_t n, char *part) {
 }
 
 // The process with the panels is gone: none of them has a page any more.
-void wf_tab_lost(Slot *s) {
+void wf_tab_lost(Slot *s, bool rests) {
     Tab *t = s->tab;
     wf_lets_go(s);
     // It ended at the moment when this one was about to begin.
-    if (!t->heard && begins(s)) return;
+    if (rests && !t->heard && !t->ran && begins(s)) return;
     static const char WHY[] = "the process with the pages has ended";
     while (t->open) {
         Open *x = t->open;

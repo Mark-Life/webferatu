@@ -104,6 +104,7 @@ static void buffer(Slot *s, Head h, int fd) {
 }
 
 void wf_hear(Helper *by, Head h, const char *text) {
+    if (h.kind == ENDS_ITSELF) { by->rests = true; return; }
     if (h.kind == OPENED) { wf_tab_opened(by, h); return; }
     Slot *s = slots;
     while (s && (s->name != h.n || s->by != by)) s = s->next;
@@ -236,5 +237,6 @@ void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len
 void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) {
     Slot *s = alive(window, n);
     if (s && ticket) s->owed++;
+    if (s && s->tab) s->tab->ran = true;
     say(window, n, RUN, ticket, script, len);
 }

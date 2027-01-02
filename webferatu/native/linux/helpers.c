@@ -18,7 +18,7 @@ static uint64_t host(const Helper *h) { enum { UNSEEN = 63 }; return h->kind == 
 
 static Helper *find(uint64_t id, int kind, bool dark) {
     Helper *h = helpers;
-    while (h && (h->kind != kind || (kind != FOR_PANELS && h->id != id) || h->dark != dark)) h = h->next;
+    while (h && (h->kind != kind || (kind != FOR_PANELS && h->id != id) || h->dark != dark || h->rests)) h = h->next;
     return h;
 }
 Helper *wf_helper_now(uint64_t window, int kind) { return find(window, kind, false); }
@@ -86,7 +86,7 @@ static void ends(Helper *h) {
     wf_helper_ends(h->pid, h->kind == FOR_PANELS);
     for (Slot *s = wf_slots(); s; s = s->next) {
         if (s->by != h) continue;
-        if (s->tab) { s->by = NULL; wf_tab_lost(s); continue; }
+        if (s->tab) { s->by = NULL; wf_tab_lost(s, h->rests); continue; }
         if (!s->dead) wf_note_line(s, WHAT, sizeof WHAT - 1);
         wf_stop_slot(s, CRASHED);
         s->by = NULL;

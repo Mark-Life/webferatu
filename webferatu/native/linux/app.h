@@ -14,8 +14,8 @@ typedef struct Helper {
     // The window that wakes up when it says something.
     uint64_t id;
     int kind;
-    // Of one for pictures: its pages are all dark, or all light.
-    bool dark;
+    // `dark`, of one for pictures: its pages are all dark, or all light. `rests`: it ends by itself.
+    bool dark, rests;
     Wire wire;
     pid_t pid;
     // When it last said something, and when it was asked for that, in ms.
@@ -48,8 +48,8 @@ typedef struct Open { struct Open *next; uint32_t n; char *part; } Open;
 typedef struct Tab {
     char *store, *browser, *address;
     Open *open;
-    // `heard`: its page has begun. `veiled`: nothing of it is seen, and it gets no mouse.
-    bool heard, veiled;
+    // `heard`: its page has begun. `ran`: it was given a script. `veiled`: nothing of it is seen, and it gets no mouse.
+    bool heard, ran, veiled;
 } Tab;
 
 typedef struct Slot {
@@ -117,7 +117,7 @@ void wf_helper_rests(Helper *h);
 // tabs.c
 void wf_tab_hears(Slot *s, Head h, const char *text);
 void wf_tab_opened(Helper *by, Head h);
-void wf_tab_lost(Slot *s);
+void wf_tab_lost(Slot *s, bool rests);
 void wf_free_tab(Slot *s);
 
 // start.c

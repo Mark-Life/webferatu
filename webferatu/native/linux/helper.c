@@ -32,10 +32,10 @@ _Noreturn static void leave_now(void) { kill(0, SIGKILL); _exit(0); }
 
 // The pages of panels too, but the process that writes what they stored ends by itself, when the line to us does.
 static int is_over(void *data) { (void)data; _exit(0); }
+static bool leaves;
 static void leave(void) {
     // WebKit writes the values of a page half a second later.
     enum { LAST_WORDS = 800 };
-    static bool leaves;
     if (!for_panels || missing) leave_now();
     if (leaves) return;
     leaves = true;
@@ -196,7 +196,7 @@ static void open_page(Head h, const char *html) {
 }
 
 // Nothing that only this process knows is lost then.
-static int rests(void *data) { (void)data; if (!pages && !wf_keeps_signs()) leave(); return 0; }
+static int rests(void *data) { (void)data; if (!leaves && !pages && !wf_keeps_signs()) { send_it((Head){ .kind = ENDS_ITSELF }, NULL, -1); leave(); } return 0; }
 
 static void for_panel(Head h, const char *text) {
     enum { RESTS_AFTER = 10000 };
@@ -205,7 +205,7 @@ static void for_panel(Head h, const char *text) {
     if (!own) return;
     memcpy(own, text, h.len); own[h.len] = 0;
     if (h.kind == FORGET) { if (!missing) wf_forget_store(own); }
-    else if (h.kind == BROWSE) {
+    else if (h.kind == BROWSE && !leaves) {
         const char *browser = own + strlen(own) + 1;
         if ((p = wf_new_page(h.n)) && !no_engine(p)) wf_browse(p, own, browser, browser + strlen(browser) + 1);
     } else if (p && p->panel && !p->dead) switch (h.kind) {

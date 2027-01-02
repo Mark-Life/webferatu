@@ -7,8 +7,8 @@
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
 // From the helper: what Blood reads, and below 100 what only app.c reads.
 enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, DRAWN = 30, REDRAWN, SHOWN };
-// `BUFFER`: a file descriptor comes with it. `PAINTED`: `a` and `b` pixels in it are new, in the rows from `c` to `d`. `LEAVES`: Tab went past the end. `COPIED`: a text for the clipboard, with `a` only for when the helper ends, as it has it there itself. Without a text: forget that. `LEFT`: a key that a panel did not take, as it was in `TYPE`. `SHOT`: a picture of `a` x `b` points as PNG, and why it was taken then.
-enum { BUFFER = 64, PAINTED, CURSOR, LEAVES, COPIED, GO_ON, SHOT, LEFT };
+// `BUFFER`: a file descriptor comes with it. `PAINTED`: `a` and `b` pixels in it are new, in the rows from `c` to `d`. `LEAVES`: Tab went past the end. `COPIED`: a text for the clipboard, with `a` only for when the helper ends, as it has it there itself. Without a text: forget that. `LEFT`: a key that a panel did not take, as it was in `TYPE`. `SHOT`: a picture of `a` x `b` points as PNG, and why it was taken then. `ENDS_ITSELF`: the helper of the panels has nothing more to do and ends, so it takes no new page.
+enum { BUFFER = 64, PAINTED, CURSOR, LEAVES, COPIED, GO_ON, SHOT, LEFT, ENDS_ITSELF };
 enum { CRASHED = 0, HUNG, UNGUARDED, NO_ENGINE };
 // To the helper. `END` is a `CLOSE` with an answer: `DROPPED`, after all that the page said before. `PING`: is answered with `GO_ON`, as all is. `MEASURED`: the app has read the height with this number, and a new size came before.
 // For a panel: `BROWSE` has the store, the name of the browser and the address, with a zero after each. `WAITS`: how many seconds a question may wait for its answer.
