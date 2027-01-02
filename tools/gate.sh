@@ -12,10 +12,14 @@ long=$(find . -path ./.deps -prune -o -path ./.scratch -prune -o -type f \( -nam
 # The quick start of the README is the program in example.
 awk '/^```blood$/ { inside = 1; next } inside && /^```$/ { exit } inside' README.md | diff - example/main.blood
 
+# On GitHub the widgets run in a window too. Elsewhere call tools/linux.sh yourself.
+window=; if [ "$(uname)" = Linux ] && [ -n "${GITHUB_ACTIONS:-}" ]; then window=yes; sh tools/linux.sh packages; fi
+
 blood check
 blood lint
 blood test webferatu
 for p in example demo check picture; do blood build "webferatu.$p.main" -o "$out/webferatu-$p"; done
 sh tools/picture.sh "$out/webferatu-picture"
 if [ "$(uname)" = Darwin ]; then sh tools/check.sh "$out/webferatu-check"; fi
+if [ -n "$window" ]; then sh tools/linux.sh "$(realpath "$out")/webferatu-check"; fi
 echo "gate: passed"

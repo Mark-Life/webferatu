@@ -1,7 +1,10 @@
-// Where widgets are not supported there is nothing to press and nothing to see. Windows has some of these in its own files.
+// Where widgets are not supported there is nothing to press and nothing to see. Windows has some of these in its own files, and Linux in linux.c.
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef __linux__
+uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) { return 0; }
+#endif
 void check_quiet(void) {}
 void check_ghost(uint64_t h) {}
 uint32_t check_deepest(void) { return 0; }
@@ -25,6 +28,7 @@ uint32_t check_processes(uint64_t h) { return 0; }
 uint32_t check_pools(uint64_t h) { return 0; }
 void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
+uint32_t check_doing(void) { return 0; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
 void check_move(uint64_t h, float x, float y) {}
 float check_outline(uint64_t h, uint32_t what) { return -1; }
@@ -56,10 +60,15 @@ float check_unlike_screen(uint64_t h, const uint8_t *png, size_t len, uint32_t m
 uint32_t check_unseen_process(uint64_t h) { return 0; }
 uint32_t check_rooms(void) { return 0; }
 uint32_t check_footprint(uint32_t pid) { return 0; }
+void check_measure(void) {}
+uint32_t check_most(uint32_t all) { return 0; }
 uint32_t check_without_names(uint32_t on) { return 0; }
 uint32_t check_answers_for_keychain(uint64_t h) { return 0; }
 void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
+uint32_t check_menu_bar(uint32_t on) { return 0; }
+uint32_t check_drags(void) { return 0; }
+uint32_t check_drag_ways(uint64_t h) { return 0; }
 #ifndef _WIN32
 void check_site_go_on(void) {}
 uint32_t check_focus(uint64_t h) { return 0; }
@@ -91,6 +100,8 @@ uint32_t check_pixel(const uint8_t *png, size_t len, uint32_t x, uint32_t y) { r
 float check_unlike(const uint8_t *a, size_t la, const uint8_t *b, size_t lb, uint32_t more) { return 100; }
 uint32_t check_unseen(uint64_t h) { return 0; }
 uint32_t check_kill_unseen(uint64_t h) { return 0; }
+#endif
+#if !defined _WIN32 && !defined __linux__
 uint32_t check_busy(void) { return 0; }
 uint32_t check_strips(uint64_t h, uint32_t what) { return 0; }
 uint32_t check_windows(void) { return 0; }

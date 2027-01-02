@@ -1,4 +1,4 @@
-/// `webferatu`: HTML widgets inside a page of `ui`. `native` has the part for macOS, and in `win` the one for Windows; Linux answers "not supported".
+/// `webferatu`: HTML widgets inside a page of `ui`. `native` has the part for macOS, in `win` the one for Windows, and in `linux` the one for Linux.
 Package {
     name: "webferatu"
     version: "0.1.0"
@@ -6,12 +6,16 @@ Package {
     ffi: .Some { value: Ffi {
         symbols: ["webferatu_*"]
         macos: Link {
-            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m", "native/picture.m", "native/far.m", "native/select.m", "native/hold.m", "native/place.m", "native/panel.m", "native/eyes.m", "native/point.m", "native/ask.m", "native/act.m", "native/ghost.m", "native/menus.m"]
+            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m", "native/picture.m", "native/far.m", "native/select.m", "native/hold.m", "native/place.m", "native/panel.m", "native/eyes.m", "native/point.m", "native/ask.m", "native/act.m", "native/drag.m", "native/keys.m", "native/find.m", "native/ghost.m", "native/menus.m"]
             include_dirs: ["native"]
             c_flags: ["-std=c23", "-fobjc-arc"]
             frameworks: ["AppKit", "WebKit", "QuartzCore", "Network", "ImageIO", "Security"]
         }
-        linux: Link { c_sources: ["native/none.c"] }
+        linux: Link {
+            c_sources: ["native/linux/app.c", "native/linux/input.c", "native/linux/notes.c", "native/linux/later.c", "native/linux/wire.c", "native/linux/helper.c", "native/linux/gtk.c", "native/linux/view.c", "native/linux/guard.c", "native/linux/list.c", "native/linux/paint.c", "native/linux/hands.c"]
+            include_dirs: ["native/linux"]
+            c_flags: ["-std=c23", "-Wno-trigraphs"]
+        }
         windows: Link {
             c_sources: ["native/win/window.c", "native/win/input.c", "native/win/page.c", "native/win/runtime.c", "native/win/notes.c", "native/win/json.c", "native/win/loads.c", "native/win/picture.c", "native/win/profiles.c", "native/win/keeper.c", "native/win/own.c", "native/win/panel.c", "native/win/manners.c", "native/win/tools.c", "native/win/ask.c", "native/win/events.c", "native/win/files.c", "native/win/saves.c", "native/win/stores.c", "native/win/later.c"]
             include_dirs: ["native/win"]

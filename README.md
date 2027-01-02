@@ -6,7 +6,7 @@ HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/b
 
 ## State
 
-Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets, their pictures and panels on [Windows](docs/windows.md) too, but there no agent can look at a panel or act in it yet. On Linux it compiles, and each widget says `NotSupported`.
+Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon. Widgets, their pictures and panels on [Windows](docs/windows.md) too, but there no agent can look at a panel or act in it yet. On [Linux](docs/linux.md) widgets, without pictures and panels.
 
 ## Quick start
 
@@ -199,6 +199,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `web.pick(id, true)`, `web.picking(id)` | The person points at something in the page: see below |
 | `web.reply(question, answer)`, `web.stop_file(question)` | Answers what the page asks, and stops a download: see below |
 | `web.act(id, act)`, `web.allow(ticket, yes)`, `web.hands(id, how)` | An agent uses the page: see below |
+| `web.find(id, text, .Next)` | The person looks for words: marks the next place, or the one before with `.Previous`, also in frames. An empty text takes the mark away. Gives a ticket: `Found { ticket, found }` says if there is one. How many there are, and which one this is, macOS does not tell |
 | `web.zoom(id, 1.25)` | 0.25 to 5 |
 | `web.forget("panels")` | Takes all that sites stored under this name off the disk. Its folder goes too, but for an empty one when a panel or a service worker still uses it |
 | `run`, `close`, `reload`, `stopped`, `events` | As for a widget. `tell`, `resize`, `restyle`, `unselect` and the pictures do nothing for a panel |
@@ -280,8 +281,7 @@ All of this is what the page says of itself. A page can show one thing and say a
 - A password is never given, only that the field is filled. What a page keeps elsewhere, such as in its console, is not hidden.
 - Not seen: a closed shadow root, what is drawn in a canvas, and the inside of a frame in a shadow root. There you get the element around it. In a frame that CSS has turned you get the frame itself.
 - ` unseen` stands after words that nobody sees: outside of the page, with size 0, or in a box cut to nothing. White on white, or words below something else, are not marked. What is fully clear or hidden is left out, but fields stay, as many pages draw their own over them.
-- `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`.
-- Not yet: find in page, tools for developers.
+- `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`. Not yet: tools for developers.
 
 ### Questions and files
 
@@ -337,9 +337,10 @@ let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name fr
 
 | `Act` | |
 |---|---|
-| `Click`, `DoubleClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel |
+| `Click`, `DoubleClick`, `RightClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel. `RightClick` is for a page with a menu of its own: that of macOS does not open |
+| `Drag { on, to }` | With the left button. Both ends must fit into the panel at once, and be in the same frame. Just before the button comes up, the end must still be there and say the same. One that says something else during the drag, as "Release to drop", gives `Gone` with these words: now you have read them, and the next drag goes through if it says just that again. A drag that stops on its way goes back to where it began, and nothing is clicked or dropped, but by a page that drops at the last place it knew. What the page did on the way may stay: so the answer is `Done`, and you look again |
 | `Type { on, text, add }` | Instead of what is there, or with `add` behind it. A day as `2027-01-31`, a color as `#ff0000` |
-| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is |
+| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is. Also with `Command`, `Control`, `Option` and `Shift`: `Shift+Tab`, `Command+K`. Only the page gets them, never the menu bar of your app or macOS |
 | `Choose { on, option }` | In a `<select>`. Its menu does not open: it would stop your app |
 | `Scroll { on, right, down }` | The page, or the list around an element |
 | `Wait { until, seconds }` | `.Text`, `.Element { selector }`, `.Address { part }` or `.Quiet` |
@@ -365,9 +366,8 @@ What a click of the agent causes, such as a question, a download or a new window
 Limits:
 
 - While the person has the keys, a page that an agent uses gets `focusin` and `focusout`, but no `focus` and `blur`, and `document.hasFocus()` is false.
-- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false.
-- A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
-- No drag, no right click, no keys with Command or Control. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
+- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false. A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
+- `Cannot` for a key with Command when the page shows no sign of using it, for copy, cut and paste (they would use the clipboard of the person), and for letters with only Shift or Option: use `Type`. For what the browser itself drags (links, pictures, `draggable`) the page gets `dragstart` from macOS and the rest from here, so `isTrusted` is false there. But a page itself can write to the clipboard of the person, as after any click or key. After the person has searched with `web.find`, a `Key` gets `Gone` until the agent has clicked: it would go to the words that were found. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
 
 Limits of panels, with more for Windows in [docs/windows.md](docs/windows.md#panels):
 
@@ -477,7 +477,7 @@ Exit code: 0 with a picture, 1 without one, 2 when the call was wrong. `--help` 
 - A widget above the screen that loads for the first time moves the text below it, unless `first` is right: see [Many widgets](#many-widgets). `ui` does not hold the page still.
 - A page that puts in text by itself with `document.execCommand` counts as used, as WebKit does not tell that from a person: it does not end far from the screen, unless it saves.
 - VoiceOver, and a pinch with two fingers: not tried.
-- A page with bad intent can fill the memory of your app for a moment, with one huge text. What the app did not read in time is limited to 4 MB for each widget.
+- What the app did not read in time is limited to 4 MB for each widget. Of what a script sends without a rest, all after 16 million letters is dropped, but not the last `save`. A page with bad intent can go around that, and fill the memory of your app with one huge text, or as long as its script runs. So can a page in a picture, in processes of its own: these end some seconds after the picture.
 - Panels use sixteen names of WebKit that Apple does not document: `_frames:`, `_setResourceLoadDelegate:` with its messages, `_setIgnoresNonWheelEvents:`, `_webProcessIdentifier`, `_features` with `_setEnabled:forFeature:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, two that begin with `_webView:requestStorageAccessPanelForDomain:`, `_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:`, `_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:`, `_WKWebsiteDataTypeCredentials`, `_setShouldSuppressFirstResponderChanges:`, `_doAfterProcessingAllPendingMouseEvents:` and `_flushCookiesToDiskWithCompletionHandler:`. Without them `see` and `pick` do not look into frames, `forget` keeps the sign-ins at servers until your app ends, `act` says `Cannot`, `missing` has fewer addresses, a page hears the mouse move while a person points, an endless page may go on after you close it, macOS may ask the person for speech, the screen or the cookies of another site, WebKit puts a key for stored crypto keys into the login keychain, and the newest cookies can be lost when the app ends at once.
 - Widgets use ten: `drawsBackground`, `_webProcessIdentifier`, `_setViewportSizeForCSSViewportUnits:`, `_networkRequestsInProgress`, `_setResourceLoadDelegate:` with its messages, `_frames:`, `_webCryptoMasterKeyForWebView:completionHandler:` and `_delegate` of a store with `webCryptoMasterKey:`, `_features` and `_setEnabled:forFeature:`. The App Store may refuse them. On a macOS without them a widget still opens: it may have a background, an endless page may go on after you close it (a console line says so), `vh` follows the window for a few changes, and a picture does not wait for requests that begin after the load, or for none, or waits for those of a frame that is gone, and a page that stores a key with WebCrypto makes WebKit write one into the keychain. Without the last two only scripts hide WebRTC, WebTransport, shared workers, speech recognition and the picture of the screen, and a page can get around them: it can then send data with `network` off, or make macOS ask the person for speech or the screen. A console line says so, in each widget.
 

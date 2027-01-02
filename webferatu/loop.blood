@@ -45,7 +45,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
             if p is .Some(_) { near = true }
             panels.push(match p { .Some(p) => .Some(placed(p, 0.0, zoom, scale).larger(t.panel.zoom)), .None => .None })
         }
-        if UNDER {
+        if UNDER || DRAWN {
             Engine.covers(w.window, covered(lw.session.scene.slab.out.hits, zoom))
             for x in w.list { Engine.ground(Spot { window: w.window, n: x.id.n }, behind(lw.session.scene.slab.v.decl, lw.session.scene.slab.shown.style, SURFACES + x.id.n)) }
         }
@@ -61,6 +61,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
         for i in 0..panels.len() { if i < w.tabs.len() { Engine.place(Spot { window: w.window, n: w.tabs[i].id.n }, panels[i]) } }
     }
     Engine.settle(w.window, near, again)
+    w.repaint(mut r, id)
     if stale || std.mem.replace(mut w.stale, false) { r.invalidate(id) }
 }
 
@@ -79,8 +80,8 @@ struct Away { on: bool = false, reads: bool = false, frames: u64 = 0, size: ui.S
 /// Nor a page that reads the size of the window, as each virtual list does. It is told that this one does not: then the page of the last `draw` is laid out in the new size.
 /// Not while a page still scrolls: the engine could not follow that. And not when the app has a surface of its own.
 pub fn Widgets.leave<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) needs { Engine } {
-    // On Windows `ui` keeps its old picture in a drag, and the widgets stay in it.
-    if UNDER || w.window == 0 || (w.list.is_empty() && w.tabs.is_empty()) { return }
+    // On Windows `ui` keeps its old picture in a drag, and the widgets stay in it. On Linux they are in its page.
+    if UNDER || DRAWN || w.window == 0 || (w.list.is_empty() && w.tabs.is_empty()) { return }
     let .Some(slot) = r.find_slot(id) else { return }
     let leased = r.take_slot(slot)
     if move leased is .Some(lw) {
@@ -126,6 +127,18 @@ pub fn Widgets.back<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app
 /// Takes what the widgets told: then `events` has it. Call it after the input was read.
 pub fn Widgets.read<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) needs { Engine, ui.WindowHost } {
     if w.listen() { r.invalidate(id) }
+    w.repaint(mut r, id)
+}
+
+/// The same page again, with what is new in its images. No `draw`, no layout.
+fn Widgets.repaint<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>, id: WinId) {
+    if !std.mem.replace(mut w.redrawn, false) { return }
+    let .Some(slot) = r.find_slot(id) else { return }
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        lw.session.scene.pending = lw.session.scene.pending.join(ui.engine.FrameKind.Paint)
+        r.restore_slot(slot, move lw)
+    }
 }
 
 /// `ui.app.Runner.next` with the widgets of the window `id` in it. `draw` and `update` get them too.
@@ -190,7 +203,7 @@ pub fn Widgets.next<WinId: std.Copy + std.Eq + std.Storable, S: std.Storable, Ms
                 r.reconcile_wakes()
                 r.begin_post_route()
                 w.leave(mut r, id)
-                pump = r.poll_and_begin_route()
+                pump = if !DRAWN || w.hears(mut r) { r.poll_and_begin_route() } else { .Done }
                 w.back(mut r, id)
             }
             .Draw { slot } => {

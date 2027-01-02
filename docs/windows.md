@@ -16,7 +16,7 @@ The widgets and the panels run in WebView2, the browser part that Windows 11 has
 | Crash, hang, `reload`, pages far from the screen end | as on macOS, but the place is gray until the page is back |
 | Pictures: `picture`, `picture_of`, the command | as on macOS, see [below](#pictures) |
 | Panels: pages, `go`, `zoom`, stores, `forget`, all questions, downloads | as on macOS, but for [these](#panels) |
-| `see`, `pick` and `act` on a panel | `Saw` and `Picked` without anything in them, `Did` with `Cannot`, and a console line |
+| `see`, `pick`, `act` and `find` on a panel | `Saw` and `Picked` without anything in them and a console line, `Did` with `Cannot`, `Found` with an error |
 | The text that a person selected, as an event | never comes |
 
 Without WebView2, or when `ui` cannot draw with DirectComposition, a widget says `NotSupported`.

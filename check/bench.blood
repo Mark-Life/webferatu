@@ -8,6 +8,8 @@ pub extern service Probe {
     fn strips(window: u64, what: u32) -> u32 = "check_strips"
     /// For Windows: windows of the system that opened since the last call. They are closed.
     fn windows() -> u32 = "check_windows"
+    /// For Linux. 0: megabytes of the helper, 1: processes with pages, 2: processor time of the app and all that it started, in hundredths of a second, 3: how many of them have `text` in their environment.
+    fn linux(window: u64, what: u32, text: [u8]) -> u32 = "check_linux"
     /// For Windows: the timers of two windows at once.
     fn ticks(window: u64) = "check_ticks"
     /// For Windows: the processor time of all browser processes until now, in ms.
@@ -39,6 +41,8 @@ pub extern service Probe {
     fn outline(window: u64, what: u32) -> f32 = "check_outline"
     /// A script in the page that the library does not know of.
     fn does(window: u64, n: u32, script: [u8]) = "check_does"
+    /// How many of these scripts have not ended. What they told is there when they have.
+    fn doing() -> u32 = "check_doing"
     /// 1 when the page can be seen through what is on it.
     fn clear(window: u64, n: u32) -> u32 = "check_clear"
     fn ready(window: u64, n: u32) -> u32 = "check_ready"
@@ -63,6 +67,10 @@ pub extern service Probe {
     fn unseen_process(window: u64) -> u32 = "check_unseen_process"
     fn kill_unseen(window: u64) -> u32 = "check_kill_unseen"
     fn footprint(pid: u32) -> u32 = "check_footprint"
+    /// Begins again to look for the most memory. Above 2 GB in all this program ends.
+    fn measure() = "check_measure"
+    /// The most since then, in MB: 0 of this program, 1 with all that WebKit runs for it.
+    fn most(all: u32) -> u32 = "check_most"
     fn rooms() -> u32 = "check_rooms"
     fn on_screen() -> u32 = "check_on_screen"
     fn dvorak(command: u32) -> u32 = "check_dvorak"
@@ -105,6 +113,12 @@ pub extern service Probe {
     fn catch_menus() -> u32 = "check_catch_menus"
     /// Menus, color windows, and windows of WebKit that hang on this one.
     fn menus(window: u64) -> u32 = "check_menus"
+    /// 1: a menu bar that counts its keys stands there. 0: that of the app again. Gives the count.
+    fn menu_bar(on: u32) -> u32 = "check_menu_bar"
+    /// From now on macOS drags nothing for this program. Gives how often it should have.
+    fn drags() -> u32 = "check_drags"
+    /// Asks the page for a drag in each way that WebKit has. Gives how many macOS would have begun.
+    fn drag_ways(window: u64) -> u32 = "check_drag_ways"
     /// While on, no script for a page gets an answer.
     fn deaf(on: u32) = "check_deaf"
     /// A panel may go to a new page only so many seconds after it was allowed, as on a slow machine.

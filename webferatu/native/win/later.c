@@ -5,7 +5,7 @@ void webferatu_stay(uint64_t window, uint32_t n) { (void)window; (void)n; }
 void webferatu_unselect(uint64_t window, uint32_t n) { (void)window; (void)n; }
 void webferatu_waits(uint64_t window, uint32_t on) { (void)window; (void)on; }
 
-// Looking at a panel, pointing at something in it, and acting in it. What is asked gets its answer: nothing seen, nothing picked, `Cannot`.
+// Looking at a panel, pointing at something in it, acting in it, and looking for words, which comes as an act. What is asked gets its answer: nothing seen, nothing picked, `Cannot`.
 static const char NOT_HERE[] = "webferatu: an agent cannot use a panel on Windows yet";
 void webferatu_see(uint64_t window, uint32_t n, uint32_t ticket) {
     enum { SAYS_NOTHING = 2 };
@@ -24,7 +24,7 @@ void webferatu_act(uint64_t window, uint32_t n, uint32_t ticket, uint32_t read, 
     (void)read; (void)asks; (void)kind; (void)x; (void)y; (void)a; (void)b; (void)text; (void)len;
     enum { CANNOT = 5 };
     Slot *s = wf_find(window, n);
-    if (s) wf_note(s, DID, ticket, CANNOT, 0, 0, NOT_HERE);
+    if (s) wf_note(s, DID, ticket, CANNOT, 0, 0, "webferatu: no act and no search in a panel on Windows yet");
 }
 void webferatu_allow(uint64_t window, uint32_t n, uint32_t ticket, uint32_t yes) { (void)window; (void)n; (void)ticket; (void)yes; }
 void webferatu_hands(uint64_t window, uint32_t n, uint32_t how) { (void)window; (void)n; (void)how; }

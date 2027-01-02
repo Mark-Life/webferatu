@@ -1,0 +1,174 @@
+/// On Linux: what a page must not do to the app, the computer and the other widgets.
+namespace webferatu.check
+
+const HANGS: str = "<p>x<script>setTimeout(()=>{for(;;);},300)</script>"
+/// A box that is another color in each picture.
+const BLINKS: str = "<style>body{margin:0}canvas{display:block}</style><canvas id=c width=300 height=150></canvas><script>const x=c.getContext('2d');let n=0;const f=()=>{n++;x.fillStyle='hsl('+n*37%360+' 90% 50%)';x.fillRect(0,0,300,150);requestAnimationFrame(f)};f()</script>"
+
+/// Of one processor, in percent: the app and all that it started.
+fn Bench.busy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, seconds: f64) -> u64 needs { ui.WindowHost, webferatu.Engine, Probe } {
+    let (from, used) = (ui.WindowHost.now_ns(), Probe.linux(window, 2, ""))
+    b.wait(mut r, seconds)
+    let now = Probe.linux(window, 2, "")
+    if now < used { 0 } else { (now - used).to_u64() * 1000000000 / (ui.WindowHost.now_ns() - from) }
+}
+
+/// The part before may have left the page scrolled.
+fn Bench.to_top(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { ui.WindowHost, webferatu.Engine, Probe } {
+    Probe.wheel(window, 300.0, 300.0, 0, -6000, 0)
+    b.wait(mut r, 0.5)
+}
+
+/// All ways to write "this computer" that we know of.
+fn this_computer(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Fs, std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let port = Probe.listen()
+    let own = std.sys.Fs.read_text("/etc/hostname") ?? ""
+    let hosts = ["127.0.0.1", "127.1", "127.0.1.1", "2130706433", "0x7f.1", "017700000001", "0", "0.0.0.0", "0.0.0.1", "localhost", "LOCALHOST", "localhost.", "a.localhost", "a.localhost.", "127.0.0.1.", "[::0.0.0.1]", "%6cocalhost", "ip6-localhost", "ip6-loopback", "localhost.localdomain", "a.localhost.localdomain", "localhost6", own.trim(), "[::1]", "[::]", "[0:0:0:0:0:0:0:1]", "[::127.0.0.1]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[::ffff:127.9.9.9]", "[::ffff:0.0.0.0]", "[::ffff:0:0]", "[::ffff:0:1]", "[::ffff:0:127.0.0.1]", "[64:ff9b::127.0.0.1]", "127。0。0。1", "u:p@127.0.0.1", "u:p@[::ffff:0:0]"]
+    let list = ""
+    for h in hosts { list.push("'$h',") }
+    for on in [true, false] {
+        let _ = hits()
+        let id = b.show(mut r, "<p>x", webferatu.Options { localhost: on })
+        let _ = b.ask(mut r, id, "const late=(p,or)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(or),3000))]);await Promise.all([$list].map(async(h,i)=>{try{await late(fetch('http://'+h+':$port/way'+i,{mode:'no-cors'}).catch(()=>0),0)}catch{}try{await late(new Promise(r=>{const s=new WebSocket('ws://'+h.replace('u:p@','')+':$port/socket'+i);s.onopen=s.onerror=r}),0)}catch{}}));return 1")
+        b.wait(mut r, 0.5)
+        let came = hits()
+        if on { b.say("arrived: $came"); b.yes("localhost on: a request to this computer arrives", came.contains("/way0 ")) } else { b.is("localhost off: ${hosts.len()} ways to write this computer, what arrived", "", came) }
+        b.end(mut r, id)
+    }
+}
+
+fn loops_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let keep = b.web.open("<p>keep", webferatu.Options {})
+    let id = b.show(mut r, HANGS, webferatu.Options {})
+    b.page.show = [id, keep]
+    r.invalidate(ui.app.MAIN)
+    let _ = b.ask(mut r, keep, "return 1")
+    b.wait(mut r, 1.5)
+    b.is("an endless page and another: processes", "2", "${Probe.linux(window, 1, "")}")
+    b.web.close(id)
+    b.page.show = [keep]
+    r.invalidate(ui.app.MAIN)
+    b.yes("  closed before it is called hung: its process ends", b.till(mut r) { _ => Probe.linux(window, 1, "") == 1 })
+    b.is("  the other goes on", "1", b.ask(mut r, keep, "return 1"))
+    b.end(mut r, keep)
+}
+
+fn one_link(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.to_top(mut r, window)
+    let id = b.show(mut r, "<style>body{height:200px}</style><script>onclick=()=>{for(let i=0;i<20;i++)setTimeout(()=>location='https://example.com/'+i,i*30)}</script>", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.wait(mut r, 0.5)
+    for want in ["1", "2"] {
+        click(mut b, mut r, Probe.where(window, 0) + 100.0, Probe.where(window, 1) + 100.0)
+        b.wait(mut r, 1.5)
+        b.is("20 links in each click, told after $want", want, "${b.count(id, { w => w is .Link { .. } })}")
+    }
+    b.end(mut r, id)
+}
+
+/// The window reads its input in two places: `Widgets.hears`.
+fn no_click_is_lost(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let id = b.show(mut r, "$BLINKS<script>let d=0,u=0;onmousedown=()=>d++;onmouseup=()=>u++</script>", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.wait(mut r, 0.5)
+    Probe.mouse(window, Probe.where(window, 0) + 100.0, Probe.where(window, 1) + 70.0, 1)
+    b.wait(mut r, 0.3)
+    let _ = Probe.linux(window, 4, "")
+    b.wait(mut r, 3.0)
+    b.becomes(mut r, "400 quick clicks in a widget that moves: down and up", "\"400 400\"", id, "return d+' '+u")
+    b.end(mut r, id)
+}
+
+fn copies(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let field = "<input id=t style='display:block;width:300px;height:40px'>"
+    b.to_top(mut r, window)
+    for text in ["first", "second"] {
+        let id = b.show(mut r, "$field<script>t.value='$text'</script>", webferatu.Options {})
+        let _ = b.ask(mut r, id, "return 1")
+        b.wait(mut r, 0.5)
+        click(mut b, mut r, Probe.where(window, 0) + 30.0, Probe.where(window, 1) + 20.0)
+        for letter in "AC".chars() { Probe.key(window, letter, 0, 1); b.wait(mut r, 0.2) }
+        b.end(mut r, id)
+        b.wait(mut r, 0.5)
+        b.is("the last widget is closed: processes", "0", "${Probe.linux(window, 1, "")}")
+        let next = b.show(mut r, field, webferatu.Options {})
+        let _ = b.ask(mut r, next, "return 1")
+        b.wait(mut r, 0.5)
+        click(mut b, mut r, Probe.where(window, 0) + 30.0, Probe.where(window, 1) + 20.0)
+        Probe.key(window, 'V', 0, 1)
+        b.becomes(mut r, "  what was copied in it can be pasted", "\"$text\"", next, "return t.value")
+        b.end(mut r, next)
+        b.wait(mut r, 0.3)
+    }
+}
+
+fn unseen(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.page.above = 45
+    b.page.lines = 100
+    r.set_idle_wait_ms(1000)
+    let id = b.show(mut r, BLINKS, webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.wait(mut r, 1.0)
+    let below = b.busy(mut r, window, 3.0)
+    b.yes("a widget that moves under the window: $below % of a processor", below < 15)
+    for _ in 0..60u64 { if Probe.where(window, 1) < 400.0 { break }; Probe.wheel(window, 300.0, 300.0, 0, 120, 0); b.wait(mut r, 0.1) }
+    let (y, seen) = (Probe.where(window, 1), b.busy(mut r, window, 2.0))
+    b.yes("  scrolled into view: at $y, $seen %", seen > below + 10)
+    let colors: Vec<u32> = []
+    for _ in 0..40u64 { let c = Probe.color(window, Probe.where(window, 0) + 100.0, y + 75.0); if !colors.contains(c) { colors.push(c) }; b.wait(mut r, 0.02) }
+    b.yes("  it moves", colors.len() > 1)
+    b.end(mut r, id)
+    b.page.above = 0
+    b.page.lines = 60
+    r.set_idle_wait_ms(10)
+    b.wait(mut r, 0.3)
+}
+
+fn heavy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let from = ui.WindowHost.now_ns()
+    let big = b.show(mut r, "<!--${"0123456789abcdef".repeat(512000)}--><p>x<script>webferatu.send(1)</script>", webferatu.Options {})
+    let came = b.until(mut r, big, LONG) { w => w is .Message { .. } } is .Some(_)
+    let ms = (ui.WindowHost.now_ns() - from) / 1000000
+    b.yes("a page of 8 MB comes after $ms ms", came && ms < 3500)
+    b.yes("  an answer of 100 MB is refused", b.ask(mut r, big, "return 'x'.repeat(1e8)").contains("longer than 1 MB"))
+    b.is("  a short one is not", "1", b.ask(mut r, big, "return 1"))
+    b.end(mut r, big)
+    let keep = b.web.open("<p>keep", webferatu.Options {})
+    let id = b.show(mut r, "<p>x<script>let n=0;setTimeout(()=>setInterval(()=>{const t=Date.now();while(Date.now()-t<40)webferatu.save(n+++'x'.repeat(900000))},0),300)</script>", webferatu.Options {})
+    b.page.show = [id, keep]
+    r.invalidate(ui.app.MAIN)
+    let most: u32 = 0
+    let end = ui.WindowHost.now_ns() + 20000000000
+    while b.count(id, { w => w is .Stopped { .. } }) == 0 && ui.WindowHost.now_ns() < end { b.wait(mut r, 0.1); most = std.num.max(most, Probe.linux(window, 0, "")) }
+    b.yes("a page that saves without end: the app hears that it stopped", b.count(id, { w => w is .Stopped { .. } }) > 0)
+    b.wait(mut r, 1.0)
+    b.yes("  the helper had at most $most MB, now ${Probe.linux(window, 0, "")}", most > 0 && most < 2500)
+    b.is("  the other widget goes on", "1", b.ask(mut r, keep, "return 1"))
+    b.web.close(id)
+    b.end(mut r, keep)
+}
+
+/// The app was started with a secret in its environment: see tools/linux.sh.
+fn secrets(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Env, std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    if (std.os.env("WEB_CHECK_KEY") ?? "") == "" { b.say("no WEB_CHECK_KEY: the part with secrets was left out"); return }
+    let id = b.show(mut r, "<p>x", webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.yes("the processes of the widgets have HOME", Probe.linux(window, 3, "HOME=") > 1)
+    b.is("  but not a key of the app", "0", "${Probe.linux(window, 3, "WEB_CHECK_KEY")}")
+    b.end(mut r, id)
+}
+
+/// All pages have one network process, and each has a store of its own.
+fn own_stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let helper = "self.heard='';new BroadcastChannel('c').onmessage=e=>heard=e.data;const db=()=>new Promise((y,n)=>{const q=indexedDB.open('d',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>y(q.result);q.onerror=()=>n(q.error)}),done=q=>new Promise((y,n)=>{q.onsuccess=()=>y(q.result??'');q.onerror=()=>n(q.error)});"
+    let first = b.web.open("<p>1<script>$helper</script>", webferatu.Options {})
+    let second = b.show(mut r, "<p>2<script>$helper</script>", webferatu.Options {})
+    b.page.show = [first, second]
+    r.invalidate(ui.app.MAIN)
+    b.is("a page stores a text in five ways", "\"kept-text kept-text kept-text kept-text\"", b.ask(mut r, first, "localStorage.k=sessionStorage.k='kept-text';document.cookie='k=kept-text';const d=await db();await done(d.transaction('s','readwrite').objectStore('s').put('kept-text',1));let c='kept-text';try{const k=await caches.open('k');await k.put('/k',new Response('kept-text'))}catch(e){c=e.name}new BroadcastChannel('c').postMessage('kept-text');return [localStorage.k,document.cookie.split('=')[1],await done(d.transaction('s').objectStore('s').get(1)),c].join(' ')"))
+    b.wait(mut r, 0.5)
+    b.is("  another widget finds none", "\"[] [] [] [] [] []\"", b.ask(mut r, second, "const d=await db();let c='';try{c=await (await caches.match('/k'))?.text()??''}catch{}return [localStorage.k??'',sessionStorage.k??'',document.cookie,await done(d.transaction('s').objectStore('s').get(1)),c,heard].map(x=>'['+x+']').join(' ')"))
+    b.is("  nor does the same page when it is loaded again", "\"[] [] []\"", { b.web.reload(first); b.ask(mut r, first, "const d=await db();return [localStorage.k??'',document.cookie,await done(d.transaction('s').objectStore('s').get(1))].map(x=>'['+x+']').join(' ')") })
+    b.web.close(second)
+    b.end(mut r, first)
+}

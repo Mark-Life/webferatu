@@ -8,7 +8,7 @@
 
 typedef struct { float x, y, w, h; } Rect4;
 typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
-enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, TAKEN, WANTS, PRESSED };
+enum { SIZE = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, TAKEN, WANTS, PRESSED, FOUND };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 
 @class WFSlot;
@@ -111,6 +111,8 @@ enum { CRASHED = 0, HUNG, UNGUARDED };
 @property (nonatomic) NSMutableDictionary<NSNumber *, NSString *> *loads;
 @property (nonatomic) NSMutableDictionary<NSNumber *, id> *frames;
 @property (nonatomic) NSSet *there;
+// WebKit was asked for the frames and has not answered. `ask_again`: since then one more reason came.
+@property (nonatomic) bool asks_frames, ask_again;
 @property (nonatomic) uint64_t traffic;
 // For the keys that its page stores. It ends with the widget, as its store does.
 @property (nonatomic) NSData *secret;

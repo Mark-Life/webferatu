@@ -215,6 +215,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 }
 - (void)webView:(WKWebView *)w didCommitNavigation:(WKNavigation *)n {
     self.ended = false; self.jump = nil; self.coming = nil; self.allowed = 0;
+    self.sought = self.strayed = false;
     self.missing = nil; self.first = self.looks + 1;
     wf_note(self, BEGAN, 0, 0, 0, 0, nil);
     [self page_began];
@@ -235,6 +236,7 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
     self.asking = self.hung = false; self.ended = true;
+    ((WFBrowser *)w).owed = 0;
     if (self.then) { void (^then)(void) = self.then; self.then = nil; then(); return; }
     [self unfocus];
     [self.pointer stop];
@@ -257,6 +259,12 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     wf_note(s, OPENED, self.n, 0, 0, 0, nil);
     return s.page;
 }
+// An empty menu does not open. Later is too late: an open one stops the app.
+- (void)_webView:(WKWebView *)w getContextMenuFromProposedMenu:(NSMenu *)menu forElement:(id)e userInfo:(id)u completionHandler:(void (^)(NSMenu *))answer {
+    bool agent = self.agent_works;
+    if (agent) [self agent_opened];
+    answer(agent ? nil : menu);
+}
 - (void)webViewDidClose:(WKWebView *)w { wf_note(self, CLOSED, 0, 0, 0, 0, nil); }
 
 // For the crypto keys that a page stores. Without an answer WebKit makes one and puts it into the keychain. This one is no secret: who can read the store on disk could read a file with a key too.
@@ -278,6 +286,11 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
     [p evaluateJavaScript:@"1" completionHandler:^(id r, NSError *e) { kept = nil; }];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(LEAVES * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (kept) wf_end_process(kept); kept = nil; self.then = nil; });
 }
+@end
+
+// Since macOS 27.
+@interface NSView (Gestures)
+- (NSDraggingSession *)beginDraggingSessionWithItems:(NSArray<NSDraggingItem *> *)items gesture:(NSGestureRecognizer *)g source:(id<NSDraggingSource>)source;
 @end
 
 @implementation WFBrowser
@@ -307,8 +320,34 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)otherMouseDown:(NSEvent *)e { [self touch]; [super otherMouseDown:e]; }
 - (void)willOpenMenu:(NSMenu *)menu withEvent:(NSEvent *)e {
     [super willOpenMenu:menu withEvent:e];
+    if (self.by_agent) { [menu removeAllItems]; return; }
     for (NSMenuItem *i in menu.itemArray.copy)
         if ([@[@"WKMenuItemIdentifierDownloadImage", @"WKMenuItemIdentifierDownloadLinkedFile", @"WKMenuItemIdentifierDownloadMedia"] containsObject:i.identifier]) [menu removeItem:i];
+}
+- (bool)by_agent { bool yes = self.owed || self.panel.agent_works; if (yes) [self.panel agent_opened]; return yes; }
+// A drag of macOS follows the mouse of the person. So one that an agent began does not start, by none of the ways of WebKit, and the page hears that it is over.
+- (NSDraggingSession *)beginDraggingSessionWithItems:(NSArray<NSDraggingItem *> *)items event:(NSEvent *)e source:(id<NSDraggingSource>)source {
+    if (!self.by_agent) return [super beginDraggingSessionWithItems:items event:e source:source];
+    [self no_drag:source];
+    return (id _Nonnull)nil;
+}
+- (NSDraggingSession *)beginDraggingSessionWithItems:(NSArray<NSDraggingItem *> *)items gesture:(NSGestureRecognizer *)g source:(id<NSDraggingSource>)source {
+    if (!self.by_agent) return [super beginDraggingSessionWithItems:items gesture:g source:source];
+    [self no_drag:source];
+    return (id _Nonnull)nil;
+}
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#pragma clang diagnostic ignored "-Wdeprecated-implementations"
+- (void)dragImage:(NSImage *)image at:(NSPoint)at offset:(NSSize)offset event:(NSEvent *)e pasteboard:(NSPasteboard *)board source:(id)source slideBack:(BOOL)back {
+    if (self.by_agent) [self no_drag:source]; else [super dragImage:image at:at offset:offset event:e pasteboard:board source:source slideBack:back];
+}
+#pragma clang diagnostic pop
+- (void)no_drag:(id)source {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([source respondsToSelector:@selector(draggingSession:endedAtPoint:operation:)]) [source draggingSession:(id _Nonnull)nil endedAtPoint:NSEvent.mouseLocation operation:NSDragOperationNone];
+        else if ([source respondsToSelector:@selector(draggedImage:endedAt:operation:)]) [source draggedImage:(id _Nonnull)nil endedAt:NSEvent.mouseLocation operation:NSDragOperationNone];
+    });
 }
 @end
 
