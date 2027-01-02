@@ -237,11 +237,11 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w {
     self.asking = self.hung = false; self.ended = true;
     ((WFBrowser *)w).owed = 0;
+    w.hidden = YES;
     if (self.then) { void (^then)(void) = self.then; self.then = nil; then(); return; }
     [self unfocus];
     [self.pointer stop];
     [self ends_acting];
-    w.hidden = YES;
     [self page_began];
     wf_note(self, STOPPED, CRASHED, 0, 0, 0, nil);
     [self run_later];

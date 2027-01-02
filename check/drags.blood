@@ -160,10 +160,19 @@ fn sought(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id
         b.is("the person looks for '$text'", want, b.finds(mut r, id, text, toward))
         if !where_to.is_empty() { b.is("  marked", where_to, b.ask(mut r, id, place).replace("\"", "").replace("   ", "  ").replace("  true", "  ").replace("  false", "  ")) }
     }
-    let _ = b.ask(mut r, id, "setTimeout(()=>{const e=Date.now()+7000;while(Date.now()<e);},50);return 1")
+    let _ = b.ask(mut r, id, "setTimeout(()=>{for(;;);},50);return 1")
     b.wait(mut r, 0.3)
-    b.is("  in a page that hangs", "the page does not answer", b.finds(mut r, id, "tea", .Next))
+    let told = b.finds(mut r, id, "tea", .Next)
+    b.yes("  in a page that hangs: $told", told == "the page does not answer" || told == "the page has stopped")
+    b.yes("  the app hears of it", b.till(mut r) { b => b.web.stopped(id) == .Some(webferatu.Why.Hung) })
+    b.web.go(id, .To { address: "$at/held" })
+    b.yes("  another one is on its way", b.till(mut r) { b => b.web.page(id).loading })
+    b.is("  nothing stands there yet", "there is no page", b.finds(mut r, id, "tea", .Next))
+    let one = b.web.act(id, .Scroll { on: .None, right: 0.0, down: 10.0 })
+    b.wait(mut r, 0.3)
+    Probe.site_go_on()
+    b.is("  an agent waits for it", gone("you have not seen this page yet: look first"), b.came(mut r, id, one))
     b.web.go(id, .To { address: "http://127.0.0.1:9/" })
-    let _ = b.till(mut r) { b => b.web.page(id).trouble is .Some(_) }
-    b.is("  where no page is", "there is no page", b.finds(mut r, id, "tea", .Next))
+    b.yes("  one that fails", b.till(mut r) { b => b.web.page(id).trouble is .Some(_) })
+    b.is("  nothing is there", "there is no page", b.finds(mut r, id, "tea", .Next))
 }

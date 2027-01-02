@@ -125,7 +125,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks) {
     if (now - s.person < PERSON) { later(); return; }
     bool waits = a.kind == WAIT;
     if (s.stands_still) { [self end:a how:NOT_READY say:@"the page waits for an answer to its question"]; return; }
-    if (!waits && (s.trouble || s.hidden || s.page.hidden || s.hung)) { [self end:a how:NOT_READY say:s.hidden ? @"the panel is not shown" : @"there is no page"]; return; }
+    if (!waits && (s.trouble || s.hidden || (s.page.hidden && !s.loads_now) || s.hung)) { [self end:a how:NOT_READY say:s.hidden ? @"the panel is not shown" : @"there is no page"]; return; }
     if (!waits && (s.loads_now || !s.page.backForwardList.currentItem)) { if (now - a.began > LOADS) [self end:a how:NOT_READY say:@"the page still loads"]; else later(); return; }
     if (!waits && ![s.page respondsToSelector:NSSelectorFromString(KEEPS)]) { [self end:a how:CANNOT say:@"this macOS would take the keys from the person"]; return; }
     if (!waits && (a.fixed || !a.on.length) && a.read < s.first) { [self end:a how:GONE say:@"you have not seen this page yet: look first"]; return; }
