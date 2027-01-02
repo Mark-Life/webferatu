@@ -38,6 +38,14 @@ static void stop(Slot *s, int why) {
     wf_note(s, STOPPED, why, 0, 0, 0, NULL);
 }
 
+void wf_hangs(Slot *s) {
+    if (s->hung) return;
+    s->hung = true;
+    if (!s->asked) s->asked = GetTickCount64();
+    wf_stop_pointing(s);
+    wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL);
+}
+
 void wf_used(Slot *s) {
     s->active = GetTickCount64();
     if (s->touched) return;
@@ -68,7 +76,7 @@ void wf_watch(Window *w) {
     turn++;
     for (Slot *s = wf_slots(); s; s = s->next) {
         if (s->in != w || !s->ready || s->dead || (s->panel && (s->veiled || wf_goes(s) || wf_stands_still(s)))) continue;
-        if (s->asked) { if (now - s->asked < PATIENCE) continue; if (!s->hung) { s->hung = true; wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); } continue; }
+        if (s->asked) { if (now - s->asked >= PATIENCE) wf_hangs(s); continue; }
         if (now - s->active > 30000 && turn % 12) continue;
         void *w = wf_when(s->life, answered, 0);
         if (!w) continue;
@@ -217,7 +225,7 @@ static void failed(Slot *s, void *sender, void *args, uint32_t data) {
     CALL(args, FAILED_KIND, (void *, int *), &kind);
     if (kind == BROWSER && wf_owns(wf_browser(s), s->process)) wf_environment_gone(wf_browser(s));
     if (kind == BROWSER || kind == PAGE_PROCESS) stop(s, CRASHED);
-    else if (kind == SILENT && !s->hung && !s->dead) { s->hung = true; if (!s->asked) s->asked = GetTickCount64(); wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); }
+    else if (kind == SILENT && !s->dead) wf_hangs(s);
 }
 
 // Rules of the browser for the page and all frames in it, which no script can take back. Without `allow-modals` there is no print panel.

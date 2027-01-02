@@ -5,8 +5,8 @@
 #include <objbase.h>
 #include <stdlib.h>
 
-const IID WF_DCOMP_DEVICE = { 0xc37ea93a, 0xe7aa, 0x450d, { 0xb1, 0x6f, 0x97, 0x46, 0xcb, 0x04, 0x07, 0xf3 } };
-STDAPI DCompositionCreateDevice(void *graphics, REFIID iid, void **device);
+static const IID DESKTOP_DEVICE = { 0x5f4633fe, 0x1e08, 0x4cb8, { 0x8c, 0x75, 0xce, 0x24, 0x33, 0x3f, 0x56, 0x02 } };
+STDAPI DCompositionCreateDevice2(void *graphics, REFIID iid, void **device);
 
 extern void *blood_win_hwnd_for_host(uint64_t host);
 extern void blood_win_wake_ui(void);
@@ -20,6 +20,7 @@ static void *device;
 // It has had a window of `ui`.
 static bool in_app;
 
+void *wf_device(void) { return device; }
 Slot *wf_slots(void) { return slots; }
 Window *wf_window(uint64_t id) { Window *w = windows; while (w && w->id != id) w = w->next; return w; }
 Slot *wf_find(uint64_t window, uint32_t n) { Slot *s = slots; while (s && (s->window != window || s->n != n)) s = s->next; return s; }
@@ -34,7 +35,7 @@ static void without_tree(Window *w) {
 }
 
 static Window *with_tree(uint64_t id, HWND hwnd) {
-    if (!device && FAILED(DCompositionCreateDevice(NULL, &WF_DCOMP_DEVICE, &device))) return NULL;
+    if (!device && FAILED(DCompositionCreateDevice2(NULL, &DESKTOP_DEVICE, &device))) return NULL;
     Window *w = calloc(1, sizeof *w);
     if (!w) return NULL;
     w->id = id; w->hwnd = hwnd;
@@ -124,6 +125,7 @@ void wf_stand(Slot *s) {
     for (int i = 0; i < 8; i++) CALL(s->round, CLIP_CORNERS + 2 * i, (void *, float), (float)(s->radius * dots));
     CALL(s->inner, VISUAL_X, (void *, float), (float)to.left);
     CALL(s->inner, VISUAL_Y, (void *, float), (float)to.top);
+    wf_stand_mark(s);
     // A hidden page does not measure itself. One near the screen stays awake, so it has its picture when it comes in.
     RECT all;
     GetClientRect(s->in->hwnd, &all);
@@ -183,6 +185,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
 }
 
 void wf_end_controller(Slot *s) {
+    wf_forget_mark(s);
     if (s->outer) { CALL(s->in->root, VISUAL_REMOVE, (void *, void *), s->outer); s->in->changed = true; }
     wf_close_page(s);
     wf_commit(s->in);
@@ -199,6 +202,8 @@ static void remove_slot(Slot *s) {
     Window *w = s->in;
     if (w && w->keys == s->life) { w->keys = 0; SetFocus(w->hwnd); }
     if (w && s->outer) { CALL(w->root, VISUAL_REMOVE, (void *, void *), s->outer); w->changed = true; }
+    wf_end_jobs(s);
+    wf_forget_mark(s);
     wf_end(s);
     wf_commit(w);
     RELEASE(s->cut); RELEASE(s->round); RELEASE(s->inner); RELEASE(s->outer);
@@ -240,7 +245,7 @@ void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4
     wf_stand(s);
 }
 
-void webferatu_hide(uint64_t window, uint32_t n) { Slot *s = wf_find(window, n); if (s) hide(s); }
+void webferatu_hide(uint64_t window, uint32_t n) { Slot *s = wf_find(window, n); if (s) { hide(s); wf_stop_pointing(s); } }
 
 void webferatu_settle(uint64_t window, uint32_t nearest, float again) {
     (void)nearest;

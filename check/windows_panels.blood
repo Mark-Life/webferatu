@@ -73,11 +73,31 @@ fn not_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     for act in acts {
         let mine = b.web.act(id, act.clone())
         let did = b.until(mut r, id, LONG) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }
-        b.yes("an agent cannot act yet, and hears that: $act", if did is .Some(w) { "$w".contains("in a panel on Windows yet") } else { false })
+        b.yes("an agent cannot act yet, and hears that: $act", if did is .Some(w) { "$w".contains("no act in a panel on Windows yet") } else { false })
     }
-    b.is("  nobody can look for words yet", "webferatu: no act and no search in a panel on Windows yet", b.finds(mut r, id, "page", .Next))
-    let _ = b.web.see(id)
-    b.yes("  nor see", b.until(mut r, id, LONG) { w => w is .Saw { .. } } is .Some(_))
+}
+
+/// The words of the person, also in a frame of another site: each frame has a search of its own.
+fn finds_on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    let id = b.beside(mut r, "$at/point", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page with a frame of another site", "point", id)
+    b.yes("  the frame is there", if b.sight(mut r, id) is .Some(s) { s.text.contains("Go there") } else { false })
+    let marked = "return String(getSelection())"
+    for (toward, words, want) in [(webferatu.Toward.Next, "there", "\"\""), (.Next, "day", "\"day\""), (.Next, "e", "\"e\"")] {
+        b.is("the person looks for '$words'", "true", b.finds(mut r, id, words, toward))
+        b.is("  marked in the page itself", want, b.ask(mut r, id, marked))
+    }
+    let left = 0u64
+    for _ in 0..40u64 { let _ = b.finds(mut r, id, "e", .Next); if b.ask(mut r, id, marked) == "\"\"" { left += 1 } }
+    b.yes("one after the other goes through the frame and back: $left of 40", left > 1 && left < 30)
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page", "page b", id)
+    sought(mut b, mut r, id, at)
+    b.web.close(id)
+    b.page.side = .None
 }
 
 /// All of a store is on disk when its browser has ended.

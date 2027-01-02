@@ -20,8 +20,6 @@ uint32_t check_page_keys(uint64_t h) { return 0; }
 void check_deaf(uint32_t on) {}
 void check_late(float seconds) {}
 uint32_t check_collect(uint64_t h) { return 0; }
-uint32_t check_pointers(uint64_t h) { return 0; }
-void check_magnify(uint64_t h, float by) {}
 uint32_t check_second_answer(uint64_t h, uint32_t whole) { return 0; }
 void check_plain(const uint8_t *html, size_t len, uint32_t file) {}
 uint32_t check_said(uint8_t *out, size_t len) { return 0; }
@@ -36,8 +34,6 @@ void check_press(uint64_t h, uint32_t n, uint32_t kind) {}
 void check_does(uint64_t h, uint32_t n, const uint8_t *script, size_t len) {}
 uint32_t check_doing(void) { return 0; }
 uint32_t check_clear(uint64_t h, uint32_t n) { return 0; }
-void check_move(uint64_t h, float x, float y) {}
-float check_outline(uint64_t h, uint32_t what) { return -1; }
 uint32_t check_guard_keychain(void) { return 0; }
 uint32_t check_keys_given(void) { return 0; }
 uint32_t check_ready(uint64_t h, uint32_t n) { return 0; }
@@ -73,6 +69,10 @@ uint32_t check_menu_bar(uint32_t on) { return 0; }
 uint32_t check_drags(void) { return 0; }
 uint32_t check_drag_ways(uint64_t h) { return 0; }
 #ifndef _WIN32
+uint32_t check_pointers(uint64_t h) { return 0; }
+void check_magnify(uint64_t h, float by) {}
+void check_move(uint64_t h, float x, float y) {}
+float check_outline(uint64_t h, uint32_t what) { return -1; }
 uint32_t check_panel_browser(uint64_t h, uint32_t what) { return 0; }
 void check_site_go_on(void) {}
 uint32_t check_focus(uint64_t h) { return 0; }

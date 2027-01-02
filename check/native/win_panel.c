@@ -1,5 +1,6 @@
 // Windows: the page of a panel, its process, its keys, and windows that nobody asked for.
 #include "../../webferatu/native/win/panel.h"
+#include <stdio.h>
 #include <winhttp.h>
 #include <stdlib.h>
 #include <string.h>
@@ -182,4 +183,21 @@ uint32_t check_past_proxies(uint64_t h) {
     bool read = p && query && query(p, COMMAND_LINE, &line, sizeof line - sizeof *line.room, NULL) >= 0;
     if (p) CloseHandle(p);
     return read && line.text ? wcsstr(line.text, L"--no-proxy-server") ? 1 : 2 : 0;
+}
+
+// The person who points.
+void check_mouse(uint64_t h, float x, float y, uint32_t kind);
+void check_move(uint64_t h, float x, float y) { check_mouse(h, x, y, 1); }
+uint32_t check_pointers(uint64_t h) { Slot *s = panel(h); return s && s->panel->pointer; }
+float check_outline(uint64_t h, uint32_t what) {
+    Slot *s = panel(h);
+    if (!s || !s->panel->marks) return -1;
+    const float all[] = { s->panel->marked.x, s->panel->marked.y, s->panel->marked.w, s->panel->marked.h };
+    return all[what & 3] * s->zoom;
+}
+void check_magnify(uint64_t h, float by) {
+    wchar_t with[80];
+    Slot *s = panel(h);
+    swprintf(with, 80, L"{\"pageScaleFactor\":%.1f}", by);
+    if (s) wf_tool(s, L"", L"Emulation.setPageScaleFactor", with, NULL, 0);
 }

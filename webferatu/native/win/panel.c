@@ -49,6 +49,7 @@ static void show(Slot *s) {
     s->veiled = !p->alive || p->trouble;
     wf_stand(s);
     wf_commit(s->in);
+    if (s->veiled) wf_stop_pointing(s);
     if (s->veiled && s->in->keys == s->life) wf_let_go(s);
     if (p->shown == !s->veiled) return;
     p->shown = !s->veiled;
@@ -209,6 +210,10 @@ static void comes(Slot *s, void *sender, void *args, uint32_t data) {
     if (error) { show(s); return; }
     set(&p->coming, NULL);
     set(&p->here, wf_take(s->view, VIEW_SOURCE));
+    p->first = p->looks + 1;
+    wf_forget_search(s);
+    wf_forget_missing(s);
+    wf_know_page(s);
     wf_note(s, BEGAN, 0, 0, 0, 0, NULL);
     wf_page_began(s);
     clear(s);
@@ -331,7 +336,7 @@ static void wants_window(Slot *s, void *sender, void *args, uint32_t data) {
     wf_environment(c);
 }
 
-static void closed(Slot *s) { wf_end_controller(s); s->panel->open = s->asked_for = s->ready = false; }
+static void closed(Slot *s) { wf_end_controller(s); wf_forget_frames(s); wf_forget_loads(s); s->panel->open = s->asked_for = s->ready = false; }
 
 static void broke(Slot *s, void *sender, void *args, uint32_t data) {
     enum { BROWSER, PAGE_PROCESS, SILENT };
@@ -339,7 +344,7 @@ static void broke(Slot *s, void *sender, void *args, uint32_t data) {
     Panel *p = s->panel;
     int kind = -1;
     CALL(args, FAILED_KIND, (void *, int *), &kind);
-    if (kind == SILENT && !s->hung && !wf_stands_still(s)) { s->hung = true; if (!s->asked) s->asked = GetTickCount64(); wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); }
+    if (kind == SILENT && !wf_stands_still(s)) wf_hangs(s);
     if (kind != BROWSER && kind != PAGE_PROCESS) return;
     if (kind == BROWSER) { wf_environment_gone(s->kind); wf_browser_ended(s); wf_files_break(s); closed(s); }
     s->asked = 0; s->hung = false;
@@ -454,6 +459,8 @@ bool wf_panel_ends(Slot *s) {
     wf_ends_asking(s);
     wf_stop_files(s);
     wf_forget_choosers(s);
+    wf_forget_frames(s);
+    wf_forget_search(s);
     return last;
 }
 
