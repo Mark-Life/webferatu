@@ -32,12 +32,13 @@ static BOOL CALLBACK see_one(HWND w, LPARAM with) {
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, of);
     if (p) { QueryFullProcessImageNameW(p, 0, file, &size); CloseHandle(p); }
     bool menu = !with && (!wcscmp(kind, L"#32768") || (wcsstr(file, L"msedgewebview2") && wcscmp(kind, L"tooltips_class32") && wcscmp(kind, L"SysDragImage")));
-    // What holds a page is there all the time, and is no popup.
+    // What holds a page is there all the time: nothing is drawn in it.
+    enum { HOLDS_A_PAGE = WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW };
     LONG style = GetWindowLongW(w, GWL_STYLE), more = GetWindowLongW(w, GWL_EXSTYLE);
     RECT r = { 0 };
     GetWindowRect(w, &r);
+    menu = menu && (more & HOLDS_A_PAGE) != HOLDS_A_PAGE;
     if (menu) { printf("       a window of the browser: %ls %lx %lx, %ld %ld %ld %ld\n", kind, style, more, r.left, r.top, r.right, r.bottom); fflush(stdout); }
-    menu = menu && style & WS_POPUP;
     if (count < MOST) { all[count].w = w; all[count++].at = menu ? GetTickCount64() : 0; }
     if (menu) InterlockedIncrement(&opened);
     return TRUE;
