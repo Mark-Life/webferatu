@@ -45,7 +45,7 @@ your app                                     helper: your program, started a sec
 
 - **Without `bwrap` there is no sandbox.** Widgets go on, and the console of the first one gets this line: `webferatu: this system has no bwrap that works, so pages run without the sandbox of WebKit`. A page still cannot read files or leave its place. But one that breaks WebKit itself can then do all that the user can. Some systems forbid such sandboxes even when `bwrap` is installed: this is tried once, and the same line comes.
 - The helper gets only the part of your app's environment that GTK, WebKit and the drivers need: the screen, `HOME`, `PATH`, language, fonts, proxy and the like. So an API key there does not reach the pages. An address of a proxy with a password in it does.
-- `localhost: false` also covers the names that `/etc/hosts` gives to this computer, such as `ip6-localhost`, and its own name.
+- `localhost: false` also covers the names that `/etc/hosts` gives to this computer, such as `ip6-localhost`, `localhost.localdomain`, and its own name.
 - All widgets share one network process. What a page stores is its own, in memory only.
 - A page that talks faster than it can be read is ended when the helper needs more than 1 GB: `Stopped { why: .Crashed }`, and an error in its console. Above 3 GB the helper ends, and all widgets of the window are told `Crashed`.
 
@@ -113,4 +113,4 @@ webferatu-check FOLDER            all, in a window of an X server, with real mou
 webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, missing, spellings, ends, clicks, copies, unseen, heavy, secrets or apart
 ```
 
-`tools/linux.sh PROGRAM` runs all of it with `xvfb-run` and `openbox`, without a screen. The gate on GitHub does so too. All of it passed on Debian 13 (WebKitGTK 2.54.3) and twice on Ubuntu 26.04 (2.52.6).
+`tools/linux.sh PROGRAM` runs all of it with `xvfb-run` and `openbox`, without a screen. The gate on GitHub does so too. All of it passed on Debian 13 (WebKitGTK 2.54.3) and on Ubuntu 26.04 (2.52.6).

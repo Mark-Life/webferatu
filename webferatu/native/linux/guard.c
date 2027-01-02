@@ -14,7 +14,7 @@
 static const char NOTHING[] = "[" BLOCK(".*") "]";
 // No server on this computer is asked for the page itself.
 static const char NOT_ITSELF[] = "[" HOST("webferatu\\\\.localhost") "]";
-static const char NOT_LOCAL[] = "[" HOST("localhost") "," HOST("[^/:]*\\\\.localhost") "," HOST("127\\\\.[0-9.]+") "," HOST("0\\\\.[0-9.]+") "," HOST("\\\\[::1?\\\\]") "," HOST("\\\\[::ffff:7f[0-9a-f:]+\\\\]") "," HOST("\\\\[::ffff:0:[0-9a-f]+\\\\]") "," HOST("\\\\[::ffff:[0-9a-f][0-9a-f]?:[0-9a-f]+\\\\]");
+static const char NOT_LOCAL[] = "[" HOST("localhost") "," HOST("[^/:]*\\\\.localhost") "," HOST("localhost\\\\.localdomain") "," HOST("[^/:]*\\\\.localhost\\\\.localdomain") "," HOST("localhost[46]") "," HOST("localhost[46]\\\\.localdomain[46]") "," HOST("127\\\\.[0-9.]+") "," HOST("0\\\\.[0-9.]+") "," HOST("\\\\[::1?\\\\]") "," HOST("\\\\[::ffff:7f[0-9a-f:]+\\\\]") "," HOST("\\\\[::ffff:0:[0-9a-f]+\\\\]") "," HOST("\\\\[::ffff:[0-9a-f][0-9a-f]?:[0-9a-f]+\\\\]");
 
 // A name as a rule, or nothing when it has an odd letter in it.
 static void add_name(char *rules, size_t room, const char *name) {
@@ -29,7 +29,7 @@ static void add_name(char *rules, size_t room, const char *name) {
     if (at) snprintf(rules + have, room - have, "," BLOCK("^[a-z]+://([^/@]*@)?%s\\\\.?[:/]"), plain);
 }
 
-// Debian gives ::1 the name ip6-localhost too, and this computer its own name at 127.0.1.1: /etc/hosts tells.
+// systemd knows localhost.localdomain by itself. Debian gives ::1 the name ip6-localhost too, and this computer its own name at 127.0.1.1: /etc/hosts tells.
 static const char *not_local(void) {
     static char rules[65536];
     if (*rules) return rules;
