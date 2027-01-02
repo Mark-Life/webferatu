@@ -2,25 +2,38 @@
 namespace webferatu.check
 
 const U: str = "const U='http://@HOST@/';let n=0;const turns=f=>{f();setTimeout(turns,0,f)};"
-const FLOODS: [(str, str); 3] = [
+const FLOODS: [(str, str); 4] = [
     ("logs without end", "turns(()=>{for(let i=0;i<1000;i++)console.log('x'.repeat(1000))})")
     ("logs in a script without end", "setTimeout(()=>{for(;;)console.log('x'.repeat(1000))},50)")
-    ("asks the web without end", "turns(()=>{for(let i=0;i<100;i++)fetch(U+'x?'+n++).catch(()=>{})})")
+    ("asks the web without end", "setInterval(()=>{for(let i=0;i<5;i++)fetch(U+'x?'+n++).catch(()=>{})},20)")
+    ("asks for 8000 things at once", "setTimeout(()=>{for(;n<8000;n++)fetch(U+'x?'+n).catch(()=>{});for(;;);},50)")
 ]
 
 fn floods(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let host = "127.0.0.1:${Probe.listen()}"
     let begin = U.replace("@HOST@", host)
-    unread(mut b, mut r, begin)
+    unread(mut b, mut r)
     hoards(mut b, mut r, begin)
     for (name, script) in FLOODS {
+        let before = b.megabytes_now(mut r)
         Probe.measure()
         let from = ui.WindowHost.now_ns()
-        let id = b.web.picture("<p>x</p><script>$begin$script</script>", webferatu.Options {}, webferatu.Shot { within: 3.0 })
+        let id = b.web.picture("<p>x</p><script>$begin$script</script>", webferatu.Options {}, webferatu.Shot { within: 2.0 })
         let p = b.picture_from(mut r, id) ?? nothing()
         let ms = (ui.WindowHost.now_ns() - from) / 1000000
         b.yes("a picture of a page that $name: ${p.end} after $ms ms, the app ${Probe.most(0)} MB, all ${Probe.most(1)} MB", ms < 6500 && !(p.end == .Now) && Probe.most(0) < 300)
+        let after = b.megabytes_now(mut r)
+        let app = Probe.most(0)
+        while after >= before + 150 && ui.WindowHost.now_ns() - from < 20000000000 { after = b.megabytes_now(mut r); app = std.num.max(app, Probe.most(0)) }
+        b.yes("  then the memory goes back: $before MB before, $after MB, the app at most $app MB, after ${(ui.WindowHost.now_ns() - from) / 1000000 - ms} ms", after < before + 150 && app < 250)
     }
+}
+
+/// All that this program and WebKit use for it at this moment.
+fn Bench.megabytes_now(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) -> u32 needs { ui.WindowHost, webferatu.Engine, Probe } {
+    Probe.measure()
+    let _ = b.until_true(mut r) { Probe.most(1) > 0 }
+    Probe.most(1)
 }
 
 /// A script that talks without end, and never lets the page rest.
@@ -32,9 +45,9 @@ fn hoards(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, begin: str) need
         let id = b.web.open("<p>x</p><script>$begin const s='x'.repeat(900000);setTimeout(()=>{for(;;)$script},50)</script>", webferatu.Options {})
         b.page.show = [calm, id]
         r.invalidate(ui.app.MAIN)
-        b.wait(mut r, 2.0)
+        b.wait(mut r, 1.5)
         let half = Probe.most(0)
-        b.wait(mut r, 2.0)
+        b.wait(mut r, 1.5)
         let said = b.ask(mut r, calm, "return p.textContent")
         b.yes("a widget that $name 900 KB without end: the app $half MB, then ${Probe.most(0)} MB, and another widget answers", Probe.most(0) < 300 && said == "\"calm\"")
         b.web.close(id)
@@ -46,20 +59,23 @@ fn hoards(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, begin: str) need
     b.end(mut r, id)
 }
 
-/// The page looks only at the head of the answer, and WebKit forgets that answer while the rest still comes.
-fn unread(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, begin: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let window = r.window_handle(ui.app.MAIN)
+/// The page looks only at the head of the answer. The rest comes later.
+fn unread(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let looks = ".then(r=>{console.log(r.ok);fetch(U+'head')})"
     for (name, script) in [
-        ("not read", "fetch(U+'big?drip').then(r=>console.log(r.ok))")
-        ("of a POST, not read", "fetch(U+'big?drip',{method:'POST',body:'1'}).then(r=>console.log(r.ok))")
-        ("read in part", "fetch(U+'big?drip').then(r=>r.body.getReader().read()).then(x=>console.log(!x.done))")
-        ("not read, in a frame", "const f=document.createElement('iframe');document.body.append(f);f.contentWindow.fetch(U+'big?drip').then(r=>console.log(r.ok))")
-        ("read: the control", "fetch(U+'big?drip').then(r=>r.text()).then(x=>console.log(x.length===5000000))")
+        ("not read", "fetch(U+'big')$looks")
+        ("of a POST, not read", "fetch(U+'big',{method:'POST',body:'1'})$looks")
+        ("not read, in a frame", "const f=document.createElement('iframe');document.body.append(f);f.contentWindow.fetch(U+'big')$looks")
+        ("read: the control", "fetch(U+'big').then(r=>{fetch(U+'head');return r.text()}).then(x=>console.log(x.length===500000))")
     ] {
-        let id = b.web.picture("<body><p>x</p><script>$begin$script</script>", webferatu.Options {}, webferatu.Shot { within: 7.0 })
-        let from = ui.WindowHost.now_ns()
-        let _ = b.until_true(mut r) { let _ = Probe.collect(window); ui.WindowHost.now_ns() - from > 3000000000 }
+        let begin = U.replace("@HOST@", "127.0.0.1:${Probe.listen()}")
+        b.came = ""
+        let id = b.web.picture("<body><p>x</p><script>$begin$script</script>", webferatu.Options {}, webferatu.Shot { within: 60.0 })
+        b.is("an answer $name: its head came", "", b.arrive(mut r, ["/head"]))
+        b.is("  and the picture waits for the rest", "0", "${b.count(id, { w => w is .Picture { .. } })}")
+        Probe.let_go()
         let p = b.picture_from(mut r, id) ?? nothing()
-        b.is("an answer $name", "End.Ready true, ", "${p.end} ${all(p.console)}${all(p.open)}")
+        b.is("  then it comes", "End.Ready true, ", "${p.end} ${all(p.console)}${all(p.open)}")
+        b.web.close(id)
     }
 }

@@ -40,8 +40,9 @@ static void *answer(void *arg) {
     if (strstr(path, "never")) sleep(60);
     // This one waits for `check_let_go`.
     if (strstr(path, "hold")) for (int i = 0; i < 3000 && !free_now; i++) usleep(10000);
-    if (n) dprintf(c, "HTTP/1.1 %s\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strstr(path, "gone") ? "404 Not Found" : "200 OK", type, strstr(path, "big") ? (size_t)5000000 : strlen(body), body);
-    if (n && strstr(path, "big")) { static char some[50000]; memset(some, ' ', sizeof some); for (int i = 0; i < 100 && write(c, some, sizeof some) > 0; i++) if (strstr(path, "drip")) usleep(20000); }
+    if (n) dprintf(c, "HTTP/1.1 %s\r\nContent-Type: %s\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strstr(path, "gone") ? "404 Not Found" : "200 OK", type, strstr(path, "big") ? (size_t)500000 : strlen(body), body);
+    // One part, and the rest after `check_let_go`.
+    if (n && strstr(path, "big")) { char some[10000]; memset(some, ' ', sizeof some); for (int i = 0; i < 50 && write(c, some, sizeof some) > 0; i++) for (int k = 0; !i && k < 3000 && !free_now; k++) usleep(10000); }
     close(c);
     return NULL;
 }
@@ -73,8 +74,9 @@ uint32_t check_proxy_port(void) {
     return ntohs(a.sin_port);
 }
 
-// The port, for TCP and UDP. 0: none.
+// The port, for TCP and UDP. 0: none. From now on requests wait for `check_let_go` again.
 uint32_t check_listen(void) {
+    free_now = 0;
     struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; socklen_t l = sizeof a; pthread_t t;
     struct sockaddr_in6 b = { .sin6_family = AF_INET6, .sin6_addr = IN6ADDR_LOOPBACK_INIT };
     int s = socket(AF_INET, SOCK_STREAM, 0), six = socket(AF_INET6, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);

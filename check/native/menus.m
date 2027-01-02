@@ -5,7 +5,6 @@
 #include <stdint.h>
 #include <stdio.h>
 WKWebView *check_page(uint64_t h);
-NSArray *wf_slots(uint64_t window);
 static uint32_t opened;
 // It is not shown, but tells that it will, as the real one does.
 static void popover(id k, SEL s, NSRect r, NSView *v, NSRectEdge e) { opened++; [NSNotificationCenter.defaultCenter postNotificationName:NSPopoverWillShowNotification object:k]; }
@@ -47,7 +46,7 @@ void check_late(float seconds) {
 }
 // WebKit forgets all objects of its pages that nobody holds any more. 0: this one cannot be told to.
 uint32_t check_collect(uint64_t h) {
-    SEL collect = NSSelectorFromString(@"_garbageCollectJavaScriptObjectsForTesting"); WKWebView *p = check_page(h) ?: [wf_slots(h ^ 1ull << 63).firstObject valueForKey:@"page"]; id pool = p.configuration.processPool;
+    SEL collect = NSSelectorFromString(@"_garbageCollectJavaScriptObjectsForTesting"); id pool = check_page(h).configuration.processPool;
     if (![pool respondsToSelector:collect]) return 0;
     ((void (*)(id, SEL))[pool methodForSelector:collect])(pool, collect);
     return 1;

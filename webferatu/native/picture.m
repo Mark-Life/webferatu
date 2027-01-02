@@ -190,8 +190,13 @@ static void add_frames(id node, NSMutableSet *all) {
 @end
 void wf_forget_frames(WFSlot *s) {
     SEL get = NSSelectorFromString(@"_frames:");
-    if (!s.loads.count || ![s.page respondsToSelector:get]) return;
+    if (!s.loads.count || s.dead || ![s.page respondsToSelector:get]) return;
+    // A page can ask the web for thousands of things at once. One question for each would fill the memory of the app.
+    if (s.asks_frames) { s.ask_again = true; return; }
+    s.asks_frames = true; s.ask_again = false;
     ((void (*)(id, SEL, void (^)(id)))[s.page methodForSelector:get])(s.page, get, ^(id root) {
+        s.asks_frames = false;
+        if (s.dead || !s.page) return;
         NSMutableSet *now = [NSMutableSet new];
         add_frames(root, now);
         for (NSNumber *n in s.frames.allKeys) {
@@ -200,6 +205,7 @@ void wf_forget_frames(WFSlot *s) {
             s.traffic++;
         }
         s.there = now;
+        if (s.ask_again) wf_forget_frames(s);
     });
 }
 void wf_follow_loads(WFSlot *s) {
