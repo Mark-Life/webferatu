@@ -1,5 +1,6 @@
 // Windows: the page of a panel, its process, its keys, and windows that nobody asked for.
 #include "../../webferatu/native/win/panel.h"
+#include <stdio.h>
 #include <winhttp.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,6 +136,9 @@ uint32_t check_camera(uint64_t h) {
     return said;
 }
 
+// Else the check itself would wait for good when the app hears nothing any more.
+void blood_win_wake_ui(void);
+static void CALLBACK wakes(HWND w, UINT m, UINT_PTR id, DWORD t) { (void)w; (void)m; (void)id; (void)t; blood_win_wake_ui(); }
 uint32_t check_panel_browser(uint64_t h, uint32_t what) {
     enum { BROWSER = 37, ENDS = 0, OTHER = 2 };
     uint32_t id = 0;
@@ -144,6 +148,8 @@ uint32_t check_panel_browser(uint64_t h, uint32_t what) {
     if (what == OTHER) { wf_environment_other(s); return 1; }
     HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_SUSPEND_RESUME, FALSE, id);
     LONG (NTAPI *still)(HANDLE) = (void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSuspendProcess");
+    static UINT_PTR clock;
+    if (!clock) clock = SetTimer(NULL, 0, 1000, wakes);
     bool good = p && (what == ENDS ? TerminateProcess(p, 1) : still && still(p) >= 0);
     if (p) CloseHandle(p);
     return good;
@@ -182,4 +188,21 @@ uint32_t check_past_proxies(uint64_t h) {
     bool read = p && query && query(p, COMMAND_LINE, &line, sizeof line - sizeof *line.room, NULL) >= 0;
     if (p) CloseHandle(p);
     return read && line.text ? wcsstr(line.text, L"--no-proxy-server") ? 1 : 2 : 0;
+}
+
+// The person who points.
+void check_mouse(uint64_t h, float x, float y, uint32_t kind);
+void check_move(uint64_t h, float x, float y) { check_mouse(h, x, y, 1); }
+uint32_t check_pointers(uint64_t h) { Slot *s = panel(h); return s && s->panel->pointer; }
+float check_outline(uint64_t h, uint32_t what) {
+    Slot *s = panel(h);
+    if (!s || !s->panel->marks) return -1;
+    const float all[] = { s->panel->marked.x, s->panel->marked.y, s->panel->marked.w, s->panel->marked.h };
+    return all[what & 3] * s->zoom;
+}
+void check_magnify(uint64_t h, float by) {
+    wchar_t with[80];
+    Slot *s = panel(h);
+    swprintf(with, 80, L"{\"pageScaleFactor\":%.1f}", by);
+    if (s) wf_tool(s, L"", L"Emulation.setPageScaleFactor", with, NULL, 0);
 }

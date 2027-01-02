@@ -28,9 +28,16 @@ static void move_over(Window *w, Slot *s) {
     if (life == w->over) return;
     Slot *before = wf_living(w->over);
     w->over = life;
-    if (before) give(before, WM_MOUSELEAVE, 0, 0, (POINT){ 0, 0 });
+    if (before && !wf_point_mouse(before, WM_MOUSELEAVE, 0, 0, 0)) give(before, WM_MOUSELEAVE, 0, 0, (POINT){ 0, 0 });
     // For `ui` the pointer has left the window: nothing stays lit.
     if (s) DefSubclassProc(w->hwnd, WM_MOUSELEAVE, 0, 0);
+}
+
+void wf_left_unseen(Slot *s) { if (s->in->over != s->life) give(s, WM_MOUSELEAVE, 0, 0, (POINT){ 0, 0 }); }
+
+// A button that was pressed before the person pointed belongs to the page.
+static bool pointed(Window *w, Slot *s, UINT m, WPARAM wp, POINT p) {
+    return s && s->scale && w->pressed != s->life && wf_point_mouse(s, m, wp, (float)((p.x - s->bounds.left) / s->scale), (float)((p.y - s->bounds.top) / s->scale));
 }
 
 static void take_keys(Window *w, Slot *s) {
@@ -61,6 +68,7 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             if (!s) return false;
             TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, w->hwnd, 0 };
             TrackMouseEvent(&t);
+            if (pointed(w, s, m, wp, p)) return true;
             give(s, m, wp, 0, p);
             return true;
         }
@@ -68,6 +76,7 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             Slot *s = held ? held : ours ? NULL : under(w, p);
             if (!s) { if (GetFocus() != w->hwnd) SetFocus(w->hwnd); w->keys = 0; return false; }
             move_over(w, s);
+            if (pointed(w, s, m, wp, p)) return true;
             w->pressed = s->life;
             SetCapture(w->hwnd);
             take_keys(w, s);
@@ -77,7 +86,7 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             return true;
         }
         case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP:
-            if (!held) return false;
+            if (!held) return !ours && pointed(w, under(w, p), m, wp, p);
             // Else one click could open two windows of a panel.
             if (!held->panel) held->clicked = GetTickCount64();
             if (!(wp & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON))) { w->pressed = 0; ReleaseCapture(); }
@@ -89,6 +98,7 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
             if (!s || !s->panel) return false;
             s->active = GetTickCount64();
             give(s, m, wp, (uint32_t)(int32_t)(short)HIWORD(wp), p);
+            pointed(w, s, m, wp, p);
             return true;
         }
         // Up and down scrolls the page of Blood. Sideways goes to the widget if it is wider than its place.
@@ -104,17 +114,28 @@ static bool mouse(Window *w, UINT m, WPARAM wp, LPARAM lp) {
     }
 }
 
+// The key that ends the pointing, until it is up again, is nobody else's.
+static bool escapes(Window *w, UINT m, WPARAM wp) {
+    static bool taken;
+    if (wp != VK_ESCAPE || (m != WM_KEYDOWN && m != WM_KEYUP && m != WM_CHAR)) return false;
+    if (m == WM_KEYDOWN) { taken = wf_escape_pointing(w); return taken; }
+    bool mine = taken;
+    if (m == WM_KEYUP) taken = false;
+    return mine;
+}
+
 LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data) {
     (void)id;
     Window *w = wf_window((uint64_t)data);
     if (!w) return DefSubclassProc(hwnd, m, wp, lp);
+    if (escapes(w, m, wp)) return 0;
     switch (m) {
         case WM_MOUSELEAVE: move_over(w, NULL); break;
         case WM_CAPTURECHANGED: w->pressed = 0; break;
         case WM_SETCURSOR: {
             Slot *s = LOWORD(lp) == HTCLIENT ? wf_living(w->over) : NULL;
-            HCURSOR c = NULL;
-            if (s && s->composition) CALL(s->composition, COMPOSITION_CURSOR, (void *, HCURSOR *), &c);
+            HCURSOR c = s && wf_points(s) ? LoadCursorW(NULL, IDC_CROSS) : NULL;
+            if (!c && s && s->composition) CALL(s->composition, COMPOSITION_CURSOR, (void *, HCURSOR *), &c);
             if (c) { SetCursor(c); return TRUE; }
             break;
         }
@@ -135,7 +156,7 @@ LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, D
 static void cursor_changed(Slot *s, void *sender, void *args, uint32_t data) {
     (void)args; (void)data;
     HCURSOR c = NULL;
-    if (s->in->over != s->life) return;
+    if (s->in->over != s->life || wf_points(s)) return;
     CALL(sender, COMPOSITION_CURSOR, (void *, HCURSOR *), &c);
     SetCursor(c);
 }
@@ -163,11 +184,12 @@ bool wf_shortcut(Slot *s, UINT code, UINT scan, bool shift) {
 
 static void key_pressed(Slot *s, void *sender, void *args, uint32_t data) {
     (void)sender; (void)data;
-    enum { DOWN = 0 };
+    enum { DOWN = 0, UP };
     int kind = -1; UINT code = 0; INT more = 0;
     CALL(args, KEY_KIND, (void *, int *), &kind);
     CALL(args, KEY_CODE, (void *, UINT *), &code);
     CALL(args, KEY_LPARAM, (void *, INT *), &more);
+    if (kind <= UP && escapes(s->in, kind == DOWN ? WM_KEYDOWN : WM_KEYUP, code)) { CALL(args, KEY_HANDLED, (void *, BOOL), TRUE); return; }
     if (kind != DOWN) return;
     wf_used(s);
     s->clicked = s->panel ? GetTickCount64() : s->clicked;

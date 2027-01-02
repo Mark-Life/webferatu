@@ -1,6 +1,7 @@
 // Reads what the tools of the browser tell. Texts in it come from the page, so a name counts only where it belongs.
 #include "win.h"
 #include <stdlib.h>
+#include <wchar.h>
 #include <wctype.h>
 
 static const wchar_t *past_text(const wchar_t *c) {
@@ -34,6 +35,23 @@ const wchar_t *wf_member(const wchar_t *o, const wchar_t *name) {
         o = past(o);
         if (*o != ',') return NULL;
     }
+}
+
+const wchar_t *wf_first(const wchar_t *v) {
+    if (!v || *v != '[') return NULL;
+    for (v++; iswspace(*v);) v++;
+    return *v && *v != ']' ? v : NULL;
+}
+const wchar_t *wf_next(const wchar_t *v) {
+    if (!v || *(v = past(v)) != ',') return NULL;
+    for (v++; iswspace(*v);) v++;
+    return v;
+}
+wchar_t *wf_value(const wchar_t *v) {
+    size_t len = v ? (size_t)(past(v) - v) : 0;
+    wchar_t *out = len ? calloc(len + 1, sizeof *out) : NULL;
+    if (out) wmemcpy(out, v, len);
+    return out;
 }
 
 static wchar_t plain(wchar_t c) { return c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c == 'b' ? '\b' : c == 'f' ? '\f' : c; }

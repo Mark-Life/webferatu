@@ -72,12 +72,25 @@ uint32_t check_kill_unseen(uint64_t h) {
 uint32_t check_browser(void) { for (Slot *s = wf_slots(); s; s = s->next) if (!s->room) return s->process; return 0; }
 
 static uint64_t ms(FILETIME t) { return ((uint64_t)t.dwHighDateTime << 32 | t.dwLowDateTime) / 10000; }
+// Another check can run beside this one, with browsers of its own.
+static bool ours(DWORD id) {
+    enum { DEEP = 4 };
+    HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    for (int i = 0; i < DEEP && id && id != GetCurrentProcessId(); i++) {
+        PROCESSENTRY32W e = { .dwSize = sizeof e };
+        DWORD parent = 0;
+        for (BOOL more = Process32FirstW(list, &e); more && !parent; more = Process32NextW(list, &e)) if (e.th32ProcessID == id) parent = e.th32ParentProcessID;
+        id = parent;
+    }
+    CloseHandle(list);
+    return id == GetCurrentProcessId();
+}
 uint32_t check_busy(void) {
     uint64_t all = 0;
     PROCESSENTRY32W e = { .dwSize = sizeof e };
     HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     for (BOOL more = Process32FirstW(list, &e); more; more = Process32NextW(list, &e)) {
-        if (_wcsicmp(e.szExeFile, L"msedgewebview2.exe")) continue;
+        if (_wcsicmp(e.szExeFile, L"msedgewebview2.exe") || !ours(e.th32ProcessID)) continue;
         HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
         FILETIME made, ended, kernel, user;
         if (p && GetProcessTimes(p, &made, &ended, &kernel, &user)) all += ms(kernel) + ms(user);
@@ -96,7 +109,7 @@ static BOOL CALLBACK count_one(HWND w, LPARAM p) {
     if (!IsWindowVisible(w) || !GetWindowRect(w, &r) || !IntersectRect(&r, &r, &all)) return TRUE;
     GetWindowThreadProcessId(w, &of);
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, of);
-    if (h && QueryFullProcessImageNameW(h, 0, name, &size) && StrStrIW(name, L"msedgewebview2.exe")) ++*(uint32_t *)p;
+    if (h && QueryFullProcessImageNameW(h, 0, name, &size) && StrStrIW(name, L"msedgewebview2.exe") && ours(of)) ++*(uint32_t *)p;
     if (h) CloseHandle(h);
     return TRUE;
 }

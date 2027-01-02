@@ -25,7 +25,8 @@ fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     b.seen.clear()
     b.web.pick(id, true)
     b.wait(mut r, 0.1)
-    Probe.move_to(window, 430.0, 20.0)
+    // The mouse is there already, and Windows tells only of one that moves.
+    for x in [440.0f32, 430.0] { Probe.move_to(window, x, 20.0); b.wait(mut r, 0.05) }
     b.yes("the frame is around the first", b.until_true(mut r) { Probe.outline(window, 2) == 200.0 })
     let _ = b.ask(mut r, id, "one.style.top='60px';two.style.top='0';two.style.width='100px';return 1")
     for kind in [0u32, 2] { Probe.button(window, 430.0, 20.0, kind); b.wait(mut r, 0.05) }
@@ -66,7 +67,9 @@ fn aim(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Std
     b.web.pick(id, true)
     b.wait(mut r, 0.1)
     b.seen.clear()
-    let _ = b.web.run(id, "const t=Date.now();while(Date.now()-t<7000);")
+    // On Windows each page is asked only every 5 seconds.
+    let long = if Probe.mac() == 2 { 14000u32 } else { 7000u32 }
+    let _ = b.web.run(id, "const t=Date.now(),end=t+$long;while(Date.now()<end);")
     if b.sight(mut r, id) is .Some(s) { b.yes("a page that does not answer: that is said", s.silent && s.text.is_empty()) } else { b.yes("an answer for it", false) }
     b.yes("  it hangs, and the picker goes", b.until(mut r, id, LONG) { w => w == .Stopped { why: .Hung } } is .Some(_) && b.until_true(mut r) { Probe.pointers(window) == 0 })
     b.is("  which is told once", "1", "${b.count(id) { w => w is .Picked { .. } }}")

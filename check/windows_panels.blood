@@ -60,10 +60,33 @@ fn opens_nothing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfe
     let _ = b.ask(mut r, id, "document.body.innerHTML='<iframe style=\"position:fixed;inset:0;width:100%;height:100%;border:0\"></iframe>';const f=document.querySelector('iframe');await new Promise(d=>{f.onload=d;f.src='$far/file'})")
     b.press(mut r)
     if b.question(mut r, id) is .Some(a) { b.is("a field for files in a frame of another site asks the app", "$far ${webferatu.Ask.Files { many: false, folders: false }}", "${a.by} ${a.ask}"); b.web.reply(a.question, .No) } else { b.yes("a field for files in a frame of another site asks the app", false) }
+    ad_asks(mut b, mut r, id, far)
     let _ = b.ask(mut r, id, "document.body.innerHTML='<a style=\"position:fixed;inset:0\">x</a>';onclick=()=>{onclick=null;location='ms-settings:about'};return 1")
     b.press(mut r)
     b.yes("an address of another program is told", b.until(mut r, id, LONG) { w => w == .Link { address: "ms-settings:about" } } is .Some(_))
     b.is("  no window of Windows", "0", "${Probe.windows()}")
+}
+
+/// An ad opens an empty window, and asks there. The name of the page around the ad would be a lie.
+fn ad_asks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, far: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.ask(mut r, id, "const f=document.querySelector('iframe');await new Promise(d=>{f.onload=d;f.src='$far/ad'})")
+    b.seen.clear()
+    b.press(mut r)
+    let .Some(child) = b.child(mut r, id) else { b.yes("an ad opens an empty window", false); return }
+    // A window that nobody sees gets a no.
+    b.page.side = .Some(child)
+    r.invalidate(ui.app.MAIN)
+    for what in ["a question", "the camera"] {
+        if b.question(mut r, child) is .Some(a) {
+            b.yes("an ad asks in an empty window, $what: who asks is '${a.by}', ${a.ask}", a.by.is_empty() || a.by == far)
+            b.web.reply(a.question, .No)
+        } else { b.yes("an ad asks in an empty window, $what", false) }
+    }
+    if b.question(mut r, id) is .Some(a) { b.is("  a file in its own frame: who asks", far, a.by); b.web.reply(a.question, .No) } else { b.yes("  a file in its own frame", false) }
+    b.web.close(child)
+    b.page.side = .Some(id)
+    r.invalidate(ui.app.MAIN)
+    b.wait(mut r, 0.3)
 }
 
 /// What is missing says so.
@@ -73,11 +96,41 @@ fn not_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     for act in acts {
         let mine = b.web.act(id, act.clone())
         let did = b.until(mut r, id, LONG) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }
-        b.yes("an agent cannot act yet, and hears that: $act", if did is .Some(w) { "$w".contains("in a panel on Windows yet") } else { false })
+        b.yes("an agent cannot act yet, and hears that: $act", if did is .Some(w) { "$w".contains("no act in a panel on Windows yet") } else { false })
     }
-    b.is("  nobody can look for words yet", "webferatu: no act and no search in a panel on Windows yet", b.finds(mut r, id, "page", .Next))
-    let _ = b.web.see(id)
-    b.yes("  nor see", b.until(mut r, id, LONG) { w => w is .Saw { .. } } is .Some(_))
+}
+
+/// The words of the person, also in a frame of another site: each frame has a search of its own.
+fn finds_on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    let id = b.beside(mut r, "$at/point", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page with a frame of another site", "point", id)
+    b.yes("  the frame is there", if b.sight(mut r, id) is .Some(s) { s.text.contains("Go there") } else { false })
+    b.web.pick(id, true)
+    b.wait(mut r, 0.1)
+    Probe.move_to(window, 430.0, 80.0)
+    b.yes("  the person points", b.until_true(mut r) { Probe.outline(window, 2) == 120.0 })
+    b.wait(mut r, 0.3)
+    let _ = Probe.picture(window, "$folder/point.png")
+    b.yes("  a blue frame is on the screen around the green button", Probe.color(window, 399.0, 80.0) & 255 > 150 && Probe.color(window, 402.0, 80.0) & 255 < 100)
+    b.web.pick(id, false)
+    b.wait(mut r, 0.3)
+    b.is("  then it is gone", "${0xffffffu32}", "${Probe.color(window, 399.0, 80.0)}")
+    let marked = "return String(getSelection())"
+    for (toward, words, want) in [(webferatu.Toward.Next, "there", "\"\""), (.Next, "day", "\"day\""), (.Next, "e", "\"e\"")] {
+        b.is("the person looks for '$words'", "true", b.finds(mut r, id, words, toward))
+        b.is("  marked in the page itself", want, b.ask(mut r, id, marked))
+    }
+    let left = 0u64
+    for _ in 0..40u64 { let _ = b.finds(mut r, id, "e", .Next); if b.ask(mut r, id, marked) == "\"\"" { left += 1 } }
+    b.yes("one after the other goes through the frame and back: $left of 40", left > 1 && left < 30)
+    b.web.go(id, .To { address: "$at/b" })
+    b.titled(mut r, "a page", "page b", id)
+    sought(mut b, mut r, id, at)
+    b.web.close(id)
+    b.page.side = .None
 }
 
 /// All of a store is on disk when its browser has ended.

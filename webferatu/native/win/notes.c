@@ -13,7 +13,7 @@ static Note *first, **last = &first;
 extern void blood_win_wake_ui(void);
 
 // A picture is asked for, so it is no talk of the page.
-static uint32_t weight(const Note *x) { return x->head.kind == PICTURE ? 0 : (uint32_t)x->head.len; }
+static uint32_t weight(const Note *x) { return x->head.kind == PICTURE || x->head.kind == SAW || x->head.kind == PICKED ? 0 : (uint32_t)x->head.len; }
 
 static void unlink_note(Note **at) {
     Note *x = *at;
@@ -42,6 +42,14 @@ static void put(Slot *s, uint32_t kind, double a, double b, double c, double d, 
 }
 
 void wf_picture(Slot *s, double width, double height, int why, uint8_t *png, size_t len) { put_bytes(s, PICTURE, width, height, why, 0, (char *)png, len); }
+
+void wf_sight(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text, const uint8_t *png, size_t len) {
+    size_t words = strlen(text) + 1, more = png ? len : 0;
+    char *all = malloc(words + more);
+    if (all) memcpy(all, text, words);
+    if (all && more) memcpy(all + words, png, more);
+    put_bytes(s, kind, a, b, c, d, all, all ? words + more : 0);
+}
 
 // Said once for each load. It passes the limits itself.
 static void drop(Slot *s) {

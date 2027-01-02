@@ -66,6 +66,21 @@ typedef struct Panel {
     wchar_t *login;
     File *files;
     Chooser *choosers;
+    // The sessions of the tools, one for each frame of another site. The worlds of our scripts, and `main_frame` of the page.
+    Text *sessions;
+    struct World *worlds;
+    wchar_t *main_frame;
+    // Names that were given to elements, and looks at the page. `first`: the first look that the page of now can have.
+    uint32_t names, looks, first;
+    struct Pointer *pointer;
+    // The frame above the page. `marks`: it is seen.
+    void *mark, *sides[5];
+    Rect4 marked;
+    bool marks;
+    // The person has looked for words. `strayed`: since the last click of the agent, so its keys would go to these.
+    bool sought, strayed;
+    wchar_t *looked_for, *found_in;
+    int searches;
 } Panel;
 
 enum { LOAD = 0, BACK, FORWARD, RELOAD, HALT, NOT_NOW };
@@ -133,7 +148,22 @@ void wf_trust(Slot *s, const wchar_t *what);
 bool wf_store_waits(Slot *s);
 void wf_empty_store(Slot *s);
 
+// frames.c
+void wf_know_page(Slot *s);
+void wf_session_came(Slot *s, const wchar_t *session);
+void wf_session_gone(Slot *s, const wchar_t *session, const wchar_t *json);
+void wf_world_came(Slot *s, const wchar_t *session, const wchar_t *json);
+void wf_world_gone(Slot *s, const wchar_t *session, const wchar_t *json);
+void wf_worlds_gone(Slot *s, const wchar_t *session, const wchar_t *json);
+void wf_forget_frames(Slot *s);
+
+// find.c
+void wf_find_words(Slot *s, uint32_t ticket, const char *words, size_t len, bool back);
+void wf_forget_search(Slot *s);
+
 // tools.c
+// The name of the world of our scripts: no page knows it.
+const wchar_t *wf_world(void);
 void wf_tool(Slot *s, const wchar_t *session, const wchar_t *name, const wchar_t *with, WhenCalled then, uint32_t data);
 void wf_set_up_tools(Slot *s, WhenCalled then);
 bool wf_add_script(Slot *s, const char *text);

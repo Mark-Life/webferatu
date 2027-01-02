@@ -65,6 +65,7 @@ typedef struct Slot {
     bool over, again, shut;
     struct Load *loads;
     uint64_t traffic;
+    ULONGLONG moved;
     struct Text *missing;
     uint32_t missing_count;
     // Only a panel has it. `veiled`: nothing of its page is seen, and it gets no mouse.
@@ -77,6 +78,8 @@ typedef struct Slot {
 static inline int wf_browser(const Slot *s) { return s->kind + (s->room > 0 ? KINDS : 0); }
 
 // window.c
+// The maker of the picture trees.
+void *wf_device(void);
 Window *wf_window(uint64_t id);
 // A window that is never opened, for the page that holds a browser. None in a program without a window of `ui`.
 HWND wf_keeper_parent(void);
@@ -102,9 +105,28 @@ LRESULT CALLBACK wf_hear(HWND hwnd, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, D
 void wf_hear_page(Slot *s);
 // The keys go back to the app.
 void wf_let_go(Slot *s);
+// The mouse has left the page while it heard nothing.
+void wf_left_unseen(Slot *s);
 // Tells a shortcut of the app. False: this key is none.
 bool wf_shortcut(Slot *s, UINT code, UINT scan, bool shift);
 enum { AGAIN = 0x5746, WATCH };
+
+// point.c
+// The person stops to point at something, and the app hears so.
+void wf_stop_pointing(Slot *s);
+bool wf_points(const Slot *s);
+// The same for each panel of this window. False: nobody pointed.
+bool wf_escape_pointing(Window *w);
+// True when the mouse is not for the page. In its points at zoom 1.
+bool wf_point_mouse(Slot *s, UINT m, WPARAM wp, float x, float y);
+
+// mark.c
+void wf_stand_mark(Slot *s);
+void wf_forget_mark(Slot *s);
+
+// job.c
+// The page goes: each wait ends at once from now on, so each job comes to its end before this returns.
+void wf_end_jobs(Slot *s);
 
 // runtime.c
 bool wf_runtime(void);
@@ -149,6 +171,8 @@ void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when);
 void wf_watch(Window *w);
 // An event of WebView2: `object` has the method `place` that takes who wants to hear it.
 void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
+// It does not answer, and the app hears so.
+void wf_hangs(Slot *s);
 
 // panel.c
 void wf_panel_made(Slot *s);
@@ -214,6 +238,11 @@ void wf_kept(Slot *s, void *result, void *composition, uint32_t kind);
 // loads.c
 void wf_follow_loads(Slot *s);
 void wf_forget_loads(Slot *s);
+void wf_forget_missing(Slot *s);
+// It loads nothing now, and asked the web for nothing for `quiet` seconds.
+bool wf_web_rests(Slot *s, double quiet);
+// An event of the tools of the browser, from all its sessions.
+void wf_hear_tool(Slot *s, const wchar_t *name, WhenCalled f, uint32_t data);
 // It waits for an answer, or for the rest of one.
 bool wf_asks(Slot *s);
 // Tells the addresses without an answer.
@@ -223,12 +252,18 @@ void wf_missing(Slot *s, const char *what);
 // json.c: each gives NULL for what is not there. The caller frees a text and bytes.
 const wchar_t *wf_member(const wchar_t *object, const wchar_t *name);
 wchar_t *wf_string(const wchar_t *value);
+// The first item of a list, and the one after an item. Of `value`: only that, as JSON.
+const wchar_t *wf_first(const wchar_t *list);
+const wchar_t *wf_next(const wchar_t *item);
+wchar_t *wf_value(const wchar_t *value);
 uint8_t *wf_bytes(const wchar_t *base64, size_t *len);
 
 // notes.c
 // Takes `png`.
 void wf_picture(Slot *s, double width, double height, int why, uint8_t *png, size_t len);
 void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text);
+// Text and picture: it is asked for, so it is no talk of the page.
+void wf_sight(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text, const uint8_t *png, size_t len);
 void wf_line(Slot *s, const char *level, const char *text);
 void wf_forget(uint64_t window, uint32_t n);
 char *wf_narrow(const wchar_t *s);

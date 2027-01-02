@@ -68,20 +68,24 @@ static void script_in(Slot *s, const wchar_t *session, const char *text, const w
 }
 
 // A page can give a name to a worker, and would get what is meant for the world of that name.
-static const wchar_t *world(void) {
+const wchar_t *wf_world(void) {
     static wchar_t name[40];
     GUID own;
     if (!*name && SUCCEEDED(CoCreateGuid(&own))) StringFromGUID2(&own, name, 40);
     return name;
 }
 
+// Only for the names of errors and for what a page waits for, so it keeps nothing of what it loads.
+static const wchar_t SMALL[] = L"{\"maxTotalBufferSize\":0,\"maxResourceBufferSize\":0}";
+
 // A frame of another site is a page of its own for these tools, and so are the frames in it. Each waits until it is set up, so none can open a window for files before.
 static void set_up(Slot *s, const wchar_t *session, WhenCalled then) {
     wf_tool(s, session, L"Page.enable", L"{}", NULL, 0);
+    wf_tool(s, session, L"Network.enable", SMALL, NULL, 0);
     wf_tool(s, session, L"Page.setInterceptFileChooserDialog", L"{\"enabled\":true}", NULL, 0);
     wf_tool(s, session, L"Runtime.enable", L"{}", NULL, 0);
     wf_tool(s, session, L"Runtime.addBinding", L"{\"name\":\"webferatuSays\"}", NULL, 0);
-    wchar_t *keys = *world() ? wf_join(L"{\"name\":\"webferatuKeys\",\"executionContextName\":\"", world(), L"\"}", NULL) : NULL, *in = wf_join(L",\"worldName\":\"", world(), L"\"}", NULL);
+    wchar_t *keys = *wf_world() ? wf_join(L"{\"name\":\"webferatuKeys\",\"executionContextName\":\"", wf_world(), L"\"}", NULL) : NULL, *in = wf_join(L",\"worldName\":\"", wf_world(), L"\"}", NULL);
     wf_tool(s, session, L"Runtime.addBinding", keys, NULL, 0);
     script_in(s, session, CONSOLE, L"}");
     if (keys && in) script_in(s, session, KEYS, in);
@@ -95,7 +99,7 @@ static void frame_came(Slot *s, const wchar_t *session, const wchar_t *json) {
     wchar_t *own = wf_string(wf_member(json, L"sessionId")), *type = wf_string(wf_member(wf_member(json, L"targetInfo"), L"type"));
     // Workers have no keys and no windows, and only go on.
     bool works = type && (wcsstr(type, L"worker") || wcsstr(type, L"worklet"));
-    if (own && !works) set_up(s, own, NULL);
+    if (own && !works) { wf_session_came(s, own); set_up(s, own, NULL); }
     else if (own) wf_tool(s, own, L"Runtime.runIfWaitingForDebugger", L"{}", NULL, 0);
     free(own); free(type);
 }
@@ -105,7 +109,9 @@ static void called(Slot *s, const wchar_t *session, const wchar_t *json) {
     wchar_t *name = wf_string(wf_member(json, L"name")), *text = wf_string(wf_member(json, L"payload"));
     if (name && text && !wcscmp(name, L"webferatuSays")) {
         char *t = wf_narrow(text);
-        if (t && strchr(t, ':')) wf_note(s, LINE, 0, 0, 0, 0, t);
+        static const char lost[] = "error:not loaded: ";
+        if (t && !strncmp(t, lost, sizeof lost - 1)) wf_missing(s, t + sizeof lost - 1);
+        else if (t && strchr(t, ':')) wf_note(s, LINE, 0, 0, 0, 0, t);
         free(t);
     }
     if (name && text && !wcscmp(name, L"webferatuKeys")) {
@@ -129,11 +135,13 @@ static void failed(Slot *s, const wchar_t *session, const wchar_t *json) {
 
 typedef void (*Hears)(Slot *s, const wchar_t *session, const wchar_t *json);
 static const struct { const wchar_t *name; Hears f; } EVENTS[] = {
-    { L"Target.attachedToTarget", frame_came }, { L"Runtime.bindingCalled", called }, { L"Page.fileChooserOpened", wf_chooser_opened }, { L"Network.loadingFailed", failed },
+    { L"Target.attachedToTarget", frame_came }, { L"Target.detachedFromTarget", wf_session_gone }, { L"Runtime.bindingCalled", called }, { L"Page.fileChooserOpened", wf_chooser_opened }, { L"Network.loadingFailed", failed },
+    { L"Runtime.executionContextCreated", wf_world_came }, { L"Runtime.executionContextDestroyed", wf_world_gone }, { L"Runtime.executionContextsCleared", wf_worlds_gone },
 };
 
-static void heard(Slot *s, void *args, int which) {
+static void heard(Slot *s, void *sender, void *args, uint32_t which) {
     enum { SESSION = 4 };
+    (void)sender;
     void *wide = NULL;
     wchar_t *json = wf_take(args, TOOLS_JSON);
     QUERY(args, &EVENT_2, &wide);
@@ -143,23 +151,12 @@ static void heard(Slot *s, void *args, int which) {
     free(json);
     free(session);
 }
-static void first(Slot *s, void *sender, void *args, uint32_t data) { (void)sender; (void)data; heard(s, args, 0); }
-static void second(Slot *s, void *sender, void *args, uint32_t data) { (void)sender; (void)data; heard(s, args, 1); }
-static void third(Slot *s, void *sender, void *args, uint32_t data) { (void)sender; (void)data; heard(s, args, 2); }
-
-static void fourth(Slot *s, void *sender, void *args, uint32_t data) { (void)sender; (void)data; heard(s, args, 3); }
 
 void wf_set_up_tools(Slot *s, WhenCalled then) {
-    const WhenCalled all[] = { first, second, third, fourth };
-    for (int i = 0; i < 4; i++) {
-        void *event = NULL;
-        CALL(s->view, VIEW_TOOLS_EVENT, (void *, const wchar_t *, void **), EVENTS[i].name, &event);
-        if (event) wf_listen(event, TOOLS_ON, s->life, all[i]);
-        RELEASE(event);
-    }
-    // Only for the names of errors, so it keeps nothing of what it loads.
-    wf_tool(s, L"", L"Network.enable", L"{\"maxTotalBufferSize\":0,\"maxResourceBufferSize\":0}", NULL, 0);
+    for (size_t i = 0; i < sizeof EVENTS / sizeof *EVENTS; i++) wf_hear_tool(s, EVENTS[i].name, heard, (uint32_t)i);
+    wf_follow_loads(s);
     // Without a key of ours in it, a page can ask for a passkey and Windows opens nothing.
     wf_tool(s, L"", L"WebAuthn.enable", L"{\"enableUI\":false}", NULL, 0);
+    wf_know_page(s);
     set_up(s, L"", then);
 }

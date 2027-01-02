@@ -4,17 +4,20 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 21] = ["first", "easy", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "harm", "ends", "still"]
+const ON_WINDOWS: [str; 24] = ["first", "easy", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "harm", "ends", "still"]
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
-    Probe.front(r.window_handle(ui.app.MAIN))
+    // It takes minutes and needs no mouse, so it runs beside the others.
+    let beside = parts.len() == 0 && Probe.part(folder, "pictures") == 1
+    let no_hand = parts.len() == 1 && parts[0] == "pictures"
+    if !no_hand { Probe.front(r.window_handle(ui.app.MAIN)) }
     if !b.warm(mut r) { return }
     for part in ON_WINDOWS {
-        if parts.len() > 0 && !asked(parts, part) { continue }
+        if parts.len() > 0 && !asked(parts, part) || beside && part == "pictures" { continue }
         // A part can open a new window, or a second program stand above it.
         let window = r.window_handle(ui.app.MAIN)
-        Probe.front(window)
+        if !no_hand { Probe.front(window) }
         match part {
             "first" => first_widget(mut b, mut r, window, folder)
             "easy" => easy(mut b, mut r)
@@ -33,11 +36,20 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "stores" => { stores(mut b, mut r); starts_again(mut b, mut r, window) }
             "questions" => asks(mut b, mut r)
             "panel-keys" => panel_keys(mut b, mut r)
+            "point" => point(mut b, mut r)
+            "aim" => aim(mut b, mut r)
+            "find" => finds_on_windows(mut b, mut r, window, folder)
             "harm" => harm(mut b, mut r)
             "ends" => browser_ends(mut b, mut r, window)
             "still" => browser_still(mut b, mut r, window)
             _ => panel_by_hand(mut b, mut r, window, folder)
         }
+    }
+    if beside {
+        let end = ui.WindowHost.now_ns() + 300000000000
+        let how: u32 = 0
+        while how == 0 && ui.WindowHost.now_ns() < end { b.turn(mut r); how = Probe.part_ended() }
+        b.is("the pictures, in a second program", "1", "$how")
     }
 }
 
@@ -110,6 +122,11 @@ fn by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, fo
     b.wait(mut r, 0.3)
     b.yes("a click into a field of Blood takes them there", Probe.focused(window) == 0 && b.page.typed == 1)
     b.is("  and not into the page", "\"ab\"", b.ask(mut r, id, "return w.value"))
+    for act in ["w.focus()", "w.select()", "window.focus();w.focus()"] {
+        let _ = b.ask(mut r, id, "w.blur();$act;return 1")
+        b.wait(mut r, 0.4)
+        b.yes("  a script does $act: the keys stay in Blood", Probe.focused(window) == 0)
+    }
 
     let top = b.ask(mut r, id, "return a.getBoundingClientRect().top+8")
     click(mut b, mut r, x + 8.0, y + (std.num.parse_f64(top) ?? 0.0).to_f32())

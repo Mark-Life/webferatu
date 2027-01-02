@@ -79,9 +79,11 @@ static void gives_up(Slot *s) {
     Panel *p = s->panel;
     DWORD_PTR nothing;
     HWND h = window_of(s);
-    bool still = h && !SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, SURE, &nothing) && IsWindow(h);
+    // Without a window, a load that has not begun in all this time says it.
+    bool still = h ? !SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, SURE, &nothing) && IsWindow(h) : p->expects > 0;
     p->stands = still ? p->stands + 1 : 0;
-    if (p->open && !still) { p->waits = 0; return; }
+    // What it was asked for has not begun, so it is looked at again.
+    if (p->open && !still) { p->waits = p->expects ? 1 : 0; return; }
     if (p->waits <= LIMIT) return;
     p->waits = 0;
     wf_line(s, "error", "webferatu: the browser gave no answer for 20 seconds");
