@@ -3,10 +3,14 @@
 #include <stdint.h>
 
 #ifndef __linux__
+void check_remove_store(const uint8_t *name, size_t len) {}
 void check_let_go(void) {}
 void check_measure(void) {}
 uint32_t check_most(uint32_t all) { return 0; }
 uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) { return 0; }
+uint32_t check_kill_network(uint64_t h, bool newest) { return 0; }
+void check_replace(uint32_t how) {}
+uint32_t check_replaced_store(const uint8_t *name, size_t len) { return 0; }
 #endif
 void check_quiet(void) {}
 void check_ghost(uint64_t h) {}
@@ -67,12 +71,11 @@ uint32_t check_rooms(void) { return 0; }
 uint32_t check_footprint(uint32_t pid) { return 0; }
 uint32_t check_without_names(uint32_t on) { return 0; }
 uint32_t check_answers_for_keychain(uint64_t h) { return 0; }
-void check_remove_store(const uint8_t *name, size_t len) {}
 void check_lost_key(uint64_t h, uint32_t n) {}
 uint32_t check_menu_bar(uint32_t on) { return 0; }
 uint32_t check_drags(void) { return 0; }
 uint32_t check_drag_ways(uint64_t h) { return 0; }
-#ifndef _WIN32
+#if !defined _WIN32 && !defined __linux__
 uint32_t check_panel_browser(uint64_t h, uint32_t what) { return 0; }
 void check_site_go_on(void) {}
 uint32_t check_focus(uint64_t h) { return 0; }

@@ -44,7 +44,7 @@ static void drop(Slot *s) {
 
 void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text, size_t len) {
     // Of these only the newest counts.
-    if (kind == SAVED || kind == UNSAVED || kind == HEIGHT || kind == DRAWN || kind == REDRAWN) {
+    if (kind == SAVED || kind == UNSAVED || kind == HEIGHT || kind == DRAWN || kind == REDRAWN || kind == PAGE_NOW) {
         for (Note **at = &first; *at;) {
             bool old = (*at)->life == s->life && ((*at)->head.kind == kind || (kind == SAVED && (*at)->head.kind == UNSAVED));
             if (old) unlink_note(at); else at = &(*at)->next;
@@ -80,7 +80,7 @@ static void tell_measured(void) {
 uint32_t webferatu_next(uint64_t window, Head *head) {
     tell_measured();
     // While no window of `ui` is open nobody else listens for them.
-    if (!*first_of(window)) wf_pump_pictures();
+    if (!*first_of(window)) wf_pump(window);
     Note *x = *first_of(window);
     if (!x) return 0;
     *head = x->head;

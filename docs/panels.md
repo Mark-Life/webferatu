@@ -35,10 +35,10 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](../chat/br
 
 | Field of `Panel` | Default | |
 |---|---|---|
-| `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14 or Windows. Programs without a bundle share it when their files have the same name: give each its own, as `.Named { name: "com.example.shop" }`. `.Memory`: gone when the panel is closed |
+| `store` | `.Named { name: "panels" }` | Cookies, sign-ins and `localStorage`, on disk, for all panels of your app with this name. Needs macOS 14, Windows or Linux. Programs without a bundle share it when their files have the same name: give each its own, as `.Named { name: "com.example.shop" }`. `.Memory`: gone when the panel is closed |
 | `zoom`, `radius` | 1, 0 | |
 | `hands` | `.Free` | May an agent act in it: `.Free`, `.Asks`, `.Off` |
-| `browser` | that of Safari, on Windows of Edge | The name that sites see after `AppleWebKit/... `. Some refuse one they do not know |
+| `browser` | that of Safari, on Windows of Edge, on Linux of WebKitGTK | The name that sites see after `AppleWebKit/... `. Some refuse one they do not know |
 
 | `trouble` | |
 |---|---|
@@ -116,7 +116,7 @@ Everything else is a no: `No` itself, an answer that does not fit, and no answer
 
 ## Limits
 
-More for Windows: [windows.md](windows.md#panels).
+More for [Windows](windows.md#panels) and [Linux](linux.md#panels).
 
 - Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there.
 - "Open Link in New Window" does nothing when its menu was open for more than 5 seconds.

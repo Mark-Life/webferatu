@@ -22,42 +22,25 @@ static uint64_t lives;
 
 Slot *wf_slots(void) { return slots; }
 Window *wf_window(uint64_t id) { Window *w = windows; while (w && w->id != id) w = w->next; return w; }
-Slot *wf_living(uint64_t life) { Slot *s = slots; while (s && (s->life != life || s->ended)) s = s->next; return s; }
-Window *wf_windows(void) { return windows; }
-static Slot *find(uint64_t window, uint32_t n) { Slot *s = slots; while (s && (s->window != window || s->n != n)) s = s->next; return s; }
-static Slot *alive(uint64_t window, uint32_t n) { Slot *s = find(window, n); return s && !s->dead && !s->ended && s->in ? s : NULL; }
-
-static Window *window_of(uint64_t id, bool for_pictures, bool dark) {
-    // `ui` knows the window only without this bit: see `hidden` in picture.blood.
-    enum { UNSEEN = 63 };
-    Window *w = windows;
-    while (w && (w->id != id || w->dark != (for_pictures && dark))) w = w->next;
-    if (w || (!id && !for_pictures)) return w;
-    int ends[2];
-    w = calloc(1, sizeof *w);
-    if (!w || socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends)) { free(w); return NULL; }
-    w->pid = wf_start_helper(ends[1], for_pictures);
-    close(ends[1]);
-    if (w->pid <= 0) { close(ends[0]); free(w); return NULL; }
-    w->id = id; w->for_pictures = for_pictures; w->dark = for_pictures && dark;
-    w->wire = (Wire){ .fd = ends[0] };
-    w->watch = blood_ui_watch_fd(for_pictures ? id ^ 1ull << UNSEEN : id, ends[0], 0);
-    w->timer = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
-    w->timer_watch = blood_ui_watch_fd(for_pictures ? id ^ 1ull << UNSEEN : id, w->timer, 0);
-    w->next = windows; windows = w;
+Window *wf_window_of(uint64_t id) {
+    Window *w = wf_window(id);
+    if (w || !id || !(w = calloc(1, sizeof *w))) return w;
+    w->id = id; w->next = windows; windows = w;
     return w;
 }
-
-void wf_send_text(Slot *s, Head h, const void *text) {
-    if (!s || !s->in) return;
-    h.n = (uint32_t)s->life;
-    wf_send(&s->in->wire, h, text, -1);
-    wf_flush(&s->in->wire);
+Slot *wf_living(uint64_t life) { Slot *s = slots; while (s && (s->life != life || s->ended)) s = s->next; return s; }
+Slot *wf_find(uint64_t window, uint32_t n) { Slot *s = slots; while (s && (s->window != window || s->n != n)) s = s->next; return s; }
+static Slot *alive(uint64_t window, uint32_t n) { Slot *s = wf_find(window, n); return s && !s->dead && !s->ended && s->by ? s : NULL; }
+Slot *wf_new_slot(uint64_t window, uint32_t n) {
+    Slot *s = calloc(1, sizeof *s), **at = &slots;
+    if (!s) return NULL;
+    while (*at) at = &(*at)->next;
+    *at = s;
+    *s = (Slot){ .life = ++lives, .name = (uint32_t)lives, .window = window, .n = n, .ground = -2 };
+    return s;
 }
 
-void wf_tell(Slot *s, uint32_t kind, double a, double b, double c, double d) { wf_send_text(s, (Head){ 0, kind, 0, a, b, c, d }, NULL); }
-
-static void no_tiles(Slot *s) {
+void wf_no_tiles(Slot *s) {
     for (int i = 0; i < s->tile_count; i++) blood_ui_image_release(s->window, s->tiles[i]);
     free(s->tiles);
     s->tiles = NULL; s->tile_count = 0; s->drawn_w = s->drawn_h = 0;
@@ -65,8 +48,8 @@ static void no_tiles(Slot *s) {
 
 static void no_picture(Slot *s) { if (s->shared) munmap((void *)s->shared, s->shared_room); s->shared = NULL; s->shared_room = 0; }
 
-static void lets_go(Slot *s) {
-    Window *w = s->in;
+void wf_lets_go(Slot *s) {
+    Window *w = wf_window(s->window);
     no_picture(s);
     if (!w) return;
     if (w->keys == s->life) wf_let_go(w);
@@ -74,50 +57,11 @@ static void lets_go(Slot *s) {
     if (w->pressed == s->life) w->pressed = 0;
 }
 
-static void stop(Slot *s, int why) {
+void wf_stop_slot(Slot *s, int why) {
     if (s->dead) return;
-    if (why != HUNG) { s->dead = true; lets_go(s); }
+    if (why != HUNG) { s->dead = true; wf_lets_go(s); }
     wf_note(s, STOPPED, why, 0, 0, 0, NULL, 0);
-    if (why != HUNG) no_tiles(s);
-}
-
-static void copied(Window *w, Head h, const char *text) {
-    free(w->copied);
-    w->copied = NULL;
-    if (h.a && h.len) w->copied = strndup(text, h.len);
-    else if (h.len) blood_ui_clipboard_write(w->id, (const uint8_t *)text, h.len);
-}
-
-// A copy can be on its way while the last widget closes.
-static void last_copy(Window *w) {
-    enum { ENOUGH = 8 << 20 };
-    wf_receive(&w->wire, ENOUGH);
-    size_t at = 0; Head h; const char *text;
-    while (wf_first(&w->wire, &h, &text, &at)) if (h.kind == COPIED) copied(w, h, text);
-    for (int fd; (fd = wf_take_fd(&w->wire)) >= 0;) close(fd);
-}
-
-// The window is over, or its helper is.
-static void window_ends(Window *w) {
-    for (Window **at = &windows; *at; at = &(*at)->next) if (*at == w) { *at = w->next; break; }
-    if (w->watch) blood_ui_unwatch_fd(w->watch);
-    if (w->timer_watch) blood_ui_unwatch_fd(w->timer_watch);
-    static const char WHAT[] = "error:webferatu: the process with the pages has ended";
-    for (Slot *s = slots; s; s = s->next) {
-        if (s->in != w) continue;
-        if (!s->dead) wf_note_line(s, WHAT, sizeof WHAT - 1);
-        stop(s, CRASHED);
-        s->in = NULL;
-    }
-    last_copy(w);
-    if (w->copied) blood_ui_clipboard_write(w->id, (const uint8_t *)w->copied, strlen(w->copied));
-    free(w->copied);
-    close(w->timer);
-    close(w->wire.fd);
-    free(w->wire.in); free(w->wire.out); free(w->wire.gifts);
-    free(w->covers);
-    wf_helper_ends(w->pid);
-    free(w);
+    if (why != HUNG) wf_no_tiles(s);
 }
 
 // A change of a few lines sends only the images that they are in.
@@ -159,18 +103,24 @@ static void buffer(Slot *s, Head h, int fd) {
     if (at != MAP_FAILED) { s->shared = at; s->shared_room = room; }
 }
 
-static void hear(Window *w, Head h, const char *text) {
-    if (h.kind == COPIED) { copied(w, h, text); return; }
+void wf_hear(Helper *by, Head h, const char *text) {
+    if (h.kind == ENDS_ITSELF) { by->rests = true; return; }
+    if (h.kind == OPENED) { wf_tab_opened(by, h); return; }
     Slot *s = slots;
-    while (s && ((uint32_t)s->life != h.n || s->in != w)) s = s->next;
-    if (h.kind == BUFFER) { int fd = wf_take_fd(&w->wire); if (s && !s->dead) buffer(s, h, fd); else if (fd >= 0) close(fd); return; }
+    while (s && (s->name != h.n || s->by != by)) s = s->next;
+    if (h.kind == BUFFER) { int fd = wf_take_fd(&by->wire); if (s && !s->dead) buffer(s, h, fd); else if (fd >= 0) close(fd); return; }
     if (!s || s->dead) return;
+    Window *w = wf_window(s->window);
     switch (h.kind) {
         case PAINTED: painted(s, h); return;
-        case CURSOR: w->cursor = (uint32_t)h.a; if (w->over == s->life) blood_ui_set_cursor(w->id, w->cursor); return;
-        case LEAVES: if (w->keys == s->life) wf_let_go(w); return;
-        case STOPPED: if (h.len) wf_note_line(s, text, h.len); stop(s, (int)h.a); return;
-        case DROPPED: lets_go(s); s->ended = true; break;
+        case CURSOR: if (w) w->cursor = (uint32_t)h.a; if (w && w->over == s->life) blood_ui_set_cursor(w->id, w->cursor); return;
+        case LEAVES: if (w && w->keys == s->life) wf_let_go(w); return;
+        default: break;
+    }
+    if (s->tab) { wf_tab_hears(s, h, text); return; }
+    switch (h.kind) {
+        case STOPPED: if (h.len) wf_note_line(s, text, h.len); wf_stop_slot(s, (int)h.a); return;
+        case DROPPED: wf_lets_go(s); s->ended = true; break;
         case HEIGHT: s->sized = true; s->wide = h.b; break;
         case TOUCHED: if (s->touched) return; s->touched = true; break;
         default: break;
@@ -181,49 +131,6 @@ static void hear(Window *w, Head h, const char *text) {
     if (h.kind < BUFFER) wf_note(s, h.kind, h.a, h.b, h.c, h.d, text, h.len);
 }
 
-static uint64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000; }
-
-// A helper that says nothing is asked now and then, and one that does not answer is ended: nobody else would ever tell.
-static bool stands_still(Window *w, bool spoke) {
-    enum { ASK_AFTER = 5000, PATIENCE = 20000 };
-    uint64_t now = now_ms();
-    // That is for a person who looks into it with a debugger.
-    if (getenv("WEBFERATU_LOUD")) return false;
-    if (spoke || !w->heard) { w->heard = now; w->asked = 0; return false; }
-    if (!w->asked && now - w->heard > ASK_AFTER) { w->asked = now; wf_send(&w->wire, (Head){ .kind = PING }, NULL, -1); wf_flush(&w->wire); }
-    if (!w->asked || now - w->asked < PATIENCE) return false;
-    static const char WHAT[] = "error:webferatu: the process with the pages stood still and was ended";
-    for (Slot *s = slots; s; s = s->next) if (s->in == w && !s->dead) { wf_note_line(s, WHAT, sizeof WHAT - 1); stop(s, CRASHED); }
-    kill(-w->pid, SIGKILL);
-    return true;
-}
-
-// An app where nothing happens looks again only when it is called.
-static void look_again(Window *w) {
-    enum { SECONDS = 3 };
-    struct itimerspec set;
-    if ((!w->asked && !w->for_pictures) || timerfd_gettime(w->timer, &set) || set.it_value.tv_sec || set.it_value.tv_nsec) return;
-    timerfd_settime(w->timer, 0, &(struct itimerspec){ .it_value = { SECONDS, 0 } }, NULL);
-}
-
-void wf_pump_pictures(void) { for (Window *w = windows, *next; w; w = next) { next = w->next; if (w->for_pictures) wf_pump(w); } }
-
-void wf_pump(Window *w) {
-    enum { AT_ONCE = 8 << 20 };
-    uint64_t rang;
-    if (w->timer >= 0 && read(w->timer, &rang, sizeof rang) > 0) blood_ui_rearm_fd(w->timer_watch);
-    wf_flush(&w->wire);
-    size_t before = w->wire.in_len;
-    wf_receive(&w->wire, AT_ONCE);
-    if (!w->wire.over && stands_still(w, w->wire.in_len > before)) { window_ends(w); blood_linux_wake_ui(); return; }
-    size_t at = 0; Head h; const char *text;
-    while (wf_first(&w->wire, &h, &text, &at)) hear(w, h, text);
-    wf_done(&w->wire, at);
-    if (w->wire.over) { window_ends(w); blood_linux_wake_ui(); return; }
-    look_again(w);
-    blood_ui_rearm_fd(w->watch);
-}
-
 static double scale_of(uint64_t window) {
     union { _Alignas(16) uint8_t all[256]; float numbers[64]; } about = { 0 };
     enum { SCALE = 14 };
@@ -231,8 +138,8 @@ static double scale_of(uint64_t window) {
     return scale > 0 ? scale : 1;
 }
 
-static void stand(Slot *s) {
-    if (s->dead || s->ended || !s->zoom || !s->in) return;
+void wf_place(Slot *s) {
+    if (s->dead || s->ended || !s->zoom || !s->by) return;
     enum { NEAR = 1500 };
     double scale = s->fixed_scale > 0 ? s->fixed_scale : scale_of(s->window), dots = scale * s->zoom;
     int w = (int)lround(s->page.w * scale), h = s->sized ? (int)lround(s->page.h * scale) : (int)lround(FIRST * dots);
@@ -247,34 +154,31 @@ static void stand(Slot *s) {
 }
 
 uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t len, uint32_t network, uint32_t localhost, uint32_t dark, float room, float scale) {
-    Window *w = window_of(window, room > 0, dark);
-    Slot *s = w ? find(window, n) : NULL;
-    if (!w || (s && !s->ended)) return 0;
+    Slot *s = wf_find(window, n);
+    Helper *by = s && !s->ended ? NULL : wf_helper(window, room > 0 ? FOR_PICTURES : FOR_WIDGETS, dark);
+    if (!by || (!s && !(s = wf_new_slot(window, n)))) return 0;
+    if (room <= 0) wf_window_of(window);
     // One that was dropped keeps its last picture until the new page has one.
-    if (!s) {
-        s = calloc(1, sizeof *s);
-        if (!s) return 0;
-        Slot **at = &slots;
-        while (*at) at = &(*at)->next;
-        *at = s;
-    }
-    *s = (Slot){ .next = s->next, .life = ++lives, .window = window, .n = n, .in = w, .ground = -2, .fixed_scale = room > 0 ? scale : 0, .tiles = s->tiles, .tile_count = s->tile_count, .drawn_w = s->drawn_w, .drawn_h = s->drawn_h };
+    lives++;
+    *s = (Slot){ .next = s->next, .life = lives, .name = (uint32_t)lives, .window = window, .n = n, .by = by, .ground = -2, .fixed_scale = room > 0 ? scale : 0, .tiles = s->tiles, .tile_count = s->tile_count, .drawn_w = s->drawn_w, .drawn_h = s->drawn_h };
     wf_send_text(s, (Head){ 0, OPEN, len, (network ? NETWORK : 0) | (localhost ? LOCALHOST : 0) | (dark ? DARK : 0) | (room > 0 ? FOR_PICTURE : 0), 0, 0, 0 }, page);
     return 1;
 }
 
 void webferatu_close(uint64_t window, uint32_t n) {
     wf_forget(window, n);
-    Slot *s = find(window, n);
+    Slot *s = wf_find(window, n);
     if (!s) return;
     if (!s->dead && !s->ended) wf_tell(s, CLOSE, 0, 0, 0, 0);
     for (Slot **at = &slots; *at; at = &(*at)->next) if (*at == s) { *at = s->next; break; }
-    Window *w = s->in;
-    lets_go(s);
-    no_tiles(s);
+    Helper *by = s->by;
+    wf_lets_go(s);
+    wf_no_tiles(s);
+    wf_free_tab(s);
     free(s);
-    for (Slot *o = slots; o; o = o->next) if (o->in == w) return;
-    if (w) window_ends(w);
+    wf_helper_rests(by);
+    for (Slot *o = slots; o; o = o->next) if (o->window == window) return;
+    for (Window **at = &windows; *at; at = &(*at)->next) if ((*at)->id == window) { Window *w = *at; *at = w->next; free(w->covers); free(w); break; }
 }
 
 void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t len) {
@@ -285,10 +189,10 @@ void webferatu_drop(uint64_t window, uint32_t n, const uint8_t *color, size_t le
 
 void webferatu_place(uint64_t window, uint32_t n, const Rect4 *page, const Rect4 *shown, float radius, float zoom, float view) {
     (void)view;
-    Slot *s = find(window, n);
+    Slot *s = wf_find(window, n);
     if (!s) return;
     s->page = *page; s->part = *shown; s->radius = radius; s->zoom = zoom;
-    stand(s);
+    wf_place(s);
 }
 
 void webferatu_hide(uint64_t window, uint32_t n) {
@@ -302,10 +206,10 @@ void webferatu_hide(uint64_t window, uint32_t n) {
 
 void webferatu_settle(uint64_t window, uint32_t nearest, float again) {
     (void)nearest;
-    Window *w = wf_window(window);
-    if (!w || again <= 0) return;
+    Helper *h = wf_helper_now(window, FOR_WIDGETS);
+    if (!h || again <= 0) return;
     long ns = (long)(again * 1e9f) + 1000000;
-    timerfd_settime(w->timer, 0, &(struct itimerspec){ .it_value = { ns / 1000000000, ns % 1000000000 } }, NULL);
+    timerfd_settime(h->timer, 0, &(struct itimerspec){ .it_value = { ns / 1000000000, ns % 1000000000 } }, NULL);
 }
 
 void webferatu_covers(uint64_t window, const Rect4 *rects, size_t count) {
@@ -333,5 +237,6 @@ void webferatu_tell(uint64_t window, uint32_t n, const uint8_t *json, size_t len
 void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) {
     Slot *s = alive(window, n);
     if (s && ticket) s->owed++;
+    if (s && s->tab) s->tab->ran = true;
     say(window, n, RUN, ticket, script, len);
 }

@@ -1,6 +1,6 @@
 // The picture of a page: GTK asks for it, and we have it painted into memory that the app reads too.
 #define _GNU_SOURCE
-#include "helper.h"
+#include "panel.h"
 #include <math.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -59,7 +59,7 @@ static void convert(const uint32_t *from, uint32_t *to, int count) {
 }
 
 void wf_paint(Page *p) {
-    if (p->taken_by_app || p->w <= 0 || p->h <= 0 || !p->sized || !sized(p)) return;
+    if (p->taken_by_app || (p->panel && p->panel->veiled) || p->w <= 0 || p->h <= 0 || !p->sized || !sized(p)) return;
     Box d = within(p->dirty, p->w, p->h);
     p->dirty = (Box){ 0 };
     if (!d.w || !d.h) return;
@@ -89,6 +89,7 @@ void wf_paint(Page *p) {
         convert((const uint32_t *)(from + (size_t)y * (size_t)stride) + d.x, (uint32_t *)p->shared + (size_t)y * (size_t)p->w + d.x, d.w);
     p->taken_by_app = true;
     wf_say(p, PAINTED, p->w, p->h, d.y, d.y + d.h, NULL);
+    if (p->panel) wf_first_seen(p);
 }
 
 // WebKit gives a page its next frame only after this one has been drawn. Not by GTK: it sends each to the X server, and where that is slow they pile up, 95 MB for a large one.
@@ -114,7 +115,7 @@ int wf_draws(Object *view, void *cairo, Page *p) {
     }
     wf_paint(p);
     // Out of view we draw nothing, but a picture needs the newest.
-    if (p->shots) let_go_on(p);
+    if (p->shots || (p->panel && p->panel->veiled)) let_go_on(p);
     return 1;
 }
 

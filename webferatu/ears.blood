@@ -20,7 +20,7 @@ const FILLER: u64 = 0
 /// Reads the input before `ui` does. The widgets take what is theirs, and `ui` gets the rest. False: it has nothing to read.
 /// `ui` has no place where an app could look at its input first, so this waits in place of the runner, as long as that would.
 fn Widgets.hears<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.app.Runner<WinId, Msg>) -> bool needs { Engine, ui.WindowHost } {
-    if w.window == 0 || w.list.is_empty() { return true }
+    if w.window == 0 || (w.list.is_empty() && w.tabs.is_empty()) { return true }
     let began = ui.WindowHost.now_ns()
     let clocks = clocks(mut r, began, w.ran_at)
     if clocks.scripted { return true }
