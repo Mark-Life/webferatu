@@ -245,6 +245,8 @@ static void ends(Slot *s, void *sender, void *args, uint32_t data) {
     if (more) CALL(more, HTTP, (void *, int *), &http);
     RELEASE(more);
     if (number != p->now) return;
+    // An abort shows no page of an error, so that is of the load before.
+    if (p->failing && p->cause && wcsstr(p->cause, L"ERR_ABORTED")) set(&p->cause, NULL);
     // Another load of the app has ended this one.
     if (!good && !p->failing && p->expects) return;
     p->loading = p->leaving = false; p->expects = 0;

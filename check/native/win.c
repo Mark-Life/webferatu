@@ -210,13 +210,20 @@ static DWORD WINAPI answer(void *arg) {
 }
 static DWORD WINAPI serve(void *arg) { for (;;) { SOCKET c = accept((SOCKET)arg, NULL, NULL); if (c != INVALID_SOCKET) CloseHandle(CreateThread(NULL, 0, answer, (void *)c, 0, NULL)); } }
 static DWORD WINAPI hear(void *arg) { char b[2048]; for (;;) if (recv((SOCKET)arg, b, sizeof b, 0) > 0) note("(udp)"); }
-uint32_t check_listen(void) {
-    WSADATA d; struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; int l = sizeof a;
-    WSAStartup(MAKEWORD(2, 2), &d);
+static uint32_t listens(void) {
+    struct sockaddr_in a = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; int l = sizeof a;
     SOCKET s = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);
-    if (bind(s, (void *)&a, sizeof a) || getsockname(s, (void *)&a, &l) || listen(s, 64) || bind(u, (void *)&a, sizeof a)) return 0;
+    if (bind(s, (void *)&a, sizeof a) || getsockname(s, (void *)&a, &l) || listen(s, 64) || bind(u, (void *)&a, sizeof a)) { closesocket(s); closesocket(u); return 0; }
     CreateThread(NULL, 0, serve, (void *)s, 0, NULL); CreateThread(NULL, 0, hear, (void *)u, 0, NULL);
     return ntohs(a.sin_port);
+}
+// The port that Windows gives for one of the two can be in use for the other.
+uint32_t check_listen(void) {
+    WSADATA d;
+    uint32_t port = 0;
+    WSAStartup(MAKEWORD(2, 2), &d);
+    for (int i = 0; i < 20 && !port; i++) port = listens();
+    return port;
 }
 uint32_t check_hits(uint8_t *out, size_t len) {
     AcquireSRWLockExclusive(&lock);
