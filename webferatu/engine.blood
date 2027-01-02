@@ -23,6 +23,10 @@ pub enum Note {
     Touched
     /// The answer to `drop`: the page is gone. `drawn`: it has its last picture.
     Dropped { drawn: bool }
+    /// The page has a new picture, in images of `ui` from top to bottom. Only from an engine whose pages are pictures in the page of `ui`: see `DRAWN`.
+    Drawn { picture: Drawn }
+    /// The same images, with something new in them.
+    Redrawn
     /// The other answer: somebody used the page, or `stay` came in time.
     Stays
     /// The page could not save what it has now.
@@ -81,6 +85,8 @@ pub service Engine {
     fn settle(window: u64, near: bool, again: f32) -> ()
     /// While on, `ui` may draw frames that come without `place`: the engine finds the places itself.
     fn waits(window: u64, on: bool) -> ()
+    /// What `ui` is about to read: `count` events. What is for a widget is taken out. Gives how many are left.
+    fn hear(window: u64, mut events: [ui.engine.HostEvent], count: u64) -> u64
     /// Takes the keys from the widget that has them.
     fn unfocus(window: u64) -> ()
     fn next(window: u64) -> Option<(u32, Note)>
@@ -120,6 +126,7 @@ pub extern service Native {
     fn unfocus(window: u64) = "webferatu_unfocus"
     fn settle(window: u64, near: u32, again: f32) = "webferatu_settle"
     fn waits(window: u64, on: u32) = "webferatu_waits"
+    fn hear(window: u64, mut events: [ui.engine.HostEvent], count: u64) -> u64 = "webferatu_hear"
     fn next(window: u64, mut head: Head) -> u32 = "webferatu_next"
     /// Copies the text of the note that `next` gave, and drops the note.
     fn text(window: u64, mut out: [u8]) = "webferatu_text"
@@ -132,7 +139,7 @@ fn bit(b: bool) -> u32 { if b { 1 } else { 0 } }
 fn rgb(c: ui.Color) -> i64 { (ui.linear_to_srgb_u8(c.r).to_i64() << 16) | (ui.linear_to_srgb_u8(c.g).to_i64() << 8) | ui.linear_to_srgb_u8(c.b).to_i64() }
 fn box4(r: ui.Rect) -> Box4 { Box4 { x: r.x, y: r.y, w: r.w, h: r.h } }
 
-/// The web view of the system. Linux has none here.
+/// The web view of the system.
 pub layer Engine.System: Engine needs { Native } {
     fn open(at: Spot, page: str, guard: Guard, room: Option<Room>) -> bool {
         let r = room ?? Room { width: 0.0, scale: 0.0 }
@@ -176,6 +183,7 @@ pub layer Engine.System: Engine needs { Native } {
     fn ground(at: Spot, color: Option<ui.Color>) -> () { Native.ground(at.window, at.n, match color { .Some(c) => rgb(c), .None => -1 }) }
     fn settle(window: u64, near: bool, again: f32) -> () { Native.settle(window, bit(near), again) }
     fn waits(window: u64, on: bool) -> () { Native.waits(window, bit(on)) }
+    fn hear(window: u64, mut events: [ui.engine.HostEvent], count: u64) -> u64 { if DRAWN { Native.hear(window, mut events, count) } else { count } }
     fn unfocus(window: u64) -> () { Native.unfocus(window) }
     fn next(window: u64) -> Option<(u32, Note)> {
         let head = Head {}
@@ -202,7 +210,7 @@ fn note(h: Head, move text: str) -> Note {
         3 => .Told { what: .Link { address: move text } }
         4 => .Told { what: .Message { json: move text } }
         5 => .Told { what: .Answer { ticket: h.a.to_u32(), result: if h.b == 1.0 { .Ok(move text) } else { .Err(move text) } } }
-        6 => .Told { what: .Stopped { why: if h.a == 0.0 { .Crashed } else if h.a == 1.0 { .Hung } else { .Unguarded } } }
+        6 => .Told { what: .Stopped { why: if h.a == 0.0 { .Crashed } else if h.a == 1.0 { .Hung } else if h.a == 3.0 { .NotSupported } else { .Unguarded } } }
         7 => .Told { what: .Awake }
         10 => .Touched
         11 => .Dropped { drawn: h.a == 1.0 }
@@ -221,6 +229,8 @@ fn note(h: Head, move text: str) -> Note {
         28 => .Pressed { ticket: h.a.to_u32() }
         26 => .Taken
         29 => .Found { ticket: h.a.to_u32(), how: h.b.to_u32(), why: move text }
+        30 => .Drawn { picture: drawn_of(h.a, h.b, h.c, text) }
+        31 => .Redrawn
         24 => .File { n: h.a.to_u32(), load: load_of(h.b.to_u64(), h.c, h.d, move text) }
         _ => .Told { what: line(move text) }
     }

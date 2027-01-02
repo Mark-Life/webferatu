@@ -11,5 +11,8 @@ They are not in this repository.
 On Windows it uses the WebView2 that is part of the system. webferatu/native/win/com.h holds places and identifiers from
 WebView2.h 1.0.4443.33, Copyright (C) Microsoft Corporation: licenses/WebView2-BSD.txt. No file of Microsoft is in this repository.
 
+On Linux it loads the WebKitGTK and GTK of the system while it runs: LGPL 2.1 or later, parts of WebKit BSD.
+No file of them is in this repository.
+
 One widget of the demo loads Tailwind CSS and Chart.js from cdn.jsdelivr.net while it runs.
 They are not in this repository either.

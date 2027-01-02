@@ -5,7 +5,7 @@ namespace webferatu
 const SURFACES: u32 = 0x57_0000
 
 /// `runs`: tickets without an answer. `used`: its page holds something that the person or the app gave it. `near_at`: the last turn in which it was near the screen. `drawn`: its page or its last picture stands in its place.
-struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None, drawn: bool = false, stage: Stage = .Waits, far: bool = false, used: bool = false, saves: bool = false, near_at: u64 = 0, top: Option<f32> = .None, runs: Vec<u32> = [], shot: Option<Shot> = .None, pictures: u32 = 0, wide: f32 = 0.0, lines: Vec<Line> = [] }
+struct Widget { id: Id, html: str, options: Options, fit: Fit, stopped: Option<Why> = .None, drawn: bool = false, stage: Stage = .Waits, far: bool = false, used: bool = false, saves: bool = false, near_at: u64 = 0, top: Option<f32> = .None, runs: Vec<u32> = [], shot: Option<Shot> = .None, pictures: u32 = 0, wide: f32 = 0.0, lines: Vec<Line> = [], picture: Drawn = Drawn {} }
 
 /// For a page: it waits until there is one. That a page begins or ends is no request but follows from `stage`: see `turn`.
 enum Errand { Unselect { n: u32 }, Style { n: u32 }, Tell { n: u32, json: str }, Run { n: u32, script: str, ticket: u32 }, Picture { n: u32 } }
@@ -38,6 +38,12 @@ pub struct Widgets {
     priv takes: bool = false
     /// A picture has gone since the last `draw`.
     priv stale: bool = false
+    /// The images of a page have changed: `ui` shows its frame again.
+    priv redrawn: bool = false
+    /// See `hears`. `left`: what is for `ui`. `ran_at`: when the runner last read its input.
+    priv heard: Vec<ui.engine.HostEvent> = []
+    priv left: Vec<ui.engine.HostEvent> = []
+    priv ran_at: u64 = 0
 }
 
 pub fn Widgets.new() -> Widgets { Widgets {} }
@@ -115,6 +121,14 @@ pub fn Widgets.draw<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
     let high = ui.Sizing.Fixed { pt: w.list[i].fit.points }
     let round = v.style(ui.Style { radius })
     let ground = if w.blank(i) { v.style(ui.Style { radius, bg: .Some(blank_color(w.list[i].options.theme.dark)) }) } else if UNDER && w.list[i].shows() { v.style(ui.Style { radius, vibrancy: true }) } else { round }
+    if DRAWN && !w.list[i].picture.images.is_empty() {
+        let cut = v.style(ui.Style { radius, clip_children: true })
+        v.stack(key, ui.Box { w: .Fill, h: high, style: cut }) { mut v =>
+            v.surface_styled("page", SURFACES + id.n, .Fill, high, round)
+            v.col("picture", ui.Box { w: .Fill, h: high }) { mut v => show(w.list[i].picture, mut v) }
+        }
+        return
+    }
     v.col(key, ui.Box { w: .Fill, h: high, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, high, round) }
 }
 
@@ -174,7 +188,7 @@ pub fn Widgets.events(mut w: Widgets) -> Vec<Event> {
 fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
     if w.list[i].shot is .Some(_) { let id = w.list[i].id; w.no_pictures(i, why); w.close(id); return }
     w.list[i].stopped = .Some(why)
-    if why != .Hung { w.list[i].stage = .Live; w.unselected(i) }
+    if why != .Hung { w.list[i].stage = .Live; w.unselected(i); w.list[i].picture = Drawn {} }
     w.told.push(Event { id: w.list[i].id, what: .Stopped { why } })
     let n = w.list[i].id.n
     if why != .Hung { w.asks.retain({ a => if a is .Run { n: other, .. } { other != n } else { true } }); w.no_answers(i, "the widget has stopped"); w.no_pictures(i, why) }
@@ -268,6 +282,8 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
             .Key { letter, code, mods } => w.key(letter, code, mods)
             .Picture { png, width, height, end } => w.taken(i, move png, width, height, end)
             .Touched => w.list[i].used = true
+            .Drawn { picture } => { w.list[i].picture = move picture; changed = true }
+            .Redrawn => w.redrawn = true
             .Dropped { drawn } => { w.gone(i, drawn); if !drawn { changed = true } }
             .Page { .. } | .Opened { .. } | .Closed | .Began | .Saw { .. } | .Picked { .. } | .Asks { .. } | .Settled { .. } | .File { .. } | .Did { .. } | .Wants { .. } | .Found { .. } | .Pressed { .. } | .Taken => ()
             .Stays => if w.list[i].stage == .Leaves || w.list[i].stage == .Returns { w.list[i].stage = .Live }

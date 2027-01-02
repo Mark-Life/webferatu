@@ -1,0 +1,217 @@
+#define _GNU_SOURCE
+#include "helper.h"
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+enum { G_IN = 1, G_OUT = 4, G_ERR = 8, G_HUP = 16 };
+// What waits for an app that does not read: more than this, and only what it must know still goes.
+enum { HEAVIEST = 16 << 20, AT_ONCE = 1 << 20, LONGEST = 1 << 20 };
+
+Wire wf_wire = { .fd = SOCKET, .give = -1 };
+static Page *pages;
+// Why there is no engine, or nothing.
+static const char *missing;
+static bool pushes;
+
+uint64_t wf_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000; }
+
+static int push(int fd, int what, void *data) {
+    (void)fd; (void)what; (void)data;
+    bool all = wf_flush(&wf_wire);
+    if (wf_wire.over) _exit(0);
+    if (all) pushes = false;
+    return !all;
+}
+
+static void send_it(Head h, const char *text, int fd) {
+    wf_send(&wf_wire, h, text, fd);
+    bool all = wf_flush(&wf_wire);
+    if (wf_wire.over) _exit(0);
+    if (!all && !pushes && !missing) { pushes = true; g_unix_fd_add(SOCKET, G_OUT, push, NULL); }
+}
+
+void wf_say(Page *p, uint32_t kind, double a, double b, double c, double d, const char *text) {
+    if (!p) return;
+    bool talk = kind == LINE || kind == MESSAGE || kind == LINK;
+    if (talk && wf_wire.out_len > HEAVIEST) return;
+    // The app takes no longer one, and says so.
+    size_t len = text ? strlen(text) : 0;
+    if (len > LONGEST) len = LONGEST + 1;
+    send_it((Head){ p->n, kind, len, a, b, c, d }, text, kind == BUFFER ? (int)a : -1);
+}
+
+void wf_copied(const char *text, bool keep) { send_it((Head){ 0, COPIED, text ? strlen(text) : 0, keep, 0, 0, 0 }, text, -1); }
+
+void wf_line(Page *p, const char *level, const char *text) {
+    size_t size = strlen(level) + strlen(text) + 2;
+    char *all = malloc(size);
+    if (!all) return;
+    snprintf(all, size, "%s:%s", level, text);
+    wf_say(p, LINE, 0, 0, 0, 0, all);
+    free(all);
+}
+
+Page *wf_page(uint32_t n) { for (Page *p = pages; p; p = p->next) if (p->n == n) return p; return NULL; }
+Page *wf_page_of(Object *view) { for (Page *p = pages; p; p = p->next) if (p->view == view) return p; return NULL; }
+bool wf_lives(Page *p) { for (Page *q = pages; q; q = q->next) if (q == p) return !p->dead; return false; }
+
+static size_t megabytes(void) {
+    unsigned long all = 0, mine = 0;
+    FILE *f = fopen("/proc/self/statm", "re");
+    if (f && fscanf(f, "%lu %lu", &all, &mine) != 2) mine = 0;
+    if (f) fclose(f);
+    return mine * (size_t)sysconf(_SC_PAGESIZE) >> 20;
+}
+
+bool wf_floods(Page *p, size_t said) {
+    // WebKit keeps what has come and is not read yet without a limit, and tells nobody how much that is.
+    enum { LOOK_EACH = 8 << 20, TOO_MUCH = 1024, END = 3072 };
+    static size_t unseen;
+    p->talked += said;
+    if ((unseen += said) < LOOK_EACH) return false;
+    unseen = 0;
+    size_t now = megabytes();
+    if (now > END) _exit(1);
+    Page *loudest = p;
+    for (Page *q = pages; q; q = q->next) { if (!q->dead && q->talked > loudest->talked) loudest = q; }
+    bool over = now > TOO_MUCH;
+    if (over) {
+        wf_line(loudest, "error", "webferatu: the page was ended, as it talks faster than it can be read");
+        wf_stop(loudest, CRASHED);
+        webkit_web_view_terminate_web_process(loudest->view);
+    }
+    for (Page *q = pages; q; q = q->next) q->talked = over ? 0 : q->talked / 2;
+    return over && loudest == p;
+}
+
+static void close_page(Page *p) {
+    for (Page **at = &pages; *at; at = &(*at)->next) if (*at == p) { *at = p->next; break; }
+    wf_end(p);
+    while (p->waiting) { Script *x = p->waiting; p->waiting = x->next; free(x->text); free(x); }
+    free(p->html);
+    free(p);
+}
+
+static void open_page(Head h, const char *html) {
+    Page *p = wf_page(h.n);
+    if (p) close_page(p);
+    p = calloc(1, sizeof *p);
+    if (!p) return;
+    int what = (int)h.a;
+    p->n = h.n; p->online = what & NETWORK; p->local = what & LOCALHOST; p->html = strndup(html, h.len);
+    p->next = pages; pages = p;
+    if (!missing) { wf_open(p, what & DARK); return; }
+    char why[300];
+    snprintf(why, sizeof why, "webferatu: no WebKitGTK 4.1 that works here: %s", missing);
+    wf_line(p, "error", why);
+    wf_say(p, STOPPED, NO_ENGINE, 0, 0, 0, NULL);
+    close_page(p);
+}
+
+static void hear(Head h, const char *text) {
+    if (h.kind == OPEN) { open_page(h, text); return; }
+    Page *p = wf_page(h.n);
+    if (!p) return;
+    if (h.kind == END) wf_say(p, DROPPED, 1, 0, 0, 0, NULL);
+    if (h.kind == CLOSE || h.kind == END) { close_page(p); return; }
+    if (p->dead) return;
+    switch (h.kind) {
+        case STAND: wf_stand(p, (int)h.a, (int)h.b, h.c, h.d != 0); break;
+        case RUN: case TELL: case STYLE: {
+            char *own = strndup(text, h.len);
+            if (own) wf_script(p, (int)h.kind, (uint32_t)h.a, own);
+            free(own);
+            break;
+        }
+        case GROUND: p->ground = (Rgba){ h.a, h.b, h.c, h.d }; gtk_widget_queue_draw(p->view); break;
+        case MOVE: case PRESS: case RELEASE: case LEAVE: wf_mouse(p, (int)h.kind, h.a, h.b, (uint32_t)h.c, (uint32_t)h.d); break;
+        case WHEEL: wf_wheel(p, h.a, (uint32_t)h.b); break;
+        case TYPE: wf_type(p, (uint32_t)h.a, (uint32_t)h.b, (uint32_t)h.c); break;
+        case KEYS: wf_keys(p, h.a != 0); break;
+        case PASTE: { char *own = strndup(text, h.len); if (own) wf_paste(p, own); free(own); break; }
+        case TAKEN: p->taken_by_app = false; if (p->dirty.w > 0) gtk_widget_queue_draw(p->view); break;
+        default: break;
+    }
+}
+
+static bool listen_once(void) {
+    wf_receive(&wf_wire, AT_ONCE);
+    size_t at = 0; Head h; const char *text;
+    bool some = wf_wire.in_len > 0;
+    // What is asked can close a page or call us again, but never moves what was read.
+    while (wf_first(&wf_wire, &h, &text, &at)) { hear(h, text); some = true; }
+    wf_done(&wf_wire, at);
+    // The app may have more that did not fit into the line.
+    if (some) send_it((Head){ 0, GO_ON, 0, 0, 0, 0, 0 }, NULL, -1);
+    return !wf_wire.over;
+}
+
+static int arrives(int fd, int what, void *data) {
+    (void)fd; (void)what; (void)data;
+    // The app has ended.
+    if (!listen_once()) _exit(0);
+    return 1;
+}
+
+static int watch(void *data) { (void)data; for (Page *p = pages; p; p = p->next) wf_watch(p); return 1; }
+
+// A menu, a list or a tooltip of GTK would be a window of its own. So no window can be shown, but for the kind that is only memory.
+static void stay_hidden(Object *w) { (void)w; }
+static void no_windows(void) {
+    enum { SHOW = 160 };
+    uint8_t *type = g_type_class_ref(gtk_window_get_type());
+    void (*f)(Object *) = stay_hidden;
+    if (type) memcpy(type + SHOW, &f, sizeof f);
+}
+
+// /dev/dri/renderD128 and so on.
+static bool has_graphics_card(void) {
+    DIR *all = opendir("/dev/dri");
+    bool found = false;
+    for (struct dirent *e; all && (e = readdir(all));) found = found || !strncmp(e->d_name, "renderD", 7);
+    if (all) closedir(all);
+    return found;
+}
+
+static const char *begin(void) {
+    const char *name = wf_load();
+    if (name) return name;
+    unsetenv("GTK_MODULES");
+    setenv("NO_AT_BRIDGE", "1", 1);
+    setenv("GTK_USE_PORTAL", "0", 1);
+    // A page needs no other program of the session. And a closed room waits for a portal that does not start.
+    setenv("DBUS_SESSION_BUS_ADDRESS", "disabled:", 1);
+    // Without one WebKit would paint with a graphics card made of software, which takes 18 MB more for each page.
+    if (!has_graphics_card()) setenv("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1", 0);
+    if (!gtk_init_check(NULL, NULL)) return "there is no screen";
+    no_windows();
+    wf_hear_copies();
+    // GTK asks the X server about our windows, which it does not know. One such error would end the program.
+    gdk_error_trap_push();
+    return NULL;
+}
+
+_Noreturn void wf_help(void) {
+    unsetenv(HELPER);
+    prctl(PR_SET_NAME, "webferatu");
+    fcntl(SOCKET, F_SETFD, FD_CLOEXEC);
+    int nowhere = open("/dev/null", O_RDWR | O_CLOEXEC);
+    dup2(nowhere, 0); dup2(nowhere, 1);
+    if (!getenv("WEBFERATU_LOUD")) dup2(nowhere, 2);
+    missing = begin();
+    if (missing) {
+        fcntl(SOCKET, F_SETFL, fcntl(SOCKET, F_GETFL) & ~O_NONBLOCK);
+        for (;;) { fd_set in; FD_ZERO(&in); FD_SET(SOCKET, &in); if (select(SOCKET + 1, &in, NULL, NULL, NULL) < 0 || !listen_once()) _exit(0); }
+    }
+    g_unix_fd_add(SOCKET, G_IN | G_HUP | G_ERR, arrives, NULL);
+    g_timeout_add(5000, watch, NULL);
+    gtk_main();
+    _exit(0);
+}
