@@ -13,7 +13,7 @@ void wf_name_profile(Panel *p, const char *store, size_t len) {
     static unsigned privates;
     BYTE hash[32];
     p->memory = !len;
-    if (p->memory) { swprintf(p->profile, 72, L"m%u", ++privates); return; }
+    if (p->memory) { swprintf(p->profile, 72, L"m%lu-%u", GetCurrentProcessId(), ++privates); return; }
     BCRYPT_ALG_HANDLE sha = NULL;
     bool good = !BCryptOpenAlgorithmProvider(&sha, BCRYPT_SHA256_ALGORITHM, NULL, 0) && !BCryptHash(sha, NULL, 0, (PUCHAR)store, (ULONG)len, hash, sizeof hash);
     if (sha) BCryptCloseAlgorithmProvider(sha, 0);
@@ -33,7 +33,7 @@ bool wf_trusts(Slot *s, const wchar_t *what) {
 
 void wf_trust(Slot *s, const wchar_t *what) {
     wchar_t *own = in_store(s, what);
-    wf_keep(&trusted, own);
+    wf_remember(&trusted, own);
     free(own);
 }
 
@@ -62,7 +62,7 @@ void wf_store_left(Slot *s) { if (!s->panel->memory) free_by = GetTickCount64() 
 static bool held(Slot *s) {
     wchar_t folder[3 * MAX_PATH];
     if (!free_by) free_by = GetTickCount64() + LEFT_BY_THEN;
-    if (s->panel->memory || GetTickCount64() > free_by || !wf_folder_of(PANELS, folder, 3 * MAX_PATH)) return false;
+    if (s->panel->memory || GetTickCount64() > free_by || !wf_panels_folder(folder, 3 * MAX_PATH)) return false;
     for (Slot *o = wf_slots(); o; o = o->next) if (o != s && o->panel && o->asked_for && !o->dead && !wcscmp(o->panel->profile, s->panel->profile)) return false;
     wchar_t *at = wf_join(folder, L"\\EBWebView\\WV2Profile_", s->panel->profile, L"\\Network\\Cookies", NULL);
     HANDLE file = at ? CreateFileW(at, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL) : NULL;
@@ -78,7 +78,7 @@ static void CALLBACK looks_again(HWND hwnd, UINT message, UINT_PTR timer, DWORD 
     uint64_t lives[256];
     int count = 0;
     for (Slot *s = wf_slots(); s && count < 256; s = s->next) if (s->panel && s->panel->late) { s->panel->late = false; lives[count++] = s->life; }
-    for (int i = 0; i < count; i++) { Slot *s = wf_living(lives[i]); if (s && !s->asked_for && !s->dead) wf_environment(s->kind, s->life); }
+    for (int i = 0; i < count; i++) { Slot *s = wf_living(lives[i]); if (s && !s->asked_for && !s->dead) wf_environment(s); }
 }
 
 bool wf_panel_options(Slot *s, wchar_t *profile, bool *memory) {
@@ -97,7 +97,7 @@ static void leaves(Slot *s) {
     wchar_t profile[72];
     wcscpy(profile, s->panel->profile);
     webferatu_close(s->window, s->n);
-    for (Slot *o = wf_slots(); o; o = o->next) if (o->panel && !o->asked_for && !o->dead && o->panel->wanted && !wcscmp(o->panel->profile, profile)) wf_environment(o->kind, o->life);
+    for (Slot *o = wf_slots(); o; o = o->next) if (o->panel && !o->asked_for && !o->dead && o->panel->wanted && !wcscmp(o->panel->profile, profile)) wf_environment(o);
 }
 
 static void emptied(Slot *s, void *result, void *nothing, uint32_t data) { (void)result; (void)nothing; (void)data; if (s->panel->clears) leaves(s); }
@@ -128,5 +128,5 @@ void webferatu_forget(const uint8_t *store, size_t len) {
     if (!s) return;
     wcscpy(s->panel->profile, named.profile);
     s->panel->clears = true;
-    wf_environment(s->kind, s->life);
+    wf_environment(s);
 }

@@ -7,7 +7,7 @@
 static const IID EVENT_2 = { 0x2dc4959d, 0x1494, 0x4393, { 0x95, 0xba, 0xbe, 0xa4, 0xcb, 0x9e, 0xbd, 0x1b } };
 enum { MOST_MISSING = 200, LONGEST_MISSING = 2000 };
 
-typedef struct Load { struct Load *next; wchar_t *id, *frame, *session; char *address; } Load;
+typedef struct Load { struct Load *next; wchar_t *id, *frame, *session; char *address; ULONGLONG heard; uint32_t patience; } Load;
 typedef struct Text { struct Text *next; char text[]; } Text;
 
 static void drop(Slot *s, Load **at) {
@@ -90,7 +90,23 @@ static void sent(Slot *s, void *sender, void *args, uint32_t data) {
     forget(t);
 }
 
-enum { FINISHED, FAILED_LOAD, ANSWERED };
+// Chromium does not tell the end of an answer that the page does not read, as in `fetch(u).then(r => r.ok)`, nor of a sound that it loads in parts.
+// So one is over when nothing more of it came for so many ms. One without a length can be written slowly. An event stream stays open.
+enum { WITH_LENGTH = 1000, WITHOUT = 3000 };
+static void answered(Load *x, const wchar_t *json) {
+    const wchar_t *headers = wf_member(wf_member(json, L"response"), L"headers"), *type = wf_member(json, L"type");
+    bool length = wf_member(headers, L"Content-Length") || wf_member(headers, L"content-length");
+    x->heard = GetTickCount64();
+    x->patience = type && !wcsncmp(type, L"\"EventSource\"", 13) ? 0 : length ? WITH_LENGTH : WITHOUT;
+}
+
+static bool waits(const Load *x) { return !x->patience || GetTickCount64() - x->heard < x->patience; }
+bool wf_asks(Slot *s) {
+    for (Load *x = s->loads; x; x = x->next) if (waits(x)) return true;
+    return false;
+}
+
+enum { FINISHED, FAILED_LOAD, ANSWERED, PART };
 static void went_on(Slot *s, void *sender, void *args, uint32_t what) {
     (void)sender;
     Told t = told(args);
@@ -100,7 +116,9 @@ static void went_on(Slot *s, void *sender, void *args, uint32_t what) {
         const wchar_t *canceled = wf_member(t.json, L"canceled"), *status = wf_member(wf_member(t.json, L"response"), L"status");
         bool lost = what == FAILED_LOAD ? !canceled || *canceled != 't' : what == ANSWERED && status && wcstol(status, NULL, 10) >= 400;
         if (lost && (*at)->address) wf_missing(s, (*at)->address);
-        if (what != ANSWERED) drop(s, at);
+        if (what == ANSWERED) answered(*at, t.json);
+        if (what == PART) (*at)->heard = GetTickCount64();
+        if (what == FINISHED || what == FAILED_LOAD) drop(s, at);
     }
     free(id);
     forget(t);
@@ -145,6 +163,7 @@ void wf_follow_loads(Slot *s) {
     listen(s, L"Network.loadingFinished", went_on, FINISHED);
     listen(s, L"Network.loadingFailed", went_on, FAILED_LOAD);
     listen(s, L"Network.responseReceived", went_on, ANSWERED);
+    listen(s, L"Network.dataReceived", went_on, PART);
     listen(s, L"Page.frameDetached", frame_gone, 0);
     listen(s, L"Target.detachedFromTarget", worker_gone, 0);
     CALL(s->view, VIEW_TOOLS, (void *, const wchar_t *, const wchar_t *, void *), L"Network.enable", L"{}", NULL);
@@ -152,7 +171,7 @@ void wf_follow_loads(Slot *s) {
 
 void wf_tell_open(Slot *s) {
     int n = 0;
-    for (Load *x = s->loads; x && n < MOST_MISSING; x = x->next, n++) if (x->address) wf_line(s, "open", x->address);
+    for (Load *x = s->loads; x && n < MOST_MISSING; x = x->next) if (waits(x) && ++n && x->address) wf_line(s, "open", x->address);
 }
 
 void wf_forget_loads(Slot *s) {

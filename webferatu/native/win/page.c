@@ -215,7 +215,7 @@ static void failed(Slot *s, void *sender, void *args, uint32_t data) {
     enum { BROWSER, PAGE_PROCESS, SILENT };
     int kind = -1;
     CALL(args, FAILED_KIND, (void *, int *), &kind);
-    if (kind == BROWSER) wf_environment_gone(s->kind);
+    if (kind == BROWSER && wf_owns(wf_browser(s), s->process)) wf_environment_gone(wf_browser(s));
     if (kind == BROWSER || kind == PAGE_PROCESS) stop(s, CRASHED);
     else if (kind == SILENT && !s->hung && !s->dead) { s->hung = true; if (!s->asked) s->asked = GetTickCount64(); wf_note(s, STOPPED, HUNG, 0, 0, 0, NULL); }
 }
@@ -335,9 +335,10 @@ void wf_close_controller(void *composition) {
 }
 
 void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
-    (void)data;
     void *view = NULL;
-    if (FAILED((HRESULT)(intptr_t)result) || !composition) { stop(s, CRASHED); return; }
+    // Two browsers were asked, and the other one was first, or may still come.
+    if (s->composition) { if (composition) wf_close_controller(composition); return; }
+    if (FAILED((HRESULT)(intptr_t)result) || !composition) { if (data == s->tries) stop(s, CRASHED); return; }
     CALL(composition, 1, (void *));
     s->composition = composition;
     QUERY(composition, &WF_CONTROLLER_3, &s->controller);
@@ -346,6 +347,7 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
     RELEASE(view);
     if (!s->view) { stop(s, CRASHED); return; }
     if (s->panel) { wf_panel_made(s); return; }
+    wf_own_browser(s);
     set_up(s);
     CALL(s->controller, CONTROLLER_OWN_SCALE, (void *, BOOL), FALSE);
     wf_listen(s->view, VIEW_ON_NAVIGATION, s->life, goes);
@@ -370,18 +372,32 @@ void wf_made(Slot *s, void *result, void *composition, uint32_t data) {
 }
 
 // Each page has a profile of its own in memory: its store, and so its processes, are shared with no other.
-void wf_begin(Slot *s, void *environment) {
-    wchar_t name[72];
-    bool memory = true;
-    swprintf(name, 72, L"w%lu-%llu", GetCurrentProcessId(), (unsigned long long)s->life);
-    if (s->panel && !wf_panel_options(s, name, &memory)) return;
-    void *options = NULL, *w = wf_when(s->life, wf_made, 0);
-    s->asked_for = true;
+static HRESULT make(void *environment, HWND parent, const wchar_t *name, bool memory, void *w) {
+    void *options = NULL;
     HRESULT r = CALL(environment, ENV_CONTROLLER_OPTIONS, (void *, void **), &options);
     if (SUCCEEDED(r)) r = CALL(options, OPTIONS_PROFILE, (void *, const wchar_t *), name);
     if (SUCCEEDED(r)) r = CALL(options, OPTIONS_PRIVATE, (void *, BOOL), memory);
-    if (SUCCEEDED(r)) r = CALL(environment, ENV_MAKE_COMPOSITION, (void *, HWND, void *, void *), s->in->hwnd, options, w);
+    if (SUCCEEDED(r)) r = CALL(environment, ENV_MAKE_COMPOSITION, (void *, HWND, void *, void *), parent, options, w);
     RELEASE(options);
+    return r;
+}
+
+static void name_private(wchar_t *out, uint64_t life) { swprintf(out, 72, L"w%lu-%llu", GetCurrentProcessId(), (unsigned long long)life); }
+
+HRESULT wf_make(void *environment, HWND parent, uint64_t life, void *w) {
+    wchar_t name[72];
+    name_private(name, life);
+    return make(environment, parent, name, true, w);
+}
+
+void wf_begin(Slot *s, void *environment) {
+    wchar_t name[72];
+    bool memory = true;
+    name_private(name, s->life);
+    if (s->panel && !wf_panel_options(s, name, &memory)) return;
+    void *w = wf_when(s->life, wf_made, ++s->tries);
+    s->asked_for = true;
+    HRESULT r = make(environment, s->in->hwnd, name, memory, w);
     RELEASE(w);
     if (FAILED(r)) stop(s, CRASHED);
 }
@@ -394,12 +410,34 @@ void wf_close_page(Slot *s) {
     RELEASE(s->composition);
 }
 
-void wf_end(Slot *s) {
-    void *p = !s->panel || wf_panel_ends(s) ? wf_profile(s) : NULL;
-    s->dead = true;
+// Nothing holds or ends the browser of the panels: it writes their stores, and goes by itself.
+static void shut_panel(Slot *s) {
+    void *p = wf_panel_ends(s) ? wf_profile(s) : NULL;
+    s->shut = true;
     wf_close_page(s);
     if (p) CALL(p, PROFILE_DELETE, (void *));
     RELEASE(p);
+}
+
+void wf_shut(Slot *s, bool keep) {
+    if (s->shut) return;
+    s->shut = true;
+    for (Slot *x = wf_slots(); x; x = x->next) if (x != s && wf_browser(x) == wf_browser(s) && !x->shut) keep = false;
+    keep = keep && s->controller && wf_keep(wf_browser(s), wf_environment_now(wf_browser(s)), wf_keeper_parent());
+    void *p = wf_profile(s);
+    if (s->controller) CALL(s->controller, CONTROLLER_CLOSE, (void *));
+    if (p) CALL(p, PROFILE_DELETE, (void *));
+    RELEASE(p);
+    if (!keep) wf_environment_rest(wf_browser(s));
+}
+
+void wf_end(Slot *s) {
+    s->dead = true;
+    if (s->panel) { shut_panel(s); return; }
+    wf_shut(s, true);
+    RELEASE(s->view);
+    RELEASE(s->controller);
+    RELEASE(s->composition);
 }
 
 void webferatu_style(uint64_t window, uint32_t n, const uint8_t *css, size_t len, uint32_t dark) {

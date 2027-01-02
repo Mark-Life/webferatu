@@ -9,7 +9,7 @@ typedef struct { uint32_t n, kind; uint64_t len; double a, b, c, d; } Head;
 enum { HEIGHT = 1, KEY, LINK, MESSAGE, ANSWER, STOPPED, AWAKE, LINE, PICTURE, TOUCHED, DROPPED, SAVED, SELECTED, STAYS, UNSAVED, PAGE_NOW, OPENED, CLOSED, BEGAN, SAW, PICKED, ASKS, UNASKED, FILED, DID, HANDS, WANTS, PRESSED, SHOWN };
 enum { CRASHED = 0, HUNG, UNGUARDED };
 // What a page may reach. Each has a browser process of its own, as the guards are in its command line.
-enum { ALL_OF_IT, NOT_LOCAL, NOTHING, PANELS, KINDS };
+enum { ALL_OF_IT, NOT_LOCAL, NOTHING, PANELS, KINDS, BROWSERS = 2 * KINDS };
 
 typedef struct Script { struct Script *next; wchar_t *text; uint32_t ticket; } Script;
 
@@ -58,6 +58,11 @@ typedef struct Slot {
     uint32_t shots;
     // What it asks the web for, if `follows`. `traffic` counts what began or ended.
     bool follows;
+    // `tries`: how many browsers were asked for its page. `over`: its picture is done. `heard`: how often it said something.
+    uint32_t tries, tries_at, heard;
+    // The process of its browser.
+    UINT32 process;
+    bool over, again, shut;
     struct Load *loads;
     uint64_t traffic;
     struct Text *missing;
@@ -66,9 +71,13 @@ typedef struct Slot {
     struct Panel *panel;
     bool veiled;
 } Slot;
+// Pictures have browsers apart from those of the widgets: one whose page talks without end is ended, and no widget with it.
+static inline int wf_browser(const Slot *s) { return s->kind + (s->room > 0 ? KINDS : 0); }
 
 // window.c
 Window *wf_window(uint64_t id);
+// A window that is never opened, for the page that holds a browser. None in a program without a window of `ui`.
+HWND wf_keeper_parent(void);
 Slot *wf_slots(void);
 Slot *wf_find(uint64_t window, uint32_t n);
 Slot *wf_living(uint64_t life);
@@ -96,11 +105,19 @@ enum { AGAIN = 0x5746, WATCH };
 
 // runtime.c
 bool wf_runtime(void);
-// Calls back with the environment of this kind, or with nothing.
-void wf_environment(int kind, uint64_t life);
-bool wf_folder_of(int kind, wchar_t *out, size_t size);
-// Its browser process has ended.
-void wf_environment_gone(int kind);
+// Begins its page when its browser is there.
+void wf_environment(Slot *s);
+// It does not answer: asks another one, with a folder of its own. Who comes first is taken.
+void wf_environment_again(Slot *s);
+void *wf_environment_now(int browser);
+// Its browser can stay busy for a minute with all that a page without end asked for. So it is ended, and other pages that waited for it get a new one.
+void wf_environment_leave(Slot *s);
+// Its browser process has ended, or will now.
+void wf_environment_gone(int browser);
+// Without a page a browser ends.
+void wf_environment_rest(int browser);
+// The folder of the panels, which has their stores.
+bool wf_panels_folder(wchar_t *out, size_t size);
 // An object for WebView2 that calls `f` while the slot lives. `a` and `b` are what WebView2 gives, `data` is ours.
 typedef void (*WhenCalled)(Slot *s, void *a, void *b, uint32_t data);
 void *wf_when(uint64_t life, WhenCalled f, uint32_t data);
@@ -109,9 +126,13 @@ void *wf_when(uint64_t life, WhenCalled f, uint32_t data);
 void wf_begin(Slot *s, void *environment);
 void wf_made(Slot *s, void *result, void *composition, uint32_t data);
 void wf_close_controller(void *composition);
+// Asks for a page with the private profile of this life.
+HRESULT wf_make(void *environment, HWND parent, uint64_t life, void *when);
 void wf_end(Slot *s);
 void wf_close_page(Slot *s);
 void *wf_profile(Slot *s);
+// Ends its page now. `keep`: its browser stays for some seconds if this was the last.
+void wf_shut(Slot *s, bool keep);
 void wf_used(Slot *s);
 // Runs a script in the page. `waits`: for its promise, and the answer has the value.
 void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when);
@@ -139,9 +160,30 @@ bool wf_stands_still(Slot *s);
 bool wf_panel_options(Slot *s, wchar_t *profile, bool *memory);
 void wf_store_left(Slot *s);
 
+// picture.c: false when this page is over, or talks without end, and nothing of it counts any more.
+bool wf_heard(Slot *s);
+
+// profiles.c
+void wf_sweep_profiles(const wchar_t *folder, bool panels);
+
+// own.c
+// False when another program uses it.
+bool wf_own_folder(int browser, const wchar_t *folder);
+// The browser of this page ends with our program.
+void wf_own_browser(Slot *s);
+bool wf_owns(int browser, uint32_t process);
+enum { ENDED, KILLED, SILENT_ONE };
+void wf_disown(int browser, int how);
+
+// keeper.c
+bool wf_keep(int browser, void *environment, HWND parent);
+void wf_kept(Slot *s, void *result, void *composition, uint32_t kind);
+
 // loads.c
 void wf_follow_loads(Slot *s);
 void wf_forget_loads(Slot *s);
+// It waits for an answer, or for the rest of one.
+bool wf_asks(Slot *s);
 // Tells the addresses without an answer.
 void wf_tell_open(Slot *s);
 void wf_missing(Slot *s, const char *what);

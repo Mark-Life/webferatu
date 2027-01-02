@@ -95,7 +95,7 @@ void wf_page_began(Slot *s);
 void wf_load_failed(Slot *s);
 void wf_listens_again(Slot *s);
 void wf_ends_asking(Slot *s);
-void wf_keep(Text **all, const wchar_t *text);
+void wf_remember(Text **all, const wchar_t *text);
 // The site of an address, as `https://a.b:1`. The caller frees it.
 wchar_t *wf_site(const wchar_t *address);
 wchar_t *wf_host(const wchar_t *address);

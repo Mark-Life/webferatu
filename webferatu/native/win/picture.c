@@ -7,6 +7,8 @@
 // A page is at rest when it looked the same for `STILL` ms and `LOOKS` looks, and asked the web for nothing in that time.
 // `ANSWERS` is for its last answer: one with an endless script never gives it. `DRAWS` is for the picture itself: a large one takes long without a graphics card. `STARTS` is for WebView2 itself, whose first start can take many seconds.
 enum { EVERY = 100, STILL = 500, LOOKS = 4, LOADS = 10, ANSWERS = 2000, DRAWS = 15000, STARTS = 60000, TICK = 30 };
+// A browser that has made no page after `SILENT` ms may never do it, so another one is asked. `FLOOD`: so long a page may talk without a pause.
+enum { SILENT = 10000, FLOOD = 2000 };
 enum { READY = 0, IS_MOVING, TIME_UP, NOW, WAITING, NO_ANSWER };
 // The first three wait for the page to rest. `PAINTS`: it has its last color, and is drawn with it.
 enum { BEGINS, RESTS, ASKED, LOOKED, LAST, PAINTS, TAKEN };
@@ -26,6 +28,8 @@ typedef struct Shot {
 static Shot *shots;
 static UINT_PTR timer;
 static uint32_t turns;
+// When all were looked at. Since when there was always something to hear, or 0.
+static ULONGLONG looked, talks;
 
 // An element with the name `fonts` hides `document.fonts`, also from our scripts. So these come from the prototype.
 #define OWN_JS L"const own=k=>Reflect.get(Document.prototype,k,document),frames=()=>new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(f)));"
@@ -43,6 +47,13 @@ static Shot *waits_for(uint32_t turn) { Shot *x = shots; while (x && (x->done ||
 
 static void finish(Shot *x, Slot *s, int why, uint8_t *png, size_t len) {
     x->done = true;
+    // `ui` reads all that a page says before it goes on. So one without end would never let it close the page.
+    if (s->room) {
+        enum { MUCH = 100 };
+        s->over = true;
+        if (why == NO_ANSWER && s->heard > MUCH) wf_environment_leave(s);
+        wf_shut(s, why != NO_ANSWER);
+    }
     wf_picture(s, png ? s->page.w : 0, png ? s->page.h : 0, why, png, len);
 }
 
@@ -96,7 +107,7 @@ static void take(Shot *x, Slot *s, int why) {
 
 static void time_is_up(Shot *x, Slot *s) {
     wf_tell_open(s);
-    take(x, s, !x->loaded ? TIME_UP : s->loads ? WAITING : x->restless ? x->restless : TIME_UP);
+    take(x, s, !x->loaded ? TIME_UP : wf_asks(s) ? WAITING : x->restless ? x->restless : TIME_UP);
 }
 
 static uint64_t print_of(const wchar_t *picture, RECT size) {
@@ -108,7 +119,7 @@ static uint64_t print_of(const wchar_t *picture, RECT size) {
 
 static void compare(Shot *x, Slot *s, uint64_t look, bool moves) {
     ULONGLONG t = GetTickCount64();
-    bool other = moves || (x->look && look && x->look != look), asks = s->loads || x->traffic != s->traffic;
+    bool other = moves || (x->look && look && x->look != look), asks = wf_asks(s) || x->traffic != s->traffic;
     if (!x->look || other || asks) { x->look = look; x->same_since = t; x->same = 0; x->restless = other ? IS_MOVING : asks ? WAITING : TIME_UP; x->traffic = s->traffic; }
     x->same++;
     if (look && x->same >= LOOKS && t - x->same_since >= STILL) take(x, s, READY); else rest(x);
@@ -146,11 +157,15 @@ static void rests(Slot *s, void *result, void *json, uint32_t turn) {
 
 static void step(Shot *x, Slot *s, ULONGLONG now) {
     if (x->phase == BEGINS) {
-        if (!s->went && now < x->until) return;
+        if (!s->went && now < x->until) {
+            if (!x->again) x->again = now + SILENT;
+            if (now >= x->again) { x->again = now + SILENT; wf_environment_again(s); }
+            return;
+        }
         if (!s->went) { finish(x, s, NO_ANSWER, NULL, 0); return; }
-        if (x->within <= 0) { take(x, s, NOW); return; }
+        if (x->within <= 0) { x->again = 0; take(x, s, NOW); return; }
         x->until = now + (ULONGLONG)(x->within * 1000);
-        x->phase = RESTS;
+        x->phase = RESTS; x->again = 0;
     }
     if (now >= x->until) { if (x->phase < LAST) time_is_up(x, s); else finish(x, s, NO_ANSWER, NULL, 0); return; }
     if (now < x->again) return;
@@ -166,11 +181,11 @@ static void let_go(Slot *s) {
     wf_commit(s->in);
 }
 
-static void CALLBACK tick(HWND hwnd, UINT m, UINT_PTR id, DWORD t) {
-    (void)hwnd; (void)m; (void)id; (void)t;
+static void look_at_all(void) {
     static bool inside;
     if (inside) return;
     inside = true;
+    looked = GetTickCount64();
     for (Shot *x = shots; x; x = x->next) {
         Slot *s = wf_living(x->life);
         if (!s || s->dead) x->done = true;
@@ -186,6 +201,32 @@ static void CALLBACK tick(HWND hwnd, UINT m, UINT_PTR id, DWORD t) {
     }
     if (!shots) { KillTimer(NULL, timer); timer = 0; }
     inside = false;
+}
+
+// Windows gives a timer only when there is nothing else to hear.
+static void CALLBACK tick(HWND hwnd, UINT m, UINT_PTR id, DWORD t) {
+    (void)hwnd; (void)m; (void)id; (void)t;
+    talks = 0;
+    look_at_all();
+}
+
+// The queue of a page that talks faster than we hear grows without end, however long `within` is.
+static void end_loudest(void) {
+    Slot *most = NULL;
+    for (Slot *s = wf_slots(); s; s = s->next) if (!s->over && (!most || s->heard > most->heard)) most = s;
+    Shot *x = shots;
+    while (x && most && (x->done || x->life != most->life)) x = x->next;
+    if (x && most->room) { wf_line(most, "error", "webferatu: the page talks without end"); finish(x, most, NO_ANSWER, NULL, 0); }
+}
+
+bool wf_heard(Slot *s) {
+    s->heard++;
+    if (!shots) return !s->over;
+    ULONGLONG now = GetTickCount64();
+    if (!talks) talks = now;
+    if (now - talks >= FLOOD) { talks = now; end_loudest(); }
+    if (now - looked >= TICK) look_at_all();
+    return !s->over;
 }
 
 void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t *color, size_t len) {
@@ -216,5 +257,6 @@ void webferatu_picture(uint64_t window, uint32_t n, float within, const uint8_t 
 void webferatu_wait(double seconds) {
     MSG m;
     MsgWaitForMultipleObjectsEx(0, NULL, (DWORD)(seconds * 1000), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-    while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    ULONGLONG until = GetTickCount64() + 50;
+    while (GetTickCount64() < until && PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
 }

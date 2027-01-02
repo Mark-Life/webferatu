@@ -16,7 +16,7 @@ bool wf_stands_still(Slot *s) {
     return false;
 }
 
-void wf_keep(Text **all, const wchar_t *text) {
+void wf_remember(Text **all, const wchar_t *text) {
     Text *t = text ? malloc(sizeof *t + (wcslen(text) + 1) * sizeof *text) : NULL;
     if (!t) return;
     wcscpy(t->text, text);
@@ -90,7 +90,7 @@ static void answer(Slot *s, uint32_t n, int how, wchar_t *const *with, int count
     Question *q = take(p, n);
     if (!q) return;
     if (how == SAY_ENOUGH) { p->muted = true; how = SAY_NO; }
-    if (how == SAY_NO && q->key) wf_keep(&p->refused, q->key);
+    if (how == SAY_NO && q->key) wf_remember(&p->refused, q->key);
     bool stays = q->kind == LEAVE && how == SAY_NO;
     if (stays) p->quiet = false;
     finish(s, q, how, with, count);

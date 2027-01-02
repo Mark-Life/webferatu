@@ -112,7 +112,7 @@ static void go(Slot *s, int how, const wchar_t *to) {
     if (!p->open) {
         if (how == LOAD) set(&p->wanted, wf_copy(to));
         // Its browser process has ended: a new one begins with the last address.
-        if (how != HALT && !s->asked_for) wf_environment(s->kind, s->life);
+        if (how != HALT && !s->asked_for) wf_environment(s);
         return;
     }
     p->spent = GetTickCount64(); p->halt = false;
@@ -321,7 +321,7 @@ static void wants_window(Slot *s, void *sender, void *args, uint32_t data) {
     p->opener.args = args;
     CALL(args, WINDOW_WAIT, (void *, void **), &p->opener.wait);
     wf_note(c, OPENED, s->n, 0, 0, 0, NULL);
-    wf_environment(c->kind, c->life);
+    wf_environment(c);
 }
 
 static void broke(Slot *s, void *sender, void *args, uint32_t data) {
@@ -451,7 +451,7 @@ uint32_t webferatu_browse(uint64_t window, uint32_t n, const uint8_t *store, siz
     wf_name_profile(s->panel, (const char *)store, store_len);
     if (browser_len) s->panel->browser = wf_wide((const char *)browser, browser_len);
     s->panel->wanted = wf_wide((const char *)address, len);
-    wf_environment(s->kind, s->life);
+    wf_environment(s);
     return 1;
 }
 

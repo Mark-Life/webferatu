@@ -17,6 +17,8 @@ enum { FIRST = 480 };
 static Window *windows;
 static Slot *slots;
 static void *device;
+// It has had a window of `ui`.
+static bool in_app;
 
 Slot *wf_slots(void) { return slots; }
 Window *wf_window(uint64_t id) { Window *w = windows; while (w && w->id != id) w = w->next; return w; }
@@ -53,18 +55,29 @@ Window *wf_window_of(uint64_t id) {
     if (!w) return NULL;
     if (!SetWindowSubclass(hwnd, wf_hear, (UINT_PTR)wf_hear, (DWORD_PTR)id)) { without_tree(w); return NULL; }
     SetTimer(hwnd, WATCH, 5000, NULL);
+    in_app = true;
     return w;
+}
+
+static HWND unseen(void) {
+    // Chromium puts a clear window of its own where this one stands. It would take the clicks of the person there.
+    enum { AWAY = -32000 };
+    return CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP, AWAY, AWAY, 640, 480, NULL, NULL, GetModuleHandleW(NULL), NULL);
+}
+
+HWND wf_keeper_parent(void) {
+    static HWND hwnd;
+    if (in_app && !hwnd) hwnd = unseen();
+    return hwnd;
 }
 
 // For the pages that nobody sees: one window for all of an app, which is never opened. It stays, as a page can still be starting in it.
 Window *wf_room_of(uint64_t id) {
     Window *w = wf_window(id);
     if (w) return w;
-    // Chromium puts a clear window of its own where this one stands. It would take the clicks of the person there.
-    enum { AWAY = -32000 };
     // In a program without a window of `ui` nobody has done this. In others it changes nothing.
     (void)CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-    HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Static", L"", WS_POPUP, AWAY, AWAY, 640, 480, NULL, NULL, GetModuleHandleW(NULL), NULL);
+    HWND hwnd = unseen();
     return hwnd ? with_tree(id, hwnd) : NULL;
 }
 
@@ -150,7 +163,7 @@ uint32_t webferatu_open(uint64_t window, uint32_t n, const uint8_t *page, size_t
     s->html_len = len;
     s->dark = dark;
     s->room = room > 0 ? scale : 0; s->follows = room > 0;
-    wf_environment(s->kind, s->life);
+    wf_environment(s);
     return 1;
 }
 
