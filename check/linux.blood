@@ -1,7 +1,7 @@
 /// On Linux, in a window of an X server: `webferatu-check [FOLDER [PART...]]`. What is the same as on Windows is in windows.blood.
 namespace webferatu.check
 
-const ON_LINUX: [str; 29] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy", "panels", "astray", "stores", "questions", "panel-keys", "beside", "harm"]
+const ON_LINUX: [str; 31] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy", "panels", "astray", "stores", "questions", "panel-keys", "beside", "harm", "tricks", "replaced"]
 
 const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
 
@@ -41,6 +41,8 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "questions" => asks(mut b, mut r)
             "panel-keys" => panel_keys(mut b, mut r)
             "beside" => beside_on_linux(mut b, mut r, window, folder)
+            "tricks" => tricks(mut b, mut r, window)
+            "replaced" => { replaced(mut b, mut r); next_window(mut b, mut r) }
             _ => { harm(mut b, mut r); browser_ends(mut b, mut r, window); browser_still(mut b, mut r, window) }
         }
     }

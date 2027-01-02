@@ -32,7 +32,7 @@ static void browses(Slot *s) {
 static bool begins(Slot *s) {
     s->by = wf_helper(s->window, FOR_PANELS, false);
     if (!s->by) return false;
-    s->tab->heard = s->tab->ran = false; s->tab->veiled = true;
+    s->tab->heard = s->tab->ran = s->tab->hung = false; s->tab->veiled = true;
     s->sized = true; s->seen = s->late = false;
     s->w = s->h = 0; s->ground = -2;
     browses(s);
@@ -61,10 +61,10 @@ static Slot *tab(uint64_t window, uint32_t n) { Slot *s = wf_find(window, n); re
 static void forget_open(Tab *t, uint32_t n) {
     for (Open **at = &t->open; *at; at = &(*at)->next) if ((*at)->n == n) { Open *x = *at; *at = x->next; free(x->part); free(x); return; }
 }
-static void waits(Tab *t, uint32_t n, char *part) {
+static void waits(Tab *t, uint32_t n, bool file, char *part) {
     Open *x = calloc(1, sizeof *x);
     if (!x) { free(part); return; }
-    *x = (Open){ t->open, n, part };
+    *x = (Open){ t->open, n, file, part };
     t->open = x;
 }
 
@@ -129,7 +129,9 @@ void wf_tab_hears(Slot *s, Head h, const char *text) {
             if (now) { free(t->address); t->address = now; }
             break;
         }
-        case ASKS: waits(t, (uint32_t)h.a, NULL); wf_tell(s, WAITS, h.a, wf_patience, 0, 0); break;
+        case ASKS: waits(t, (uint32_t)h.a, h.b == SAVE, NULL); wf_tell(s, WAITS, h.a, wf_patience, 0, 0); break;
+        case STOPPED: t->hung = h.a == HUNG; break;
+        case AWAKE: case BEGAN: t->hung = false; break;
         case UNASKED: forget_open(t, (uint32_t)h.a); break;
         case FILED: if (h.b != RUNS) forget_open(t, (uint32_t)h.a); break;
         default: break;
@@ -149,13 +151,15 @@ void webferatu_go(uint64_t window, uint32_t n, uint32_t how, const uint8_t *addr
 void webferatu_reply(uint64_t window, uint32_t n, uint32_t question, uint32_t how, const uint8_t *text, size_t len) {
     Slot *s = tab(window, n);
     if (!s || !s->by) return;
+    bool file = false;
+    for (Open *x = s->tab->open; x; x = x->next) file = file || (x->n == question && x->file);
     forget_open(s->tab, question);
-    if (how == SAY_PATHS) {
+    if (how == SAY_PATHS && file) {
         char path[4200], part[4300];
         snprintf(path, sizeof path, "%.*s", (int)strnlen((const char *)text, len), text);
         const char *slash = strrchr(path, '/');
         bool fits = slash && snprintf(part, sizeof part, PART, (int)(slash - path), path, s->by->pid, question) < (int)sizeof part;
-        waits(s->tab, question, fits ? strdup(part) : NULL);
+        waits(s->tab, question, true, fits ? strdup(part) : NULL);
     }
     wf_send_text(s, (Head){ 0, REPLY, len, question, how, 0, 0 }, text);
 }

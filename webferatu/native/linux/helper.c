@@ -204,7 +204,7 @@ static void for_panel(Head h, const char *text) {
     char *own = malloc(h.len + 1);
     if (!own) return;
     memcpy(own, text, h.len); own[h.len] = 0;
-    if (h.kind == FORGET) { if (!missing) wf_forget_store(own); }
+    if (h.kind == FORGET) { if (!missing) { wf_forget_store(own); g_timeout_add(RESTS_AFTER, rests, NULL); } }
     else if (h.kind == BROWSE && !leaves) {
         const char *browser = own + strlen(own) + 1;
         if ((p = wf_new_page(h.n)) && !no_engine(p)) wf_browse(p, own, browser, browser + strlen(browser) + 1);

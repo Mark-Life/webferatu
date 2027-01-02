@@ -22,6 +22,8 @@ enum { RUNS = 0, DONE, FAILED, CUT_OFF };
 enum { NETWORK = 1, LOCALHOST = 2, DARK = 4, FOR_PICTURE = 8 };
 enum { TILE = 256, SOCKET = 3, FIRST = 480 };
 #define HELPER "WEBFERATU_HELPER"
+// The name of the program as it was when it started: an update can put another file in its place.
+#define PROGRAM "WEBFERATU_PROGRAM"
 // Its value for a helper whose pages nobody sees, and for the one with the panels.
 #define PICTURES "pictures"
 #define TABS "panels"

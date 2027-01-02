@@ -42,6 +42,11 @@ typedef struct Panel {
     char *later_to;
     // The work of a click is done: one window, or one link for the app. No questions until the page is another one, or none at all.
     bool spent, quiet, muted, gone;
+    // When the last no came, and if a frame was told that it may not ask.
+    uint64_t refuses;
+    bool frames;
+    // Who can ask: the site of the page that is there. Empty when that is not sure.
+    char *site;
     Asked *asked;
     Joined *joined;
     Text *refused;
@@ -67,6 +72,11 @@ void wf_first_seen(Page *p);
 // Of the address, for a person: the scheme, the name and the port.
 char *wf_site(const char *address);
 const char *wf_address(Page *p);
+// In front of the text of each dialog that a page or a frame of its own site opens. The others do not know it.
+#define WF_KEY 32
+const char *wf_dialog_key(void);
+// Ends the question with this `data` as if nobody had answered.
+void wf_unask_for(Page *p, void *data);
 
 // Of the pages that share its scripts the one with this address, or this one.
 Page *wf_speaker(Page *p, const char *address);

@@ -35,6 +35,7 @@ static void answer(Page *p, Asked *a, int how, const char *text, size_t len) {
     Then *then = a->then; void *data = a->data; uint32_t n = a->n;
     free(a);
     p->active = wf_now();
+    if (how == SAY_NO) q->refuses = wf_now();
     then(p, how, text ? text : "", len, data, n);
 }
 
@@ -42,7 +43,7 @@ static void unask(Page *p, Asked *a) { wf_say(p, UNASKED, a->n, 0, 0, 0, NULL); 
 
 void wf_ask(Page *p, int kind, uint32_t flags, double size, const char *const *words, int count, Then *then, void *data) {
     Panel *q = p->panel;
-    bool box = kind <= PROMPT, no = q->gone || p->over || q->muted || (box && (q->quiet || q->trouble || q->ended));
+    bool box = kind <= PROMPT, no = q->gone || p->over || q->muted || (box && (q->quiet || q->trouble || q->ended)) || (kind != LEAVE_PAGE && !*words[0]);
     int open = 0;
     for (Asked *a = q->asked; a; a = a->next) open++;
     if (!no && open >= AT_ONCE) { no = true; wf_line(p, "warn", "webferatu: too many questions at once, so this one got a no"); }
@@ -84,6 +85,7 @@ void wf_unask(Page *p, int first, int last) {
         unask(p, a);
     }
 }
+void wf_unask_for(Page *p, void *data) { for (Asked *a = p->panel->asked; a; a = a->next) if (a->data == data) { unask(p, a); return; } }
 void wf_ends_asking(Page *p) { while (p->panel->asked) answer(p, p->panel->asked, SAY_NO, NULL, 0); }
 bool wf_stands_still(Page *p) { for (Asked *a = p->panel->asked; a; a = a->next) if (a->kind <= LEAVE_PAGE) return true; return false; }
 
@@ -99,7 +101,7 @@ void wf_goes_away(Page *p, bool stops) {
     if (!stops) wf_listens_again(p);
 }
 
-static char *who(Page *p) { return wf_site(wf_address(p)); }
+static char *who(Page *p) { return strdup(p->panel->site ? p->panel->site : ""); }
 
 // Dialogs. The page stands still until they are closed.
 static int close_now(void *dialog) { webkit_script_dialog_close(dialog); webkit_script_dialog_unref(dialog); return 0; }
@@ -116,8 +118,15 @@ static int dialog(Object *view, void *d, Page *p) {
     (void)view;
     static const int KINDS[] = { ALERT, CONFIRM, PROMPT, LEAVE_PAGE };
     int kind = KINDS[webkit_script_dialog_get_dialog_type(d) & 3];
+    const char *key = wf_dialog_key();
+    if (kind != LEAVE_PAGE && strncmp(webkit_script_dialog_get_message(d) ? webkit_script_dialog_get_message(d) : "", key, WF_KEY)) {
+        if (!p->panel->frames) wf_line(p, "warn", "webferatu: no dialog for a frame of another site or in a sandbox");
+        p->panel->frames = true;
+        closes(p, SAY_NO, "", 0, webkit_script_dialog_ref(d), 0);
+        return 1;
+    }
     char *by = who(p);
-    const char *given = kind == PROMPT ? webkit_script_dialog_prompt_get_default_text(d) : NULL, *said = webkit_script_dialog_get_message(d);
+    const char *given = kind == PROMPT ? webkit_script_dialog_prompt_get_default_text(d) : NULL, *said = kind == LEAVE_PAGE ? NULL : webkit_script_dialog_get_message(d) + WF_KEY;
     const char *words[] = { by, said ? said : "", given ? given : "" };
     wf_ask(p, kind, 0, 0, words, kind == LEAVE_PAGE ? 1 : kind == PROMPT ? 3 : 2, closes, webkit_script_dialog_ref(d));
     free(by);

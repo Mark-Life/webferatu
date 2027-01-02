@@ -116,6 +116,7 @@ static Whose key(Window *w, const HostEvent *e) {
     bool control = e->mods & CONTROL_DOWN && !(e->mods & ALT_DOWN);
     int32_t c = e->kind == UI_KEY ? e->a : e->b;
     // A panel gets each key, and says what its page left: see `wf_key_left`.
+    if (s->tab && s->tab->hung && control && !strchr("zxcvay", c | 32)) return THEIRS;
     if (s->tab && !(control && (c | 32) == 'v' && getenv("WAYLAND_DISPLAY"))) { used(s); wf_tell(s, TYPE, e->kind == UI_KEY ? c : 0, e->kind == UI_TEXT ? c : 0, e->mods & 15, e->b); return OURS; }
     if (e->kind == UI_KEY && c == ESCAPE) { wf_tell(s, TYPE, ESCAPE, 0, 0, 0); wf_let_go(w); w->tell_keys = false; return TAKES_KEYS; }
     if (control && c > ' ' && c < 127 && !strchr("zxcvay", c | 32)) return THEIRS;

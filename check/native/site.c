@@ -52,6 +52,9 @@ static const struct { const char *path, *more, *body; } PAGES[] = {
     { "/mails-alone", "", "<title>alone</title><script>location='mailto:a@b.c'</script>" },
     { "/opens", "", "<title>opens</title><a onclick=\"w=window.open('/child');return false\" href='#' style='position:fixed;inset:0'>open</a><script>onmessage=e=>document.title='heard '+e.data</script>" },
     { "/opens-alone", "", "<title>wait</title><script>document.title=window.open('/child')?'opened':'refused'</script>" },
+    { "/tricks", "", "<title>wait</title><script>onmessage=e=>document.title=JSON.stringify(e.data);const f=document.createElement('iframe');f.src='http://localhost:'+location.port+'/trick';document.write('<body>');document.body.append(f)</script>" },
+    { "/trick", "", "<body><script>const t=s=>{const f=document.createElement('iframe');if(s)f.srcdoc='x';document.body.append(f);return f.contentWindow};onload=()=>parent.postMessage([prompt('Password?'),t().prompt('Password?'),t(1).prompt('Password?'),confirm('Sure?')],'*')</script>" },
+    { "/nag", "", "<title>nag</title><body style='margin:0'><script>onmousedown=()=>{onmousedown=null;const a=document.createElement('a');a.href='#x';document.body.append(a);let n=0;const i=setInterval(()=>{if(++n>9)clearInterval(i);confirm('nag '+n);a.click()},200)}</script>" },
     { "/child", "", "<title>child</title><script>opener.postMessage('hello','*')</script>" },
     { "/endless", "", "<title>endless</title><script>setTimeout(()=>{for(;;);},300)</script>" },
     { "/file", "", "<title>file</title><input type=file id=f style='position:fixed;inset:0;width:100%;height:100%'><script>f.oncancel=()=>document.title='no file';f.onchange=()=>document.title='a file'</script>" },
@@ -85,6 +88,8 @@ static void *answer(void *arg) {
     if (!strcmp(path, "/held")) for (int i = 0; i < 3000 && !go_on; i++) usleep(10000);
     const char *state = "404 Not Found", *more = "", *body = "<title>not there</title>"; char own[64];
     for (size_t i = 0; i < sizeof PAGES / sizeof *PAGES; i++) if (!strcmp(path, PAGES[i].path)) state = "200 OK", more = PAGES[i].more, body = PAGES[i].body;
+    static _Atomic int late;
+    if (!strcmp(path, "/later")) { if (late++) for (int i = 0; i < 400; i++) usleep(10000); state = "200 OK"; body = "<title>later</title>"; }
     if (!strcmp(path, "/count")) { snprintf(own, sizeof own, "<title>count %d</title>", ++times); state = "200 OK"; body = own; }
     // WebKitGTK sends the letter as Latin 1, the others as UTF-8.
     bool knows = strstr(b, "Basic YW5uOnfDtnJk") || strstr(b, "Basic YW5uOnf2cmQ=");

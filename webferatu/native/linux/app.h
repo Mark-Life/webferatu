@@ -44,12 +44,12 @@ typedef struct Window {
 } Window;
 
 // What a panel waits for: an answer of the app, or the end of a file. `part`: where that is until then.
-typedef struct Open { struct Open *next; uint32_t n; char *part; } Open;
+typedef struct Open { struct Open *next; uint32_t n; bool file; char *part; } Open;
 typedef struct Tab {
     char *store, *browser, *address;
     Open *open;
-    // `heard`: its page has begun. `ran`: it was given a script. `veiled`: nothing of it is seen, and it gets no mouse.
-    bool heard, ran, veiled;
+    // `heard`: its page has begun. `ran`: it was given a script. `veiled`: nothing of it is seen, and it gets no mouse. `hung`: its page does not answer.
+    bool heard, ran, veiled, hung;
 } Tab;
 
 typedef struct Slot {

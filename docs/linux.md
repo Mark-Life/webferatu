@@ -71,7 +71,7 @@ Same computer as in [Numbers](#numbers). About 0.5 seconds of it are the time th
 
 All panels of your app run in one helper process of their own, apart from those of the widgets. So nothing that guards a widget holds in it, and the two share no data and no process.
 
-- **Stores.** A named store is a folder on disk: `$XDG_DATA_HOME/webferatu/PROGRAM/panels/NAME`, or below `~/.local/share`. Only the user can read it. Cookies lie there without a cipher, as the system has no place for a key that is always there. `.Memory` writes nothing.
+- **Stores.** A named store is a folder on disk: `$XDG_DATA_HOME/webferatu/PROGRAM/panels/NAME`, or below `~/.local/share`. `PROGRAM` is the name of the file when your app started, so an update may replace it. Only the user can read it. Cookies lie there without a cipher, as the system has no place for a key that is always there. `.Memory` writes nothing.
 - Two running programs whose files have the same name share their stores. Give each its own name for the store, if that is not what you want.
 - A sign-in box of a server and cookies without an end date are kept as long as the helper runs: until your app ends when a named store was used, else 10 seconds after the last panel has closed.
 - **No answer is a no.** Nothing of GTK or the system ever asks the person: no file window, no print, no notification.
@@ -80,7 +80,9 @@ What differs from macOS:
 
 | | Linux |
 |---|---|
-| Who asks, for a dialog, a file, a camera | The question names the page, also when a frame of another site in it asks |
+| Dialogs of a frame | `alert`, `confirm` and `prompt` of a frame of another site, or in a sandbox without `allow-same-origin`, get a no at once, and the console says so. WebKit does not tell which frame asks, and the question would name the page |
+| Who asks for a file, a camera, the place | The question names the page, also when a frame in it asks. For camera and place the page must have allowed that frame |
+| A page of `about:blank` or `data:` | Gets a no to all it asks, as nobody can say whose it is. Not a new window in which its opener writes |
 | `Files` with `folders` | Never: a page that wants a folder is asked about as one that wants files |
 | A yes to the camera or the place | Holds until the page is left, as WebKit remembers it |
 | A yes to a bad certificate | For that computer, in that store, until the helper ends. An image or script from another computer with a bad one just fails |
@@ -91,6 +93,8 @@ What differs from macOS:
 | Menu of the right button, drag and drop in a page | None |
 | Console of a page that has opened another | A line of a frame can be told for the other one of the two |
 | The helper ends | Each panel says `Stopped`, and a download `Failed`. `Reload` loads the page where the person was. What was before it in `Back` is gone |
+| The process that loads from the web ends | A download is `Failed`, or its question is over: `Settled`. Pages load again |
+| A page hangs | Shortcuts go to your app only after `Stopped { why: .Hung }`, up to 9 seconds later |
 | The helper stands still | The app goes on. After 25 seconds it is ended, and each panel says `Stopped` |
 
 Not tried: a real camera (the check has one that WebKit makes up), a place after a yes, passkeys, "Sign in with Google".
@@ -178,7 +182,7 @@ WebKitGTK and GTK are under the LGPL 2.1 or later (parts of WebKit under BSD). T
 
 ```
 webferatu-check FOLDER            all, in a window of an X server, with real mouse and keys. Its pictures go into FOLDER
-webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures, floods, busy, panels, astray, stores, questions, panel-keys, beside or harm
+webferatu-check FOLDER moves      one part: first, messages, heights, hand, system, moves, files, network, localhost, breaks, spellings, ends, clicks, copies, unseen, heavy, secrets, apart, still, pictures, floods, busy, panels, astray, stores, questions, panel-keys, beside, harm, tricks or replaced
 webferatu-check FOLDER demo-panel pictures of the demo with a panel
 ```
 

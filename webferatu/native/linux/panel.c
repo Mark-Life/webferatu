@@ -219,7 +219,7 @@ static int decides(Object *view, Object *decision, int kind, Page *p) {
     if (!to) to = "";
     // The page that is hidden behind a trouble may not come back by itself.
     bool alone = q->trouble && !q->led, page = for_pages(to) && !q->gone && !alone;
-    if (webkit_navigation_action_get_navigation_type(action) == A_LINK && p->touched && wf_now() - p->touched < CLICK) wf_listens_again(p);
+    if (webkit_navigation_action_get_navigation_type(action) == A_LINK && p->touched > q->refuses && wf_now() - p->touched < CLICK) wf_listens_again(p);
     if (page) { webkit_policy_decision_use(decision); return 1; }
     webkit_policy_decision_ignore(decision);
     if (!alone) link_or_line(p, to);
@@ -243,6 +243,11 @@ static void loads(Object *view, int event, Page *p) {
         wf_forget_loads(p); p->missing_count = 0;
         wf_say(p, BEGAN, 0, 0, 0, 0, NULL);
         page_began(p);
+        // An empty page belongs to the one that made it. That is sure only for a new window, before anything else was in it.
+        bool empty = now && starts(now, "about:");
+        if (!empty || !q->child || q->there) set(&q->site, NULL);
+        if (!empty && now) q->site = wf_site(starts(now, "blob:") ? now + 5 : now);
+        q->there = true;
         clear(p);
         if (put_in) wf_fails(p, OTHER, q->wanted, "Not allowed to use restricted network port"); else show(p);
     }
@@ -296,7 +301,7 @@ static Object *opens(Object *view, Object *action, Page *p) {
     Page *c = wf_new_page(OF_PAGES + ++count);
     if (!c || !(c->panel = calloc(1, sizeof *c->panel))) return NULL;
     Panel *q = c->panel;
-    q->store = wf_same_store(p->panel->store); q->browser = strdup(p->panel->browser); q->child = true; q->veiled = true; q->spent = true;
+    q->store = wf_same_store(p->panel->store); q->browser = strdup(p->panel->browser); q->site = strdup(p->panel->site ? p->panel->site : ""); q->child = true; q->veiled = true; q->spent = true;
     wf_say_bytes(c, OPENED, p->n, 0, 0, NULL, 0);
     wf_build(c, p->view);
     // The page that opened it can write into it at once.
@@ -380,7 +385,7 @@ void wf_renew(Page *p) {
 
 bool wf_can_answer(Page *p) {
     if (wf_is_hidden(p)) return false;
-    for (Page *o = wf_pages(); o; o = o->next) if (o->panel && wf_stands_still(o)) return false;
+    for (Page *o = wf_pages(); o; o = o->next) if (o->panel && o->manager == p->manager && wf_stands_still(o)) return false;
     return true;
 }
 
@@ -395,7 +400,7 @@ void wf_free_panel(Page *p) {
     if (!q) return;
     wf_listens_again(p);
     wf_leave_store(q->store);
-    free(q->browser); free(q->lost); free(q->why); free(q->coming); free(q->wanted); free(q->told); free(q->later_to);
+    free(q->browser); free(q->lost); free(q->why); free(q->coming); free(q->wanted); free(q->told); free(q->later_to); free(q->site);
     free(q);
     p->panel = NULL;
 }

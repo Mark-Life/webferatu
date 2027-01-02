@@ -41,9 +41,13 @@ Helper *wf_helper(uint64_t window, int kind, bool dark) {
     return h;
 }
 
-static void rewatch(Helper *h) {
+static void unwatch(Helper *h) {
     if (h->watch) blood_ui_unwatch_fd(h->watch);
     if (h->timer_watch) blood_ui_unwatch_fd(h->timer_watch);
+    h->watch = h->timer_watch = 0;
+}
+static void rewatch(Helper *h) {
+    unwatch(h);
     h->watch = blood_ui_watch_fd(host(h), h->wire.fd, 0);
     h->timer_watch = blood_ui_watch_fd(host(h), h->timer, 0);
 }
@@ -75,8 +79,7 @@ static void last_copy(Helper *by) {
 
 static void ends(Helper *h) {
     for (Helper **at = &helpers; *at; at = &(*at)->next) if (*at == h) { *at = h->next; break; }
-    if (h->watch) blood_ui_unwatch_fd(h->watch);
-    if (h->timer_watch) blood_ui_unwatch_fd(h->timer_watch);
+    unwatch(h);
     static const char WHAT[] = "error:webferatu: the process with the pages has ended";
     last_copy(h);
     if (h->copied) blood_ui_clipboard_write(h->id, (const uint8_t *)h->copied, strlen(h->copied));
@@ -102,6 +105,8 @@ void wf_helper_rests(Helper *h) {
     for (Slot *s = wf_slots(); s; s = s->next) { if (s->by != h) continue; if (s->window == h->id || h->kind != FOR_PANELS) return; other = s; }
     if (h->kind != FOR_PANELS) ends(h);
     else if (other) { h->id = other->window; rewatch(h); }
+    // That window may be gone soon. The next panel says which one wakes up.
+    else unwatch(h);
 }
 
 static uint64_t now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000; }

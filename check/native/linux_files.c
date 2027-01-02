@@ -102,10 +102,31 @@ uint32_t check_folder_ends(void) {
 // This program again: `--stored NAME PORT PATH`. What its panel has for a title is its answer.
 static pid_t second;
 static int second_in, second_out;
+// 1: the second program is a copy that is removed when it runs. 2: the copy gets another name then.
+static uint32_t replaces;
+static const char COPY[] = "webferatu-twice";
+void check_replace(uint32_t how) { replaces = how; if (!how) { unlink(in_folder(COPY)); unlink(in_folder("old")); } }
+static const char *program(void) {
+    if (!replaces) return "/proc/self/exe";
+    char line[1200], me[400] = "";
+    if (readlink("/proc/self/exe", me, sizeof me - 1) <= 0) return "";
+    snprintf(line, sizeof line, "cp '%s' '%s'", me, in_folder(COPY));
+    return system(line) ? "" : in_folder(COPY);
+}
+static void replace(pid_t p) {
+    char link[40], now[800] = "", own[800], old[800];
+    snprintf(link, sizeof link, "/proc/%d/exe", (int)p);
+    snprintf(own, sizeof own, "%s", in_folder(COPY)); snprintf(old, sizeof old, "%s", in_folder("old"));
+    for (int i = 0; i < 1000 && strcmp(now, own); i++) { usleep(1000); memset(now, 0, sizeof now); if (readlink(link, now, sizeof now - 1) < 0) return; }
+    // Until it has read its name.
+    usleep(50000);
+    if (replaces == 1) unlink(own); else rename(own, old);
+}
 uint32_t check_again(const uint8_t *name, size_t len, uint32_t port, const uint8_t *path, size_t path_len) {
     char n[300], p[300], number[12];
     snprintf(n, sizeof n, "%.*s", (int)len, name); snprintf(p, sizeof p, "%.*s", (int)path_len, path); snprintf(number, sizeof number, "%u", port);
-    second = start((const char *const[]){ "/proc/self/exe", "--stored", n, number, p, NULL }, NULL, &second_in, &second_out);
+    second = start((const char *const[]){ program(), "--stored", n, number, p, NULL }, NULL, &second_in, &second_out);
+    if (replaces && second > 0) replace(second);
     return second > 0;
 }
 // 0 while it runs.
@@ -120,10 +141,11 @@ uint32_t check_again_said(uint8_t *out, size_t len) {
 void check_say(const uint8_t *s, size_t len) { ssize_t n = write(1, s, len); _exit(n < 0); }
 
 // The name of a store in these checks is good for a folder.
+static const char *other;
 static bool store(char *out, size_t room, const uint8_t *name, size_t len) {
     char me[400] = ""; const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     if (readlink("/proc/self/exe", me, sizeof me - 1) <= 0 || !home) return false;
-    const char *own = strrchr(me, '/') + 1;
+    const char *own = other ? other : strrchr(me, '/') + 1;
     snprintf(out, room, "%s%s/webferatu/%s/panels/%.*s", data && *data ? data : home, data && *data ? "" : "/.local/share", own, (int)len, name);
     return len && !memchr(name, '/', len) && *name != '.';
 }
@@ -137,4 +159,17 @@ static int drop_one(const char *path, const struct stat *s, int kind, struct FTW
 void check_remove_store(const uint8_t *name, size_t len) {
     char at[1200];
     if (len > 15 && !memcmp(name, "webferatu check", 15) && store(at, sizeof at, name, len)) nftw(at, drop_one, 16, FTW_DEPTH | FTW_PHYS);
+}
+uint32_t check_replaced_store(const uint8_t *name, size_t len) {
+    other = COPY;
+    uint32_t there = check_on_disk(name, len);
+    char at[1200];
+    for (int i = 0; i < 3; i++) {
+        other = (const char *const[]){ COPY, "webferatu-twice (deleted)", "old" }[i];
+        if (!store(at, sizeof at, name, len)) continue;
+        nftw(at, drop_one, 16, FTW_DEPTH | FTW_PHYS);
+        for (int up = 0; up < 2; up++) { *strrchr(at, '/') = 0; rmdir(at); }
+    }
+    other = NULL;
+    return there;
 }

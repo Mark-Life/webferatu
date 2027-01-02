@@ -219,7 +219,10 @@ fn own_files(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu
         b.web.reply(a.question, .No)
     } else { b.yes("a file that the page made", false) }
     let _ = b.ask(mut r, id, "const f=document.createElement('iframe');f.sandbox='allow-scripts allow-modals';f.srcdoc='<script>alert(1)</script>';document.body.append(f);return 1")
-    if b.question(mut r, id) is .Some(a) { b.is("a frame without a site: who asks", if Probe.mac() == 3 { at.clone() } else { "a frame in $at" }, a.by); b.web.reply(a.question, .No) } else { b.yes("a frame without a site", false) }
+    if Probe.mac() == 3 {
+        b.wait(mut r, 1.0)
+        b.is("a frame without a site: no, without a question", "0", "${b.count(id) { w => w is .Asks { .. } }}")
+    } else if b.question(mut r, id) is .Some(a) { b.is("a frame without a site: who asks", "a frame in $at", a.by); b.web.reply(a.question, .No) } else { b.yes("a frame without a site", false) }
 }
 
 /// The app sends a page away that stays after all: it may ask again.
@@ -303,10 +306,12 @@ fn signs(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id,
     }
 
     let window = r.window_handle(ui.app.MAIN)
-    // WebKit itself remembers an answer until the page is left.
+    // WebKitGTK itself remembers an answer until the page is left. Elsewhere each one is asked again on the same page.
     for (say, want, page) in [(webferatu.Reply.Yes, "2", "b"), (.No, "3", "a"), (.NoMore, "3", "b")] {
-        b.web.go(id, .To { address: "$at/$page" })
-        b.titled(mut r, "a page", "page $page", id)
+        if page == "b" && want == "2" || Probe.mac() == 3 {
+            b.web.go(id, .To { address: "$at/$page" })
+            b.titled(mut r, "a page", "page $page", id)
+        }
         b.is("camera and microphone wait for the app", "0", "${Probe.camera(window)}")
         let _ = b.replies(mut r, "  it is asked", .Capture { camera: true, microphone: true }, id, say.clone())
         let _ = b.until_true(mut r) { Probe.camera_said() != 0 }

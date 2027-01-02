@@ -8,6 +8,9 @@ void check_let_go(void) {}
 void check_measure(void) {}
 uint32_t check_most(uint32_t all) { return 0; }
 uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) { return 0; }
+uint32_t check_kill_network(uint64_t h) { return 0; }
+void check_replace(uint32_t how) {}
+uint32_t check_replaced_store(const uint8_t *name, size_t len) { return 0; }
 #endif
 void check_quiet(void) {}
 void check_ghost(uint64_t h) {}

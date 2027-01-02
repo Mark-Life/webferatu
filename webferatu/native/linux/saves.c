@@ -1,6 +1,7 @@
 // Downloads of a panel. Each loads under a name of its own in the folder that the app said, so nothing that we remove was there before.
 #define _GNU_SOURCE
 #include "panel.h"
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -11,7 +12,7 @@
 #include <unistd.h>
 
 enum { TELLS_EVERY = 250, CLEANS_AFTER = 1000 };
-struct File { File *next; Page *page; Object *download; uint32_t n; char *path, *part; double told; unsigned timer; bool over; };
+struct File { File *next; Page *page; Object *download; uint32_t n; char *path, *part; double told; unsigned timer; bool over, asks; pid_t net; };
 static const char TAKEN_NAME[] = "there is already a file with this name";
 
 static double size_of(Object *download) { Object *r = webkit_download_get_response(download); return r ? (double)webkit_uri_response_get_content_length(r) : 0; }
@@ -45,6 +46,32 @@ static const char *put(File *f) {
     return why;
 }
 
+// The process of WebKit that loads, or 0. All pages have the same one, and WebKit does not tell a download that it has ended.
+static pid_t network(void) {
+    pid_t found = 0;
+    DIR *all = opendir("/proc");
+    for (struct dirent *e; all && !found && (e = readdir(all));) {
+        char at[300], line[200] = "", name[20], state; int pid, up;
+        snprintf(at, sizeof at, "/proc/%s/stat", e->d_name);
+        FILE *s = *e->d_name >= '1' && *e->d_name <= '9' ? fopen(at, "re") : NULL;
+        if (!s) continue;
+        if (fgets(line, sizeof line, s) && sscanf(line, "%d (%15[^)]) %c %d", &pid, name, &state, &up) == 4 && up == getpid() && state != 'Z' && !strcmp(name, "WebKitNetworkPr")) found = pid;
+        fclose(s);
+    }
+    if (all) closedir(all);
+    return found;
+}
+static bool lost(const File *f) {
+    char at[40], line[200] = "", state = 'Z'; int up = 0;
+    snprintf(at, sizeof at, "/proc/%d/stat", (int)f->net);
+    FILE *s = fopen(at, "re");
+    if (s) { if (fgets(line, sizeof line, s)) sscanf(line, "%*d (%*[^)]) %c %d", &state, &up); fclose(s); }
+    return f->net && (state == 'Z' || up != getpid());
+}
+
+// WebKit crashes when one is stopped whose process is gone.
+static void cancel(File *f) { if (!lost(f)) webkit_download_cancel(f->download); }
+
 static void leaves(File *f) {
     Page *p = f->page;
     if (p && p->panel) for (File **at = &p->panel->files; *at; at = &(*at)->next) if (*at == f) { *at = f->next; break; }
@@ -65,7 +92,7 @@ static void ends(File *f, int state, const char *text) {
 static void stop(File *f) {
     if (f->over) return;
     ends(f, CUT_OFF, NULL);
-    webkit_download_cancel(f->download);
+    cancel(f);
     clean(f->part);
     // WebKit can make the file after that.
     if (f->part) g_timeout_add(CLEANS_AFTER, cleans, strdup(f->part));
@@ -73,6 +100,12 @@ static void stop(File *f) {
 
 static int tells(void *data) {
     File *f = data;
+    if (lost(f)) {
+        f->timer = 0;
+        if (f->asks) wf_unask_for(f->page, f); else ends(f, FAILED, "the process that loads has ended");
+        return 0;
+    }
+    if (f->asks) return 1;
     double now = (double)webkit_download_get_received_data_length(f->download);
     if (now != f->told && !wf_wire.out_len) { f->told = now; tell(f, RUNS, NULL); }
     return 1;
@@ -81,6 +114,7 @@ static int tells(void *data) {
 static void has_place(Page *p, int how, const char *path, size_t len, void *data, uint32_t n) {
     (void)p; (void)len;
     File *f = data;
+    f->asks = false;
     if (f->over) return;
     struct stat s;
     char folder[4096], part[4300];
@@ -99,10 +133,10 @@ static void has_place(Page *p, int how, const char *path, size_t len, void *data
         uri = g_filename_to_uri(part, NULL, &e);
     }
     if (e) g_error_free(e);
-    if (!uri) { ends(f, wrong ? FAILED : CUT_OFF, wrong); webkit_download_cancel(f->download); return; }
+    if (!uri) { ends(f, wrong ? FAILED : CUT_OFF, wrong); cancel(f); return; }
     webkit_download_set_destination(f->download, uri);
     g_free(uri);
-    f->timer = g_timeout_add(TELLS_EVERY, tells, f);
+    if (!f->timer) f->timer = g_timeout_add(TELLS_EVERY, tells, f);
 }
 
 // The name comes from the server. Signs that cannot be seen can turn the letters around and so hide what a file is. A folder takes names of 255 bytes.
@@ -140,7 +174,10 @@ static int wants_place(Object *download, const char *name, File *f) {
     Object *response = webkit_download_get_response(download);
     const char *address = response ? webkit_uri_response_get_uri(response) : NULL;
     char *from = wf_site(address ? address : ""), *own = file_name(name ? name : "");
-    if (!*from) { free(from); from = wf_site(wf_address(p)); }
+    if (!*from) { free(from); from = strdup(p->panel->site ? p->panel->site : ""); }
+    f->asks = true;
+    f->net = network();
+    f->timer = g_timeout_add(TELLS_EVERY, tells, f);
     wf_ask(p, SAVE, 0, size_of(download), (const char *[]){ from, own, address ? address : "" }, 3, has_place, f);
     free(from); free(own);
     return 1;

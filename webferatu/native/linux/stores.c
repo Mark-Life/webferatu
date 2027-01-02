@@ -27,17 +27,14 @@ static bool own_folder(const char *path) {
 }
 
 static bool all_panels(char *out, size_t room) {
-    char exe[4096];
-    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
-    if (n <= 0) return false;
-    exe[n] = 0;
-    const char *name = strrchr(exe, '/'), *data = g_get_user_data_dir();
+    const char *name = getenv(PROGRAM), *data = g_get_user_data_dir();
+    if (!name || !*name) return false;
     // The first two can be there for others too.
     if (snprintf(out, room, "%s/webferatu", data) >= (int)room - 300) return false;
     for (char *c = out + 1; *c; c++) if (*c == '/') { *c = 0; mkdir(out, 0700); *c = '/'; }
     mkdir(out, 0700);
     size_t at = strlen(out);
-    snprintf(out + at, room - at, "/%s", name ? name + 1 : exe);
+    snprintf(out + at, room - at, "/%s", name);
     mkdir(out, 0700);
     strcat(out, "/panels");
     return own_folder(out);

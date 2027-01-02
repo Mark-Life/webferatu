@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
@@ -19,7 +20,18 @@ static bool is_for_helper(const char *v) {
 }
 
 // The helper is this same program, so it must not get as far as its `main`.
-__attribute__((constructor)) static void maybe_help(void) { if (getenv(HELPER)) wf_help(); }
+static char program[sizeof PROGRAM + 300];
+static void read_name(void) {
+    static const char GONE[] = " (deleted)";
+    char exe[4096];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    exe[n > 0 ? n : 0] = 0;
+    size_t end = sizeof GONE - 1;
+    if ((size_t)n > end && !strcmp(exe + n - end, GONE) && access(exe, F_OK)) exe[(size_t)n - end] = 0;
+    const char *slash = strrchr(exe, '/');
+    snprintf(program, sizeof program, PROGRAM "=%s", slash ? slash + 1 : "");
+}
+__attribute__((constructor)) static void maybe_help(void) { if (getenv(HELPER)) wf_help(); read_name(); }
 
 // Waits for its end, so that nothing of it stays. One that does not end by itself is ended, with its pages.
 // The one with the panels leaves first, and WebKit then writes what sites have stored.
@@ -49,9 +61,10 @@ void wf_helper_ends(pid_t pid, bool slow) {
 pid_t wf_start_helper(int line, int kind) {
     size_t count = 0;
     while (environ[count]) count++;
-    char **env = calloc(count + 2, sizeof *env);
+    char **env = calloc(count + 3, sizeof *env);
     if (!env) return -1;
     size_t at = 0;
+    env[at++] = program;
     for (size_t i = 0; i < count; i++) if (is_for_helper(environ[i])) env[at++] = environ[i];
     env[at] = (char *[]){ HELPER "=1", HELPER "=" PICTURES, HELPER "=" TABS }[kind];
     posix_spawn_file_actions_t files;

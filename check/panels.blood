@@ -29,6 +29,9 @@ fn Bench.press(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { ui.
     for kind in [0u32, 2] { Probe.button(window, 560.0, 300.0, kind); b.wait(mut r, 0.05) }
 }
 
+/// On Linux the picture comes a moment after the page.
+fn Bench.is_seen(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) -> bool needs { ui.WindowHost, webferatu.Engine, Probe } { if Probe.mac() == 3 { b.until_true(mut r) { Probe.hidden(window) == 0 } } else { Probe.hidden(window) == 0 } }
+
 fn places(p: webferatu.Page) -> str { "${if p.back { "back" } else { "-" }} ${if p.forward { "forward" } else { "-" }}" }
 
 fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
@@ -44,7 +47,7 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.yes("the server starts", Probe.site_open() == 1)
     b.web.go(id, .Reload)
     b.titled(mut r, "Reload finds it", "page a", id)
-    b.yes("and the page is seen", b.until_true(mut r) { Probe.hidden(window) == 0 })
+    b.yes("and the page is seen", b.is_seen(mut r, window))
 
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "another page", "page b", id)
@@ -89,7 +92,7 @@ fn panels(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.web.go(id, .Back)
     // Chromium has put its own page there, so it loads the one before again.
     b.titled(mut r, "back from it shows that again", if Probe.mac() != 2 { "count 3" } else { "count 4" }, id)
-    b.yes("and it is seen", b.until_true(mut r) { Probe.hidden(window) == 0 })
+    b.yes("and it is seen", b.is_seen(mut r, window))
     for bad in ["file:///etc/hosts", "http://a b/"] { b.web.go(id, .To { address: bad.clone() }); b.fails(mut r, "no address of a page: $bad", .BadAddress, id) }
     b.web.go(id, .To { address: "$at/b" })
     b.titled(mut r, "and on", "page b", id)
@@ -171,7 +174,7 @@ fn stops(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, at: str) needs { 
     b.web.go(id, .Reload)
     let _ = b.till(mut r) { _ => Probe.hidden(window) == 0 }
     b.titled(mut r, "Reload brings it back", "page b", id)
-    b.yes("it is seen, and not stopped", b.until_true(mut r) { Probe.hidden(window) == 0 } && b.web.stopped(id) is .None)
+    b.yes("it is seen, and not stopped", b.is_seen(mut r, window) && b.web.stopped(id) is .None)
     b.web.go(id, .To { address: "$at/endless" })
     b.yes("an endless page is found", b.until(mut r, id, 20.0) { w => w == .Stopped { why: .Hung } } is .Some(_))
     b.web.go(id, .To { address: "$at/b" })

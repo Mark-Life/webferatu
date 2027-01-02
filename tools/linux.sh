@@ -41,10 +41,10 @@ part() {
 # These need the mouse, or time it: one after the other.
 for parts in "first messages heights hand system" "moves files copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
 # These mostly wait: three at a time.
-(part pictures pictures; part questions questions) &
-(part still still; part harm harm) &
+(part pictures pictures; part questions questions; part tricks tricks) &
+(part still still; part harm harm; part replaced replaced) &
 (part floods floods; part "stores astray panel-keys beside" stores; part panels panels) &
 wait
 cat "$shots"/log-*.txt
-[ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 12 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1
+[ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 14 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1
 exit $bad
