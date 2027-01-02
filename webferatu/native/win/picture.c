@@ -51,8 +51,9 @@ static void finish(Shot *x, Slot *s, int why, uint8_t *png, size_t len) {
     if (s->room) {
         enum { MUCH = 100 };
         s->over = true;
-        if (why == NO_ANSWER && s->heard > MUCH) wf_environment_leave(s);
-        wf_shut(s, why != NO_ANSWER);
+        bool flood = why == NO_ANSWER && s->heard > MUCH;
+        if (flood) wf_environment_leave(s);
+        wf_shut(s, !flood);
     }
     wf_picture(s, png ? s->page.w : 0, png ? s->page.h : 0, why, png, len);
 }

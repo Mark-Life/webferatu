@@ -127,6 +127,7 @@ bool wf_heard(Slot *s);
 
 // profiles.c
 void wf_sweep_profiles(const wchar_t *folder);
+bool wf_runs(DWORD program);
 
 // own.c
 // False when another program uses it.
@@ -136,6 +137,13 @@ void wf_own_browser(Slot *s);
 bool wf_owns(int browser, uint32_t process);
 enum { ENDED, KILLED, SILENT_ONE };
 void wf_disown(int browser, int how);
+
+// proxy.c
+// False: it still looks if there is a proxy to find, and calls `then`.
+bool wf_proxy_known(void (*then)(void));
+bool wf_no_proxy(void);
+// Another number when the network or the settings of the proxy are not those of before.
+uint32_t wf_proxy_turn(void);
 
 // keeper.c
 bool wf_keep(int browser, void *environment, HWND parent);
