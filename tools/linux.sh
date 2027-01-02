@@ -1,11 +1,12 @@
 #!/bin/sh
 # tools/linux.sh packages: installs what a window of `ui` and the check need. Only for a computer of CI.
-# tools/linux.sh PROGRAM: the widgets, with real mouse and keys, in an X server that nobody sees. Needs Xvfb and WebKitGTK 4.1.
+# tools/linux.sh PROGRAM: the widgets and the panels, with real mouse and keys, in an X server that nobody sees. Needs Xvfb, WebKitGTK 4.1, python3 and openssl.
 # No window manager: openbox swallows some quick clicks.
 set -eu
 if [ "$1" = packages ]; then
     needs="libwayland-dev libxcb1-dev libxkbcommon-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev
-        mesa-vulkan-drivers fonts-dejavu-core xvfb xauth ffmpeg bubblewrap libwebkit2gtk-4.1-0"
+        mesa-vulkan-drivers fonts-dejavu-core xvfb xauth ffmpeg bubblewrap libwebkit2gtk-4.1-0
+        gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad"
     # A mirror can be so slow that the whole gate runs out of time. Only a download is stopped, never an installation.
     fetch() { for _ in 1 2 3; do date +"%T $*" | cut -c1-60; sudo timeout -k 10 180 apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 "$@" >/dev/null && return; done; return 1; }
     fetch update -q
@@ -28,17 +29,24 @@ fi
 program="$1" shots="${SHOTS:-$(dirname "$1")/shots}" bad=0
 mkdir -p "$shots"
 rm -f "$shots"/log-*.txt
-export WEB_CHECK_KEY=secret program shots
+# Stores of the check, apart from those of the person. The camera is one that WebKit makes up.
+XDG_DATA_HOME=$(mktemp -d)
+trap 'rm -r "${XDG_DATA_HOME:?}"' EXIT
+export XDG_DATA_HOME WEBFERATU_MOCK_CAMERA=1 WEB_CHECK_KEY=secret program shots
 # In a few programs, so that a broken one does not hide the others.
 part() {
     parts="$1" timeout 240 xvfb-run -a -s "-screen 0 1280x900x24" sh -c '"$program" "$shots" $parts' 2>&1 | grep -v 'GLib-GIO\|^$' >"$shots/log-$2.txt" || true
     echo "$(date +%T) done: $1"
 }
 # These need the mouse, or time it: one after the other.
-for parts in "first messages heights hand system" "moves files missing copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
+for parts in "first messages heights hand system" "moves files copies unseen" "network localhost spellings apart" "breaks ends clicks heavy secrets" busy; do part "$parts" "${parts%% *}"; done
 # These mostly wait.
 for parts in pictures still floods; do part "$parts" "$parts" & done
 wait
+for parts in questions "stores harm"; do part "$parts" "${parts%% *}" & done
+wait
+for parts in panels "astray panel-keys beside"; do part "$parts" "${parts%% *}" & done
+wait
 cat "$shots"/log-*.txt
-[ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 8 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1
+[ "$(cat "$shots"/log-*.txt | grep -c ' of .* right$')" = 12 ] && ! grep -q '^WRONG' "$shots"/log-*.txt || bad=1
 exit $bad

@@ -10,6 +10,7 @@ fn beside_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window:
     b.is("a widget", "1", b.ask(mut r, widget, "return 1"))
     let id = b.beside(mut r, "$at/gray", webferatu.Panel { store: .Memory, radius: 20.0 })
     b.titled(mut r, "a panel beside it", "gray", id)
+    b.is("  has no sound before a click", "\"NotAllowedError\"", b.ask(mut r, id, PLAYS))
     b.wait(mut r, 0.7)
     let _ = Probe.picture(window, "$folder/panel.png")
     b.is("the screen shows it in its place", "${0x123456u32}", "${Probe.color(window, 560.0, 300.0)}")

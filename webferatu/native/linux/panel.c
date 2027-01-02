@@ -273,6 +273,8 @@ static void process_ended(Object *view, int why, Page *p) {
     hide(p);
     if (q->later) { q->later = false; char *to = q->later_to; q->later_to = NULL; wf_go(p, q->later_how, to ? to : ""); free(to); return; }
     page_began(p);
+    // First that no page is there: else one who hears of the end still finds its title.
+    tell((void *)(uintptr_t)p->n);
     wf_say(p, STOPPED, CRASHED, 0, 0, 0, NULL);
     wf_ready(p);
     wf_changed(p);
