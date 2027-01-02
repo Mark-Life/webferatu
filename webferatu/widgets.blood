@@ -26,6 +26,11 @@ pub struct Widgets {
     /// The queue of the widgets that nobody sees.
     priv home: u64 = 0
     priv focus: ui.Id = ui.Id.none()
+    /// The stop of Tab that the focus is at, if it is one of ours. `left_by`: Tab went out of a page here.
+    priv stop: Option<Stop> = .None
+    priv left_by: Option<Stop> = .None
+    /// The next move of the focus begins where Tab went out.
+    priv out: bool = false
     /// How many dialogs of the app lie above each other.
     priv dialogs: u32 = 0
     priv away: Away = Away {}
@@ -132,6 +137,7 @@ pub fn Widgets.draw<Msg>(w: Widgets, mut v: ui.View<Msg>, key: str, id: Id) {
         }
         return
     }
+    if STOPS { v.stack(key, ui.Box { w: .Fill, h: high, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, high, round); stops(mut v, high) }; return }
     v.col(key, ui.Box { w: .Fill, h: high, style: ground }) { mut v => v.surface_styled("page", SURFACES + id.n, .Fill, high, round) }
 }
 
@@ -297,6 +303,7 @@ fn Widgets.listen_to(mut w: Widgets, window: u64) -> bool needs { Engine, ui.Win
                 }
             }
             .Key { letter, code, mods } => w.key(letter, code, mods)
+            .Left { back } => w.left_by = .Some(Stop { n, end: !back })
             .Picture { png, width, height, end } => w.taken(i, move png, width, height, end)
             .Touched => w.list[i].used = true
             .Drawn { picture } => { w.list[i].picture = move picture; changed = true }

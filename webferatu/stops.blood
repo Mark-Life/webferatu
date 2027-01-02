@@ -1,0 +1,67 @@
+/// Tab from `ui` into a page, and out of it again.
+/// `ui` goes round its own controls only. So the place of each page is two of them: its start and its end. Which one the focus comes to tells from where.
+namespace webferatu
+
+/// On Linux and Windows a page does not get Tab from `ui` yet.
+const STOPS: bool = std.os.target_os() == 1
+
+/// One end of the page `n`.
+@derive(Copy, Eq, Show)
+struct Stop { n: u32, end: bool }
+
+/// Call it right after the surface of a page, in a stack. What handles input is a stop of Tab. These two leave all input to `ui`.
+fn stops<Msg>(mut v: ui.View<Msg>, high: ui.Sizing) {
+    if !STOPS { return }
+    v.on_input({ move _e => ui.Reply<Msg>.Pass })
+    v.spacer("end", .Fill, high)
+    v.decorative()
+    v.on_input({ move _e => ui.Reply<Msg>.Pass })
+}
+
+fn stop_of(d: ui.engine.Decl, focus: ui.Id) -> Option<Stop> {
+    if !STOPS || focus.is_none() { return .None }
+    for s in d.surfaces {
+        if s.slot_id < SURFACES { continue }
+        for end in [false, true] { if stop_id(d, s.node, end) == focus { return .Some(Stop { n: s.slot_id - SURFACES, end }) } }
+    }
+    .None
+}
+
+fn stop_id(d: ui.engine.Decl, surface: u32, end: bool) -> ui.Id {
+    let at = surface.to_u64() + (if end { 1 } else { 0 })
+    if at < d.len() { d.id[at] } else { ui.Id.none() }
+}
+
+/// The focus of `ui` is now at `to`. Gives the page that Tab enters.
+fn Widgets.focus_moved(mut w: Widgets, focus: ui.Id, to: Option<Stop>) -> Option<Stop> needs { Engine, ui.WindowHost } {
+    let from = w.stop
+    let out = std.mem.replace(mut w.out, false)
+    w.focus = focus
+    w.stop = to
+    if focus.is_none() { return .None }
+    Engine.unfocus(w.window)
+    // From one end to the other, but not out of the page: after Escape the focus stands here, so Tab goes past.
+    if !out && from is .Some(a) && to is .Some(b) && a.n == b.n { w.out = true; w.tab_on(a.end); return .None }
+    to
+}
+
+/// Tab went out of a page. The focus of `ui` goes to that end, and Tab from there, as from any control.
+fn Widgets.goes_out<Msg>(mut w: Widgets, mut scene: ui.Scene<Msg>) needs { ui.WindowHost } {
+    let .Some(s) = std.mem.replace(mut w.left_by, .None) else { return }
+    for end in [s.end, !s.end] {
+        let id = ui.Id.none()
+        for x in scene.slab.v.decl.surfaces { if x.slot_id == SURFACES + s.n { id = stop_id(scene.slab.v.decl, x.node, end) } }
+        // The end of a tall page can be out of sight.
+        if id.is_none() || scene.control(id) is .None { continue }
+        scene.eph.caret = .None
+        scene.eph.selection = .None
+        let _ = scene.eph.focus_to(id)
+        w.focus = id
+        w.stop = .Some(Stop { n: s.n, end })
+        w.out = true
+        w.tab_on(!s.end)
+        return
+    }
+}
+
+fn Widgets.tab_on(w: Widgets, back: bool) needs { ui.WindowHost } { w.key(ui.engine.HOST_KEY_TAB.to_i64(), 48, if back { 2 } else { 0 }) }

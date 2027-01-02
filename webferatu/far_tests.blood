@@ -136,8 +136,8 @@ test "one selection at a time" {
     provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
         let w = some_loaded(2)
         let (a, b) = (w.list[0].id, w.list[1].id)
-        let one = What.Selected { text: "one", x: 1.0, y: 2.0, w: 3.0, h: 4.0 }
-        let none = What.Selected { text: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+        let one = What.Selected { text: "one", x: 1.0, y: 2.0, w: 3.0, h: 4.0, site: "" }
+        let none = What.Selected { text: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0, site: "" }
         Book.give(1, .Told { what: one.clone() })
         let _ = w.step([HERE, HERE])
         assert w.events() == [Event { id: a, what: one.clone() }] && w.one_selection(true)

@@ -294,6 +294,8 @@ static bool for_pages(NSURL *u) { return [@[@"http", @"https", @"about", @"data"
 @end
 
 @implementation WFBrowser
+- (void)setPicked:(bool)on { _picked = on; wf_deaf(self, self.picked || self.dragged); }
+- (void)setDragged:(bool)on { _dragged = on; wf_deaf(self, self.picked || self.dragged); }
 // The person gives the page the keys: then it may have them until they go elsewhere.
 - (BOOL)becomeFirstResponder { BOOL yes = [super becomeFirstResponder]; if (yes) wf_keeps_keys(self, NO); return yes; }
 - (BOOL)resignFirstResponder { BOOL yes = [super resignFirstResponder]; if (yes) wf_keeps_keys(self, YES); return yes; }

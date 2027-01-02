@@ -48,10 +48,13 @@ static const double STEP = 0.02;
         });
     }]; }];
 }
+// A page drops where it last heard of the mouse. So while the agent holds the button, the page hears no move of the person. A press of theirs still comes first to us, and ends the drag.
+- (void)holds:(WFAct *)a on:(bool)on { a.down = on; ((WFBrowser *)self.panel.page).dragged = on; }
 - (void)take:(WFAct *)a from:(NSPoint)from to:(NSPoint)to around:(NSRect)end {
     WFBrowser *p = (WFBrowser *)self.panel.page;
     [self counts];
-    a.down = true; a.from = from;
+    a.from = from;
+    [self holds:a on:true];
     self.changed = self.panel.looks;
     [p agent:wf_mouse(NSEventTypeLeftMouseDown, p, from, 1)];
     [self handled:a within:AT_MOST then:^{ wf_ask(p, a.frame, CAME_JS, @{}, wf_world(), ^(NSDictionary *r) {
@@ -91,7 +94,7 @@ static const double STEP = 0.02;
         if (!r) { [self end:a how:NOT_READY say:@"the page does not answer"]; return; }
         if ([r[@"told"] boolValue]) self.panel.looks = MAX(self.panel.looks, look);
         if (r[@"why"]) { [self end:a.to how:[r[@"why"] intValue] say:r[@"say"]]; return; }
-        a.down = false;
+        [self holds:a on:false];
         [self press_begins:a];
         [p agent:wf_mouse(NSEventTypeLeftMouseUp, p, to, 1)];
         [self handled:a within:AT_MOST then:^{ [self settle:a]; }];
@@ -101,7 +104,7 @@ static const double STEP = 0.02;
 - (void)let_go:(WFAct *)a {
     WFBrowser *p = (WFBrowser *)self.panel.page;
     if (!a.down) return;
-    a.down = false;
+    [self holds:a on:false];
     for (NSNumber *t in @[@(NSEventTypeLeftMouseDragged), @(NSEventTypeLeftMouseUp)]) [p agent:wf_mouse(t.unsignedIntegerValue, p, a.from, 1)];
 }
 @end

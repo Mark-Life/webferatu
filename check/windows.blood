@@ -122,6 +122,11 @@ fn by_hand(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, fo
     b.wait(mut r, 0.3)
     b.yes("a click into a field of Blood takes them there", Probe.focused(window) == 0 && b.page.typed == 1)
     b.is("  and not into the page", "\"ab\"", b.ask(mut r, id, "return w.value"))
+    for act in ["w.focus()", "w.select()", "window.focus();w.focus()"] {
+        let _ = b.ask(mut r, id, "w.blur();$act;return 1")
+        b.wait(mut r, 0.4)
+        b.yes("  a script does $act: the keys stay in Blood", Probe.focused(window) == 0)
+    }
 
     let top = b.ask(mut r, id, "return a.getBoundingClientRect().top+8")
     click(mut b, mut r, x + 8.0, y + (std.num.parse_f64(top) ?? 0.0).to_f32())
