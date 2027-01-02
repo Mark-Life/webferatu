@@ -34,7 +34,7 @@ static const double LOADS = 10, PERSON = 1, LEAVES = 3, AT_LEAST = 0.15, QUIET =
 @property (nonatomic) NSString *key;
 @property (nonatomic) NSEventModifierFlags with;
 @property (nonatomic) bool unused;
-// `fixed`: for a place. `asks`: the person must say yes. `shut`: it opened a menu or a window. `pressed`: the page has it, so it is done. `anew`: the person was asked twice, as a number had changed.
+// `fixed`: for a place. `asks`: the person must say yes. `shut`: it opened a menu or a window. `pressed`: the page has it, so it is done; for a drag only when the button comes up at its end. `anew`: the person was asked twice, as a number had changed.
 @property (nonatomic) bool over, fixed, asks, asked, allowed, anew, colors, shut, pressed;
 @end
 
@@ -76,6 +76,7 @@ NSEvent *wf_mouse(NSEventType t, WKWebView *p, NSPoint at, int clicks);
 - (void)guard:(WFAct *)a for:(NSString *)name around:(NSArray *)around then:(void (^)(void))then;
 - (void)show:(NSPoint)at around:(NSRect)r;
 - (void)handled:(WFAct *)a within:(double)most then:(void (^)(void))then;
+- (void)until:(bool (^)(void))right of:(WFAct *)a then:(void (^)(void))then;
 - (void)settle:(WFAct *)a;
 - (void)settle:(WFAct *)a since:(double)since;
 - (void)end:(WFAct *)a how:(int)how say:(NSString *)say;

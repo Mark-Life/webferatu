@@ -96,7 +96,6 @@ void wf_source(WFPanel *s, NSArray *path, WKFrameInfo *frame, void (^then)(NSArr
 // The words of `see`. Empty when the page does not answer.
 // `told`: the agent reads it. Then `look` is its number, else 0.
 void wf_words(WFPanel *s, bool told, void (^then)(NSString *, uint32_t look));
-void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id));
 // The tree of frames, each with `childFrames` in the order in which the page counts them. nil: nobody knows it.
 void wf_frames(WKWebView *p, void (^then)(id));
 WKFrameInfo *wf_info(id node);

@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 32] = ["frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "drags", "leftovers", "floods"]
+const PARTS: [str; 33] = ["clipboard", "frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "drags", "leftovers", "floods"]
 
 /// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | ask | act | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
 /// On Windows `webferatu-check [FOLDER [demo | demo-panel | PART...]]`, with pictures in the folder. On Linux too, without the demos.
@@ -59,6 +59,7 @@ pub fn main() -> u8 {
                 if part == "vh" { Probe.wide_scroll_bars() }
                 let _ = b.warm(mut r)
                 match part {
+                    "clipboard" => clipboard(mut b, mut r)
                     "questions" => questions(mut b, mut r)
                     "far" => far(mut b, mut r)
                     "states" => states(mut b, mut r)

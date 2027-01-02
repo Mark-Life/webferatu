@@ -90,6 +90,8 @@ static NSString *const GUARD_JS = @BASE_JS HIT OPENS
     "document.addEventListener('webferatu:shut',shut);g.end=()=>{if(g.drag)leave({});for(const f of ends)f();document.removeEventListener('webferatu:shut',shut)};return {}";
 // Does the end of a drag still stand there, and say the same, or just what the agent was `told` that it says during a drag? What is dragged may lie on it, also as a copy, and may have made room for itself in a list.
 static NSString *const END_JS = @BASE_JS SAYS_JS DURING HIT
+    // Many pages draw in the next frame, or a moment later. This timer comes after theirs, also on a busy page.
+    "await new Promise(f=>setTimeout(f,100));"
     "const g=globalThis[Symbol.for('webferatu.guard')],a=back.get(id)?.deref(),e=back.get(to)?.deref();if(!g?.down)return {why:5,say:'the page hides where the button went down'};if(!e||!P(Node,'isConnected')(e))return {why:1,say:''};"
     "const own=a?words(a,300):'',less=s=>own?clean(s.replaceAll(own,()=>' '),300):s,now=says(e),bare_now=now.map(less);if(differ(must.map(less),bare_now)===2&&!(told&&!differ(told,bare_now))){const say=with_row(q(label(e,role(e))),now[1]);during.set(e,{now:bare_now,say,look});return {why:1,told:true,say:'it says '+say+' during the drag. If that is right, drag again'}}"
     "const copy=h=>{for(let n=h;n&&!over(e,n)&&!over(a,n);n=up(n))if(type(n)===1&&own&&words(n,300)===own)return true;return false},x=g.down[0]+right/z,y=g.down[1]+down/z;"

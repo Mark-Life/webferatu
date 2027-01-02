@@ -70,10 +70,10 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
 // A page draws its new width a little later than its box has it. Until then the box shows the same color, if the page has one that hides what is behind it.
 - (void)show_ground {
     __weak WFPlace *me = self; uint64_t turn = ++self.grounds;
-    [self.page callAsyncJavaScript:GROUND_JS arguments:nil inFrame:nil inContentWorld:wf_world() completionHandler:^(id c, NSError *e) {
+    wf_js(self.page, GROUND_JS, nil, nil, wf_world(), ^(id c, NSError *e) {
         if (me.grounds != turn || ![c isKindOfClass:NSArray.class] || [c[3] intValue] < 255) return;
         me.box.layer.backgroundColor = [NSColor colorWithSRGBRed:[c[0] doubleValue] / 255 green:[c[1] doubleValue] / 255 blue:[c[2] doubleValue] / 255 alpha:1].CGColor;
-    }];
+    });
 }
 - (void)hide_ground {
     __weak WFPlace *me = self; uint64_t turn = ++self.grounds;
@@ -111,7 +111,7 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
     if (self.asking || self.dead || !self.started) return;
     self.asking = true; self.asked = CACurrentMediaTime();
     __weak WFPlace *me = self;
-    [self.page evaluateJavaScript:@"1" inFrame:nil inContentWorld:wf_world() completionHandler:^(id r, NSError *e) {
+    wf_js(self.page, @"", nil, nil, wf_world(), ^(id r, NSError *e) {
         WFPlace *s = me; if (!s || s.dead) return;
         s.asking = false;
         if (!s.answered) s.answered = CACurrentMediaTime();
@@ -119,7 +119,7 @@ static void clip(NSView *v) { v.wantsLayer = YES; v.layer.masksToBounds = YES; }
         double quiet = CACurrentMediaTime() - s.watched;
         s.still = quiet >= STILL_AFTER;
         [s ask_in:quiet < SOON ? SOON : s.still ? RARELY : LATER];
-    }];
+    });
     double at = self.asked;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ANSWERS_WITHIN * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         WFPlace *s = me;
@@ -157,17 +157,29 @@ void wf_end_process(WKWebView *page) {
     wf_kill(page);
 }
 
+// The public calls say yes to `forceUserGesture`. Not all systems have the second of these.
+@interface WKWebView (Click)
+- (void)_evaluateJavaScript:(NSString *)js asAsyncFunction:(BOOL)async withSourceURL:(NSURL *)from withArguments:(NSDictionary *)with forceUserGesture:(BOOL)click inFrame:(WKFrameInfo *)f inWorld:(WKContentWorld *)world completionHandler:(void (^)(id, NSError *))then;
+- (void)_callAsyncJavaScript:(NSString *)js arguments:(NSDictionary *)with inFrame:(WKFrameInfo *)f inContentWorld:(WKContentWorld *)world withUserGesture:(BOOL)click completionHandler:(void (^)(id, NSError *))then;
+@end
+void wf_js(WKWebView *p, NSString *js, NSDictionary *with, WKFrameInfo *f, WKContentWorld *world, void (^then)(id, NSError *)) {
+    if ([p respondsToSelector:@selector(_callAsyncJavaScript:arguments:inFrame:inContentWorld:withUserGesture:completionHandler:)]) [p _callAsyncJavaScript:js arguments:with inFrame:f inContentWorld:world withUserGesture:NO completionHandler:then];
+    else if ([p respondsToSelector:@selector(_evaluateJavaScript:asAsyncFunction:withSourceURL:withArguments:forceUserGesture:inFrame:inWorld:completionHandler:)]) [p _evaluateJavaScript:js asAsyncFunction:YES withSourceURL:nil withArguments:with forceUserGesture:NO inFrame:f inWorld:world completionHandler:then];
+    else [p callAsyncJavaScript:js arguments:with inFrame:f inContentWorld:world completionHandler:then];
+}
+void wf_ask(WKWebView *p, WKFrameInfo *f, NSString *js, NSDictionary *with, WKContentWorld *world, void (^then)(id)) { wf_js(p, js, with, f, world, ^(id r, NSError *e) { then(e ? nil : r); }); }
+
 NSString *wf_problem(NSError *e) { return e.userInfo[@"WKJavaScriptExceptionMessage"] ?: e.localizedDescription; }
 
 void webferatu_run(uint64_t window, uint32_t n, const uint8_t *script, size_t len, uint32_t ticket) { @autoreleasepool {
     WFPlace *s = wf_find(window, n); NSString *body = wf_text(script, len); __weak WFPlace *me = s;
     [s when_ready:^{
-        [me.page callAsyncJavaScript:body arguments:nil inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:^(id r, NSError *e) {
+        wf_js(me.page, body, nil, nil, WKContentWorld.pageWorld, ^(id r, NSError *e) {
             if (!me || me.dead) return;
             id value = r ?: NSNull.null;
             NSData *json = !e && [NSJSONSerialization isValidJSONObject:@[value]] ? [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed | NSJSONWritingWithoutEscapingSlashes error:nil] : nil;
             wf_note(me, ANSWER, ticket, json != nil, 0, 0, json ? [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] : e ? wf_problem(e) : @"the answer is no JSON");
-        }];
+        });
     }];
 } }
 
