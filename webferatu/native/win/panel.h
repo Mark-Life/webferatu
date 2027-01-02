@@ -45,6 +45,8 @@ typedef struct Panel {
     bool distrusted;
     // `child`: a page has opened it. `clears`: it is there to empty a store.
     bool child, clears;
+    // `late`: the browser still writes its store, for a panel that has closed.
+    bool late;
     // `muted`: the app wants no more questions of this page. `quiet`: it goes away, so no more dialogs.
     bool muted, quiet;
     // When a click has had its window or its link.

@@ -98,6 +98,7 @@ enum { AGAIN = 0x5746, WATCH };
 bool wf_runtime(void);
 // Calls back with the environment of this kind, or with nothing.
 void wf_environment(int kind, uint64_t life);
+bool wf_folder_of(int kind, wchar_t *out, size_t size);
 // Its browser process has ended.
 void wf_environment_gone(int kind);
 // An object for WebView2 that calls `f` while the slot lives. `a` and `b` are what WebView2 gives, `data` is ours.
@@ -134,8 +135,9 @@ void wf_free_panel(struct Panel *p);
 // A dialog is open: the page runs no script until it has its answer.
 bool wf_stands_still(Slot *s);
 // stores.c
-// The name of its store, and if that is only in memory. False: the store is being emptied, so the page waits.
+// The name of its store, and if that is only in memory. False: the store is not free yet, so the page waits.
 bool wf_panel_options(Slot *s, wchar_t *profile, bool *memory);
+void wf_store_left(Slot *s);
 
 // loads.c
 void wf_follow_loads(Slot *s);

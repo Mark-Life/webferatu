@@ -41,6 +41,8 @@ fn stores(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.
     b.page.width = 360.0
     b.sees(mut r, "a page stores a cookie and a value", "set", "$at/set", named(mine))
     b.sees(mut r, "another panel with the same store sees them", "kept=yes|yes", "$at/get", named(mine))
+    // On Windows about one in fifteen had no cookies, as the browser was still writing them.
+    for n in 1..11u64 { b.sees(mut r, "  and one that opens when it has just closed, $n", "kept=yes|yes", "$at/get", named(mine)) }
     b.sees(mut r, "one with another store does not", "|undefined", "$at/get", named(other))
     b.sees(mut r, "nor one in memory", "|undefined", "$at/get", .Memory)
     b.yes("they are on disk", Probe.on_disk(mine) == 1)

@@ -60,6 +60,7 @@ What differs from macOS:
 | An address that fails | It stays in the list of pages, and what was forward of it is gone. `Back` loads the page before it again |
 | `Back` | Skips places that a page made without a click or a key of the person |
 | `run` while the page leaves for another site | Waits until that site answers |
+| A panel that opens right after the last one of its store has closed | Waits until the browser has let go of the cookies: 0.03 seconds mostly, 2 at most. Without that it sometimes had none |
 | `forget` | Empties the store. Its folder stays |
 | Camera, microphone, place | After your yes nothing of ours asks the person again. What the settings of Windows do then is not tried |
 | Name of a download | A sign that turns letters around becomes `_`, and the ending is that of the server |
@@ -70,7 +71,8 @@ These would open a window of Windows or Edge that your app could not answer, so 
 
 - A panel has nothing in its place until its first page is there. Then `ui` cuts the hole.
 - A page gets each key first. A script of ours in a world of its own hears what the page left, and gives it to your app. When a page hangs, your app gets its shortcuts directly.
-- Not tried: a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
+- The first page of a new store took 6 to 7 seconds in 2 of 520 tries on the machines of GitHub. The cause is not known.
+- Not tried: two copies of your app that run at the same time, a real camera (the check has one that is made up), a place after a yes, sign-in with the account of Windows, "Sign in with Google", a page with a service worker at `forget`.
 
 ## Limits
 

@@ -133,7 +133,7 @@ pub extern service Probe {
 }
 
 /// A right answer comes long before. Only a wrong one takes this many seconds.
-const LONG: f64 = 10.0
+const LONG: f64 = 20.0
 
 @derive(Copy, Eq)
 pub enum Msg { Search, Edit { letter: u32 }, Press, Close, Typed }

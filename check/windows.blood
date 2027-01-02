@@ -8,11 +8,13 @@ const ON_WINDOWS: [str; 17] = ["first", "messages", "heights", "hand", "asks", "
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
-    let window = r.window_handle(ui.app.MAIN)
-    Probe.front(window)
+    Probe.front(r.window_handle(ui.app.MAIN))
     if !b.warm(mut r) { return }
     for part in ON_WINDOWS {
         if parts.len() > 0 && !asked(parts, part) { continue }
+        // A part can open a new window, or a second program stand above it.
+        let window = r.window_handle(ui.app.MAIN)
+        Probe.front(window)
         match part {
             "first" => first_widget(mut b, mut r, window, folder)
             "messages" => messages(mut b, mut r)
@@ -27,7 +29,7 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "pictures" => pictures_on_windows(mut b, mut r, folder)
             "panels" => panels(mut b, mut r)
             "astray" => astray(mut b, mut r)
-            "stores" => { stores(mut b, mut r); Probe.front(window); starts_again(mut b, mut r, window); Probe.front(window) }
+            "stores" => { stores(mut b, mut r); starts_again(mut b, mut r, window) }
             "questions" => asks(mut b, mut r)
             "panel-keys" => panel_keys(mut b, mut r)
             _ => panel_by_hand(mut b, mut r, window, folder)

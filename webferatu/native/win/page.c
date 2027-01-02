@@ -388,6 +388,7 @@ void wf_begin(Slot *s, void *environment) {
 
 void wf_close_page(Slot *s) {
     if (s->controller) CALL(s->controller, CONTROLLER_CLOSE, (void *));
+    if (s->controller && s->panel) wf_store_left(s);
     RELEASE(s->view);
     RELEASE(s->controller);
     RELEASE(s->composition);

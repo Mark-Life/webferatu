@@ -130,7 +130,7 @@ bool wf_runtime(void) {
 }
 
 // Widgets write nothing there, as they are private. But WebView2 wants a folder, one for each command line. That of the panels has their stores.
-static bool folder_of(int kind, wchar_t *out, size_t size) {
+bool wf_folder_of(int kind, wchar_t *out, size_t size) {
     wchar_t home[MAX_PATH], program[MAX_PATH];
     DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", home, MAX_PATH);
     if (!len || len >= MAX_PATH || !GetModuleFileNameW(NULL, program, MAX_PATH)) return false;
@@ -170,7 +170,7 @@ void wf_environment(int kind, uint64_t life) {
     options[kind] = (Options){ options_table, ARGUMENTS[kind] };
     comes[kind] = (Come){ come_table, kind };
     HRESULT r = E_FAIL;
-    if (folder_of(kind, folder, 3 * MAX_PATH)) r = create ? create(NULL, folder, &options[kind], &comes[kind]) : create_inside(true, 0, folder, &options[kind], &comes[kind]);
+    if (wf_folder_of(kind, folder, 3 * MAX_PATH)) r = create ? create(NULL, folder, &options[kind], &comes[kind]) : create_inside(true, 0, folder, &options[kind], &comes[kind]);
     if (FAILED(r)) come(kind, NULL);
 }
 

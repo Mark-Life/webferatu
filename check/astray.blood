@@ -98,6 +98,7 @@ fn windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
     b.press(mut r)
     b.becomes(mut r, "a page tries to open three windows at one click", "3", id, "return tries")
     b.is("  and gets one", "1", "${b.opens()}")
+    if b.child(mut r, id) is .Some(one) { b.web.close(one) }
     let _ = b.ask(mut r, id, "onmousedown=onmouseup=null;onclick=()=>open('mailto:a@b.c');return 1")
     b.seen.clear()
     b.press(mut r)

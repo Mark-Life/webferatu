@@ -8,6 +8,8 @@ fn panel_keys(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.
     let port = Probe.site_port()
     let _ = Probe.site_open()
     b.page.width = 360.0
+    b.page.searched = 0
+    b.page.edited = 0
     let id = b.beside(mut r, "http://127.0.0.1:$port/keys", webferatu.Panel { store: .Memory })
     b.titled(mut r, "a page with a field", "keys", id)
     b.yes("the panel has the keys", Probe.focus(window) == 1 && Probe.focused(window) == 1)

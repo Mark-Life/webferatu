@@ -53,8 +53,41 @@ bool wf_store_waits(Slot *s) {
     return false;
 }
 
+// Chromium holds the cookies of a store for some time after its last panel, mostly 30 ms. A panel that opens then may have none, and
+// nothing says so. The file tells when it is over. A second program with the same store holds it for good, so there is an end to it.
+enum { LOOKS_AGAIN = 15, LEFT_BY_THEN = 2000 };
+static ULONGLONG free_by;
+void wf_store_left(Slot *s) { if (!s->panel->memory) free_by = GetTickCount64() + LEFT_BY_THEN; }
+
+static bool held(Slot *s) {
+    wchar_t folder[3 * MAX_PATH];
+    if (!free_by) free_by = GetTickCount64() + LEFT_BY_THEN;
+    if (s->panel->memory || GetTickCount64() > free_by || !wf_folder_of(PANELS, folder, 3 * MAX_PATH)) return false;
+    for (Slot *o = wf_slots(); o; o = o->next) if (o != s && o->panel && o->asked_for && !o->dead && !wcscmp(o->panel->profile, s->panel->profile)) return false;
+    wchar_t *at = wf_join(folder, L"\\EBWebView\\WV2Profile_", s->panel->profile, L"\\Network\\Cookies", NULL);
+    HANDLE file = at ? CreateFileW(at, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL) : NULL;
+    bool yes = file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION;
+    if (file && file != INVALID_HANDLE_VALUE) CloseHandle(file);
+    free(at);
+    return yes;
+}
+
+static void CALLBACK looks_again(HWND hwnd, UINT message, UINT_PTR timer, DWORD time) {
+    (void)hwnd; (void)message; (void)time;
+    KillTimer(NULL, timer);
+    uint64_t lives[256];
+    int count = 0;
+    for (Slot *s = wf_slots(); s && count < 256; s = s->next) if (s->panel && s->panel->late) { s->panel->late = false; lives[count++] = s->life; }
+    for (int i = 0; i < count; i++) { Slot *s = wf_living(lives[i]); if (s && !s->asked_for && !s->dead) wf_environment(s->kind, s->life); }
+}
+
 bool wf_panel_options(Slot *s, wchar_t *profile, bool *memory) {
     if (wf_store_waits(s)) return false;
+    if (held(s)) {
+        if (!s->panel->late) SetTimer(NULL, 0, LOOKS_AGAIN, looks_again);
+        s->panel->late = true;
+        return false;
+    }
     wcscpy(profile, s->panel->profile);
     *memory = s->panel->memory;
     return true;

@@ -98,6 +98,7 @@ static void *answer(void *arg) {
 static void *serve(void *arg) { for (;;) { int c = accept(site, NULL, NULL); if (c < 0) continue; pthread_t t; pthread_create(&t, NULL, answer, (void *)(intptr_t)c); pthread_detach(t); } }
 
 uint32_t check_site_port(void) {
+    go_on = 0;
     place = (struct sockaddr_in){ .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK) }; socklen_t l = sizeof place;
     int s = socket(AF_INET, SOCK_STREAM, 0);
     bool wrong = bind(s, (void *)&place, sizeof place) || getsockname(s, (void *)&place, &l);
