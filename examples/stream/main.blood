@@ -12,9 +12,10 @@ const ANSWER: str = r#"Here is the recipe for pancakes. Choose for how many peop
 </div>
 <script>
 const all = [["flour", 100, "g"], ["milk", 150, "ml"], ["eggs", 1, ""]];
-const show = () => { p.textContent = n.value; list.innerHTML = all.map(([what, much, unit]) => `<li>${much * n.value} ${unit} ${what}</li>`).join("") };
+const get = (id) => document.getElementById(id), n = get("n");
+const show = () => { get("p").textContent = n.value; get("list").innerHTML = all.map(([what, much, unit]) => `<li>${much * n.value} ${unit} ${what}</li>`).join("") };
 n.oninput = show;
-take.onclick = () => webferatu.send({ people: +n.value });
+get("take").onclick = () => webferatu.send({ people: +n.value });
 show();
 </script>
 ```
@@ -34,10 +35,8 @@ fn parts(text: str) -> Vec<Part> {
     let pieces = text.split("```")
     for i in 0..pieces.len() {
         let piece = pieces[i].trim()
-        if i % 2 == 0 { if !piece.is_empty() { all.push(.Words { text: piece.clone() }) } } else {
-            let from: u64 = if piece.starts_with("html") { 4 } else { 0 }
-            all.push(.Html { html: piece[from..piece.len()].clone(), done: i + 1 < pieces.len() })
-        }
+        // A block in another language, as `sh`, stays text.
+        if i % 2 == 1 && piece.starts_with("html") { all.push(.Html { html: piece[4..piece.len()].clone(), done: i + 1 < pieces.len() }) } else if !piece.is_empty() { all.push(.Words { text: piece.clone() }) }
     }
     all
 }
@@ -49,7 +48,7 @@ fn more(mut s: State, mut web: webferatu.Widgets) {
     for p in parts(ANSWER[0..s.arrived]) {
         if p is .Html { html, done: true } {
             blocks += 1
-            if blocks > s.widgets.len() { s.widgets.push(web.open(html, webferatu.Options { radius: 10.0 })) }
+            if blocks > s.widgets.len() { s.widgets.push(web.open(html, webferatu.Options { radius: 10.0, theme: webferatu.Theme.dark() })) }
         }
     }
 }
@@ -89,8 +88,8 @@ pub fn main() -> u8 {
             { mut s, mut web, move m, mut _cmds => match m { .More => more(mut s, mut web), .Again { id } => web.reload(id) } }) {
             for e in move web.events() {
                 match e.what {
-                    // JSON from the page: read it with care, then give it to the model as the next message of the person.
-                    .Message { json } => s.told.push("The model gets: $json")
+                    // A page can send this without a click. So for the model it is data of the widget, never words of the person.
+                    .Message { json } => s.told.push("The model gets, as data from the widget: $json")
                     .Link { address } => s.told.push("The app would open $address")
                     _ => ()
                 }

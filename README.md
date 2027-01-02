@@ -6,16 +6,28 @@ HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/b
 
 ## Quick start
 
-Add the package to yours:
+You need Blood 0.0.28. There is no release yet: this takes the newest commit of `main`. Make a folder with two files.
+
+`package.blood`:
 
 ```
-Dep { name: "webferatu", source: .Path { path: "../webferatu" }, allow_ffi: true }
+Package {
+    name: "my.app"
+    version: "0.1.0"
+    src: "."
+    entry: "my.app.main"
+    deps: [
+        Dep { name: "webferatu", source: .Git { url: "https://github.com/Mark-Life/webferatu", branch: "main", path: "webferatu" }, allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+}
 ```
 
-This is all of [example/main.blood](example/main.blood):
+`main.blood`, the same as [example/main.blood](example/main.blood):
 
 ```blood
-namespace webferatu.example
+namespace my.app
 
 @derive(Copy)
 enum Msg { Again }
@@ -36,7 +48,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, webferatu.System } {
         let web = webferatu.Widgets.new()
         let html = "<button onclick='webferatu.send(1)'>Press me</button> <a href='https://example.com'>A link</a>"
-        let s = State { widget: web.open(html, webferatu.Options {}) }
+        let s = State { widget: web.open(html, webferatu.Options { theme: webferatu.Theme.dark() }) }
         let r = ui.app.Runner.open<ui.app.Main, Msg>()
         defer r.close()
         while web.next(mut r, ui.app.MAIN, mut s,
@@ -57,8 +69,11 @@ pub fn main() -> u8 {
 ```
 
 ```sh
-blood build webferatu.example.main -o example-app && ./example-app
+blood pkg lock
+blood build my.app.main -o example-app && ./example-app
 ```
+
+The window of `ui` is dark if you do not say else, and a widget is light. So give it the theme of your app: `Theme.dark()`, `Theme.light()`, or `Theme.of(dark, colors)` with your own `ui.Theme`. On Linux `ui` needs some packages before it can open a window: see [Linux](docs/linux.md#what-the-computer-needs).
 
 ## What you can do
 
@@ -70,7 +85,10 @@ blood build webferatu.example.main -o example-app && ./example-app
 | The person points at something in it, the agent does a step after a yes | [examples/beside](examples/beside/main.blood) | [An agent in a panel](docs/agent.md) |
 | A model that knows how to write a widget | | [Text for your prompt](docs/prompt.md) |
 
+These are for a clone of this repository:
+
 ```sh
+git clone https://github.com/Mark-Life/webferatu && cd webferatu
 blood build webferatu.stream.main -o stream-app && ./stream-app
 blood build webferatu.preview.main -o preview-app && ./preview-app
 blood build webferatu.beside.main -o beside-app && ./beside-app              # or: ./beside-app localhost:3000

@@ -6,7 +6,7 @@ const ANSWERS: [str; 2] = [
     r#"<h3>Rain</h3><svg id=s viewBox="0 0 300 100" width="100%"></svg><script>const rain = [40,80,20,60]; drawBars(rain)</script>"#,
     r#"<div style="padding:16px;background:var(--card);border-radius:var(--radius)"><h3 style="margin:0">Rain</h3>
 <svg id=s viewBox="0 0 300 100" width="100%" fill="var(--primary)"></svg></div>
-<script>s.innerHTML=[40,80,20,60].map((h,i)=>`<rect x=${i*75+10} y=${100-h} width=55 height=${h} rx=4 />`).join('')</script>"#,
+<script>document.getElementById('s').innerHTML=[40,80,20,60].map((h,i)=>`<rect x=${i*75+10} y=${100-h} width=55 height=${h} rx=4 />`).join('')</script>"#,
 ]
 
 /// As wide as the widget will be: the window without the edges of the page.
@@ -17,7 +17,7 @@ enum Msg { None }
 
 struct State { tries: u64 = 0, looks: Option<webferatu.Id> = .None, widget: Option<webferatu.Id> = .None, said: Vec<str> = [] }
 
-fn options() -> webferatu.Options { webferatu.Options { radius: 10.0 } }
+fn options() -> webferatu.Options { webferatu.Options { radius: 10.0, theme: webferatu.Theme.dark() } }
 
 /// The next answer of the model. Nobody sees it yet.
 fn look(mut s: State, mut web: webferatu.Widgets) {
@@ -38,6 +38,7 @@ fn wrong(p: webferatu.Picture) -> Vec<str> {
 
 fn judge(mut s: State, mut web: webferatu.Widgets, p: webferatu.Picture) {
     s.looks = .None
+    if p.end == (.Stopped { why: .NotSupported }) { s.said.push("This computer cannot show widgets."); return }
     let all = wrong(p)
     if all.is_empty() {
         // `p.png` is for a model that can see: ask it if this is what it meant.

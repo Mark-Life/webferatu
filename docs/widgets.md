@@ -31,7 +31,7 @@ Nothing waits for a page. Each call returns at once.
 | `first` | 120 | The height until the page tells its own. In an old chat give the last `points` of its `Height`: then no text moves when it loads |
 | `radius` | 0 | Round corners |
 | `saved` | none | What `Saved` brought for this widget before: its page finds it in `webferatu.saved` |
-| `theme` | light | Colors, fonts and light or dark, as CSS variables with the names of shadcn/ui: `var(--primary)` |
+| `theme` | `Theme.light()` | Colors, fonts and light or dark, as CSS variables with the names of shadcn/ui: `var(--primary)`. Or `Theme.dark()`, or `Theme.of(dark, colors)` with the `ui.Theme` of your app. `theme.set("radius", "4px")` changes or adds one. A window of `ui` is dark if you do not say else, so give a widget in it `Theme.dark()` |
 
 | Event | |
 |---|---|
