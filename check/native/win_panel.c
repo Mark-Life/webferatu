@@ -136,6 +136,9 @@ uint32_t check_camera(uint64_t h) {
     return said;
 }
 
+// Else the check itself would wait for good when the app hears nothing any more.
+void blood_win_wake_ui(void);
+static void CALLBACK wakes(HWND w, UINT m, UINT_PTR id, DWORD t) { (void)w; (void)m; (void)id; (void)t; blood_win_wake_ui(); }
 uint32_t check_panel_browser(uint64_t h, uint32_t what) {
     enum { BROWSER = 37, ENDS = 0, OTHER = 2 };
     uint32_t id = 0;
@@ -145,6 +148,8 @@ uint32_t check_panel_browser(uint64_t h, uint32_t what) {
     if (what == OTHER) { wf_environment_other(s); return 1; }
     HANDLE p = OpenProcess(PROCESS_TERMINATE | PROCESS_SUSPEND_RESUME, FALSE, id);
     LONG (NTAPI *still)(HANDLE) = (void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSuspendProcess");
+    static UINT_PTR clock;
+    if (!clock) clock = SetTimer(NULL, 0, 1000, wakes);
     bool good = p && (what == ENDS ? TerminateProcess(p, 1) : still && still(p) >= 0);
     if (p) CloseHandle(p);
     return good;
