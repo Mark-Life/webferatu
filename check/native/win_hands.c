@@ -38,7 +38,7 @@ static BOOL CALLBACK see_one(HWND w, LPARAM with) {
     RECT r = { 0 };
     GetWindowRect(w, &r);
     if (menu) { printf("       a window of the browser: %ls %lx %lx, %ld %ld %ld %ld\n", kind, style, more, r.left, r.top, r.right, r.bottom); printf("       holds a page: %d\n", FindWindowExW(w, NULL, L"Chrome_RenderWidgetHostHWND", NULL) != NULL); fflush(stdout); }
-    menu = menu && ((more & HOLDS_A_PAGE) != HOLDS_A_PAGE || r.bottom - r.top < 600);
+    menu = menu && ((more & HOLDS_A_PAGE) != HOLDS_A_PAGE || r.bottom - r.top < 300);
     if (count < MOST) { all[count].w = w; all[count++].at = menu ? GetTickCount64() : 0; }
     if (menu) InterlockedIncrement(&opened);
     return TRUE;
