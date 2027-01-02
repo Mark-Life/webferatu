@@ -12,8 +12,8 @@ long=$(find . -path ./.deps -prune -o -path ./.scratch -prune -o -type f \( -nam
 # The quick start of the README is the program in example.
 awk '/^```blood$/ { inside = 1; next } inside && /^```$/ { exit } inside' README.md | diff - example/main.blood
 
-# On GitHub the widgets run in a window too. Elsewhere call tools/linux.sh yourself.
-window=; if [ "$(uname)" = Linux ] && [ -n "${GITHUB_ACTIONS:-}" ]; then window=yes; sh tools/linux.sh packages; fi
+# On a computer of GitHub the widgets run in a window too. Elsewhere, also on a runner of your own, nothing is installed: call tools/linux.sh yourself.
+window=; if [ "$(uname)" = Linux ] && [ -n "${GITHUB_ACTIONS:-}" ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then window=yes; sh tools/linux.sh packages; fi
 
 blood check
 blood lint

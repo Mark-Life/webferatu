@@ -6,6 +6,8 @@ case "$program" in /*) ;; *) program="$PWD/$program" ;; esac
 work=$(mktemp -d "$(dirname "$program")/picture.XXXXXX") || exit 1
 trap 'cd / && rm -r "$work"' EXIT
 cd "$work" || exit 1
+# A server has none of these.
+if [ "$(uname)" = Linux ]; then unset DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS; fi
 
 # yes WHAT FOUND: true is right.
 yes() { if [ "$2" = true ]; then echo "ok     $1"; else echo "WRONG  $1: $(cat out err 2>/dev/null | head -c 2000)"; bad=1; fi; }
@@ -21,12 +23,6 @@ cp page.html same.html; ln -s page.html link.html
 for out in page.html ./page.html link.html "$PWD/page.html"; do yes "the page itself is not overwritten: $out" "$(call 2 page.html --out "$out")"; done
 yes "  it is as it was" "$(if cmp -s page.html same.html; then echo true; else echo false; fi)"
 yes "a page that is not there" "$(call 2 none.html)"
-if [ "$(uname)" = Linux ]; then
-    yes "not supported here" "$(call 1 page.html)"
-    yes "  and it says so" "$(has '"png":null,"end":"not-supported"')"
-    exit $bad
-fi
-
 yes "a picture" "$(call 0 page.html --width 300 --scale 2)"
 yes "  what it tells" "$(has '{"png":"page.png","end":"ready","width":300.0,"height":150.0,"content":150.0,"wide":300.0,"cut":false,"console":["hello"],"errors":["')"
 yes "  and the error of a script" "$(has 'ReferenceError')"
@@ -38,6 +34,27 @@ yes "  and says so" "$(has '"png":null,"end":"hung"')"
 yes "  and writes none" "$(if [ -e endless.png ]; then echo false; else echo true; fi)"
 
 printf '%s' '<p>x<script>let n=0;setInterval(()=>document.body.style.background=`hsl(${++n*37%360} 90% 50%)`,50)</script>' >moves.html
+if [ "$(uname)" = Linux ]; then
+    "$program" moves.html --seconds 3 >out 2>err
+    yes "a picture of a page that moves" "$(has '"end":"moving"')"
+    # WebKit never asks port 9 and its like. A quick computer reads all that the page says. So any end is right, but it comes in time.
+    for script in 'const s="x".repeat(8000);setInterval(()=>{for(let i=0;i<2000;i++)console.log(s)},1)' \
+        'let n=0;setInterval(()=>{for(let i=0;i<500;i++)fetch("http://127.0.0.1:20009/"+ ++n+"x".repeat(3000)).catch(()=>{})},1)' \
+        'const s="x".repeat(900000);setInterval(()=>{for(;;)webkit.messageHandlers.webferatu.postMessage(s)},1)'; do
+        printf '<p>x<script>%s</script>' "$script" >flood.html
+        from=$(date +%s)
+        "$program" flood.html --seconds 5 >out 2>err
+        took=$(($(date +%s) - from))
+        yes "a page that talks or asks without end, after $took s: $(grep -o '"end":"[a-z-]*"' out)" "$(if [ "$took" -lt 12 ] && grep -q '"end":"' out; then echo true; else echo false; fi)"
+        yes "  and the next page comes" "$(call 0 page.html)"
+    done
+    for n in 1 2 3 4; do "$program" page.html --out "same$n.png" >"same$n" 2>&1 & done
+    wait
+    yes "four calls at once" "$(if [ "$(grep -l '"end":"ready"' same1 same2 same3 same4 | wc -l)" = 4 ]; then echo true; else echo false; fi)"
+    sleep 1
+    yes "no process stays" "$(if find /proc -maxdepth 2 -name exe -lname "$(realpath "$program")*" 2>/dev/null | grep -q .; then echo false; else echo true; fi)"
+    exit $bad
+fi
 if [ "$(uname)" != Darwin ]; then
     "$program" moves.html --seconds 3 >out 2>err
     yes "a picture of a page that moves" "$(has '"end":"moving"')"

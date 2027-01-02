@@ -1,5 +1,6 @@
 // Linux: what stands on the screen of an X server, and input as from a person. The libraries of X are loaded, so a build needs none.
 #include "../../webferatu/native/linux/app.h"
+#include "linux.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -190,13 +191,21 @@ static pid_t parent_of(pid_t pid, char *name) {
     fclose(f);
     return up;
 }
+static bool is_dead(pid_t pid) {
+    char path[64], how = 0;
+    snprintf(path, sizeof path, "/proc/%d/stat", pid);
+    FILE *f = fopen(path, "r");
+    if (f && fscanf(f, "%*d (%*[^)]) %c", &how) != 1) how = 0;
+    if (f) fclose(f);
+    return how == 'Z';
+}
 // The app, or a process that it started in some way. One that lost its parent still has the group of its helper.
 static bool is_in(pid_t pid, pid_t top) {
     char other[64];
     for (pid_t up = pid; up > 1; up = parent_of(up, other)) if (up == top) return true;
     return false;
 }
-static uint32_t megabytes(pid_t pid) {
+uint32_t linux_megabytes(pid_t pid) {
     char path[64]; unsigned long all, mine = 0;
     snprintf(path, sizeof path, "/proc/%d/statm", pid);
     FILE *f = fopen(path, "r");
@@ -226,35 +235,44 @@ static void *clicks(void *unused) {
     for (int i = 0; i < 400; i++) { button(1, 1); send(); usleep(500 + i * 37 % 1500); button(1, 0); send(); usleep(500 + i * 53 % 3000); }
     return NULL;
 }
-uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) {
-    Window *w = wf_window(h);
-    if (what == 4) { pthread_t t; return !pthread_create(&t, NULL, clicks, NULL) && !pthread_detach(t); }
-    if (what == 0) return w ? megabytes(w->pid) : 0;
+static uint32_t sum_of(uint32_t what, const uint8_t *text, size_t len) {
     DIR *all = opendir("/proc");
     uint32_t sum = 0;
     for (struct dirent *e; all && (e = readdir(all));) {
         pid_t pid = atoi(e->d_name); char name[64] = "";
         if (pid <= 0 || !parent_of(pid, name) || !is_in(pid, getpid())) continue;
-        if (what == 1) sum += !strncmp(name, "WebKitWebProces", 15);
-        if (what == 2) sum += time_of(pid);
-        if (what == 3) sum += pid != getpid() && knows(pid, text, len);
+        if (what == PAGES) sum += !strncmp(name, "WebKitWebProces", 15);
+        if (what == TIME) sum += time_of(pid);
+        if (what == TIME_OF_OTHERS && pid != getpid()) sum += time_of(pid);
+        if (what == KNOWS) sum += pid != getpid() && knows(pid, text, len);
+        if (what == MEGABYTES) sum += linux_megabytes(pid);
+        if (what == DEAD) sum += pid != getpid() && is_dead(pid);
     }
     if (all) closedir(all);
     return sum;
 }
-// Each process of a page that our helper has.
-uint32_t check_kill(uint64_t h) {
+uint32_t linux_sum(uint32_t what) { return sum_of(what, NULL, 0); }
+uint32_t check_linux(uint64_t h, uint32_t what, const uint8_t *text, size_t len) {
     Window *w = wf_window(h);
-    DIR *all = w ? opendir("/proc") : NULL;
+    if (what == CLICKS) { pthread_t t; return !pthread_create(&t, NULL, clicks, NULL) && !pthread_detach(t); }
+    if (what == HELPER_MEGABYTES) return w ? linux_megabytes(w->pid) : 0;
+    if (what == STOPS) return w && !kill(w->pid, SIGSTOP);
+    return sum_of(what, text, len);
+}
+uint32_t check_busy(void) { enum { MS = 10 }; return linux_sum(TIME_OF_OTHERS) * MS; }
+// Each process of a page that the helper has.
+uint32_t linux_kill_pages(pid_t helper) {
+    DIR *all = opendir("/proc");
     uint32_t killed = 0;
     for (struct dirent *e; all && (e = readdir(all));) {
         pid_t pid = atoi(e->d_name); char name[64] = "", other[64];
         if (pid <= 0) continue;
         pid_t up = parent_of(pid, name);
         if (strncmp(name, "WebKitWebProces", 15)) continue;
-        while (up > 1 && up != w->pid) up = parent_of(up, other);
-        if (up == w->pid && !kill(pid, SIGKILL)) killed++;
+        while (up > 1 && up != helper) up = parent_of(up, other);
+        if (up == helper && !kill(pid, SIGKILL)) killed++;
     }
     if (all) closedir(all);
     return killed;
 }
+uint32_t check_kill(uint64_t h) { Window *w = wf_window(h); return w ? linux_kill_pages(w->pid) : 0; }
