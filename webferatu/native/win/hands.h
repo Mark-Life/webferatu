@@ -58,6 +58,8 @@ typedef struct Hands {
     bool on, taken;
     // Since when nothing was to do. 0: there is.
     double rests, person, menu;
+    // Its last right click.
+    double right;
     // The looks there were at the last press.
     uint32_t changed;
     // The frames with a guard in them.

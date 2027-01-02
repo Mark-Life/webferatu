@@ -68,6 +68,7 @@ static bool click(Act *a, Spot at) {
     int button = a->kind == RIGHT ? RIGHT_BUTTON : LEFT_BUTTON;
     wf_counts(a->s);
     if (a->kind != TYPE) wf_press_begins(a);
+    if (a->kind == RIGHT) hands(a)->right = wf_now();
     for (int n = 1; n <= (a->kind == TWICE ? 2 : 1); n++) { wf_button(a->s, at, button, true, n); wf_button(a->s, at, button, false, n); }
     return wf_handled(a, AT_MOST);
 }

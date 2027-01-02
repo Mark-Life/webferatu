@@ -263,6 +263,8 @@ bool wf_agent_works(const Slot *s) {
     return h && (h->all || h->owed || h->guarded.count || wf_now() < h->menu);
 }
 
+bool wf_agent_menu(const Slot *s) { const Hands *h = s->panel ? s->panel->hands : NULL; return h && h->right > h->person; }
+
 void wf_agent_opened(Slot *s) { Hands *h = s->panel->hands; if (h && h->all) h->all->shut = true; }
 
 static Hands *hands_of(Slot *s) {

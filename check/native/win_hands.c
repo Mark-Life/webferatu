@@ -37,7 +37,8 @@ static BOOL CALLBACK see_one(HWND w, LPARAM with) {
     enum { HOLDS_A_PAGE = WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW };
     LONG style = GetWindowLongW(w, GWL_STYLE), more = GetWindowLongW(w, GWL_EXSTYLE);
     RECT r = { 0 };
-    GetWindowRect(w, &r);
+    // It ended meanwhile, or has no size yet.
+    if (!GetWindowRect(w, &r) || IsRectEmpty(&r)) return TRUE;
     if (menu) { printf("       a window of the browser: %ls %lx %lx, %ld %ld %ld %ld\n", kind, style, more, r.left, r.top, r.right, r.bottom); printf("       holds a page: %d\n", FindWindowExW(w, NULL, L"Chrome_RenderWidgetHostHWND", NULL) != NULL); fflush(stdout); }
     menu = menu && ((more & HOLDS_A_PAGE) != HOLDS_A_PAGE || r.bottom - r.top < 300);
     if (count < MOST) { all[count].w = w; all[count++].at = menu ? GetTickCount64() : 0; }

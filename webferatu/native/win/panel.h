@@ -190,6 +190,8 @@ bool wf_agent_works(const Slot *s);
 // The mouse in the page is that of the agent.
 bool wf_agent_acts(const Slot *s);
 // Something would open that only a person can answer, and did not.
+// A menu now is that of the last right click of the agent, however late it comes.
+bool wf_agent_menu(const Slot *s);
 void wf_agent_opened(Slot *s);
 // press.c
 void wf_drag_caught(Slot *s, const wchar_t *session, const wchar_t *json);
