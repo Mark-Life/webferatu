@@ -1,4 +1,4 @@
-namespace webferatu.example
+namespace my.app
 
 @derive(Copy)
 enum Msg { Again }

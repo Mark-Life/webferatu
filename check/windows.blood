@@ -4,7 +4,7 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 29] = ["alone", "first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "act", "hands", "rows", "drags", "leftovers", "harm", "ends", "still"]
+const ON_WINDOWS: [str; 29] = ["first", "easy", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "act", "hands", "rows", "drags", "leftovers", "harm", "ends", "still"]
 const NO_HAND: [str; 9] = ["messages", "heights", "reach", "network", "localhost", "pictures", "stores", "rows", "harm"]
 
 /// `parts`: none is all of them.
@@ -14,6 +14,8 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
     let no_hand = parts.len() > 0
     for part in parts { no_hand = no_hand && asked(NO_HAND, part) }
     if !no_hand { Probe.front(r.window_handle(ui.app.MAIN)) }
+    // Before any widget. It needs the mouse.
+    if parts.len() == 0 || asked(parts, "alone") { panel_alone(mut b, mut r) }
     if !b.warm(mut r) { return }
     for part in ON_WINDOWS {
         if parts.len() > 0 && !asked(parts, part) || beside && asked(NO_HAND, part) { continue }
@@ -21,8 +23,8 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
         let window = r.window_handle(ui.app.MAIN)
         if !no_hand { Probe.front(window) }
         match part {
-            "alone" => panel_alone(mut b, mut r)
             "first" => first_widget(mut b, mut r, window, folder)
+            "easy" => easy(mut b, mut r)
             "messages" => messages(mut b, mut r)
             "heights" => heights(mut b, mut r)
             "hand" => by_hand(mut b, mut r, window, folder)

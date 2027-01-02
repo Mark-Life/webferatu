@@ -1,0 +1,40 @@
+/// What an app gets without asking: the colors of its window, errors with their text, and a widget from its picture.
+namespace webferatu.check
+
+const LOOK: str = "const s=getComputedStyle(document.documentElement);return s.getPropertyValue('--background').trim()+' '+s.getPropertyValue('--radius').trim()+' '+(matchMedia('(prefers-color-scheme: dark)').matches||getComputedStyle(document.body).colorScheme=='dark')"
+
+fn easy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let own = webferatu.Theme.app()
+    own.set("radius", "3px")
+    let id = b.show(mut r, "<p>x", webferatu.Options { theme: move own })
+    b.becomes(mut r, "a widget is light in a light window", "\"${ground(webferatu.Theme.light())} 3px false\"", id, LOOK)
+    b.page.dark = true
+    r.invalidate(ui.app.MAIN)
+    b.becomes(mut r, "  dark when the window gets dark, and keeps what the app has set", "\"${ground(webferatu.Theme.dark())} 3px true\"", id, LOOK)
+    b.end(mut r, id)
+    let light = b.show(mut r, "<p>x", webferatu.Options { theme: webferatu.Theme.light() })
+    b.becomes(mut r, "  light if the app says so", "\"${ground(webferatu.Theme.light())} 10px false\"", light, LOOK)
+    b.end(mut r, light)
+    let bad = b.picture(mut r, "<p>x\n<script>drawBars([1,\"/a\"])</script>\n<script>{drawLines([1])}</script>", webferatu.Options {}, webferatu.Shot {})
+    let told = bad.wrong() ?? "nothing"
+    b.say(told)
+    let lines = told.split("\n")
+    b.yes("two errors, each with its text and its line", lines.len() == 2 && lines[0].contains("drawBars") && lines[0].ends_with("(line 2)") && lines[1].contains("drawLines") && lines[1].ends_with("(line 3)"))
+    let good = b.picture(mut r, "<div style='height:231px'>x</div><script>webferatu.send(getComputedStyle(document.documentElement).getPropertyValue('--background').trim())</script>", webferatu.Options { radius: 4.0 }, webferatu.Shot {})
+    b.is("a good page has nothing wrong", "nothing", good.wrong() ?? "nothing")
+    let shown = b.web.show(good)
+    b.is("  its widget is as high at once", "231", "${b.web.height(shown).to_u64()}")
+    b.page.show.push(shown)
+    r.invalidate(ui.app.MAIN)
+    let dark = "\"${ground(webferatu.Theme.dark())}\""
+    b.yes("  and it is the same page, dark", b.until(mut r, shown, 10.0) { w => if w is .Message { json } { json == dark } else { false } } is .Some(_))
+    b.end(mut r, shown)
+    b.page.dark = false
+    r.invalidate(ui.app.MAIN)
+    b.turn(mut r)
+}
+
+fn ground(t: webferatu.Theme) -> str {
+    for v in t.vars { if v.name == "background" { return v.value.clone() } }
+    ""
+}

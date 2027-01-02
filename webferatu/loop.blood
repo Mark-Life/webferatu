@@ -21,6 +21,7 @@ pub fn Widgets.place<WinId: std.Copy + std.Eq, Msg>(mut w: Widgets, mut r: ui.ap
     let places: Vec<Stand> = []
     let leased = r.take_slot(slot)
     if move leased is .Some(lw) {
+        w.dark = lw.sh.core.theme is .Dark
         let focus = lw.session.scene.focused()
         if focus != w.focus {
             w.focus = focus
