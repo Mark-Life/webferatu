@@ -5,12 +5,12 @@ namespace webferatu.check
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
 const ON_WINDOWS: [str; 29] = ["alone", "first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "panels", "astray", "stores", "questions", "panel-keys", "beside", "point", "aim", "find", "act", "hands", "rows", "drags", "leftovers", "harm", "ends", "still"]
-const NO_HAND: [str; 8] = ["messages", "heights", "reach", "network", "localhost", "pictures", "stores", "harm"]
+const NO_HAND: [str; 9] = ["messages", "heights", "reach", "network", "localhost", "pictures", "stores", "rows", "harm"]
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
     // They take minutes and need no mouse, so they run beside the others.
-    let beside = parts.len() == 0 && Probe.part(folder, "messages heights reach network localhost pictures stores harm") == 1
+    let beside = parts.len() == 0 && Probe.part(folder, "messages heights reach network localhost pictures stores rows harm") == 1
     let no_hand = parts.len() > 0
     for part in parts { no_hand = no_hand && asked(NO_HAND, part) }
     if !no_hand { Probe.front(r.window_handle(ui.app.MAIN)) }
@@ -41,7 +41,7 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
             "point" => point(mut b, mut r)
             "aim" => aim(mut b, mut r)
             "find" => finds_on_windows(mut b, mut r, window, folder)
-            "act" => { act(mut b, mut r); seen_acting(mut b, mut r, window, folder) }
+            "act" => { b.page.lines = 0; act(mut b, mut r); seen_acting(mut b, mut r, window, folder) }
             "hands" => hands(mut b, mut r)
             "rows" => rows(mut b, mut r)
             "drags" => drags(mut b, mut r)

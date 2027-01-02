@@ -6,6 +6,7 @@
 
 uint32_t check_focused(uint64_t h);
 void check_mouse(uint64_t h, float x, float y, uint32_t kind);
+bool check_ours(DWORD program);
 
 static Slot *panel(uint64_t h) { for (Slot *s = wf_slots(); s; s = s->next) if (s->window == h && s->panel) return s; return NULL; }
 
@@ -31,7 +32,7 @@ static BOOL CALLBACK see_one(HWND w, LPARAM with) {
     GetWindowThreadProcessId(w, &of);
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, of);
     if (p) { QueryFullProcessImageNameW(p, 0, file, &size); CloseHandle(p); }
-    bool menu = !with && (!wcscmp(kind, L"#32768") || (wcsstr(file, L"msedgewebview2") && wcscmp(kind, L"tooltips_class32") && wcscmp(kind, L"SysDragImage")));
+    bool menu = !with && check_ours(of) && (!wcscmp(kind, L"#32768") || (wcsstr(file, L"msedgewebview2") && wcscmp(kind, L"tooltips_class32") && wcscmp(kind, L"SysDragImage")));
     // What holds a page is there all the time: nothing is drawn in it.
     enum { HOLDS_A_PAGE = WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW };
     LONG style = GetWindowLongW(w, GWL_STYLE), more = GetWindowLongW(w, GWL_EXSTYLE);
