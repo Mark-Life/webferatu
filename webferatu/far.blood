@@ -55,7 +55,7 @@ fn Widgets.choose(mut w: Widgets, away: [f32]) -> f32 {
     for i in 0..w.list.len() {
         let (near, stage) = (away[i] <= NEAR, w.list[i].stage)
         if near { w.list[i].near_at = w.turns }
-        w.list[i].far = w.list[i].shot is .None && w.list[i].runs.is_empty() && (w.list[i].pictures == 0 || stage == .Gone { drawn: true })
+        w.list[i].far = w.list[i].shot is .None && w.list[i].runs.is_empty() && (w.list[i].pictures == 0 || (!DRAWN && stage == .Gone { drawn: true }))
         if !near || !w.list[i].far || !stage.without_page() { continue }
         waiting += 1
         let most = if stage == (Stage.Gone { drawn: true }) { SLOW } else { FAST }
@@ -137,7 +137,7 @@ fn Widgets.opens(w: Widgets) -> bool {
 fn Widgets.held(w: Widgets, i: u64, ask: Errand) -> bool {
     match w.list[i].stage {
         .Live => false
-        .Gone { drawn } => !(ask is .Style { .. }) && !(drawn && ask is .Picture { .. })
+        .Gone { drawn } => !(ask is .Style { .. }) && !(!DRAWN && drawn && ask is .Picture { .. })
         _ => true
     }
 }

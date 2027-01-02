@@ -103,8 +103,13 @@ test "what is asked while there is no page" {
         Book.give(1, .Dropped { drawn: true })
         let _ = w.step([FAR])
         w.picture_of(a)
-        assert w.step([FAR]) == "style1:true "
-        assert w.step([FAR]) == "open1@5 tell1:1 picture1:0 "
+        // On Linux the last picture is only pixels of the screen, so a new one needs the page.
+        if DRAWN {
+            assert w.step([FAR]) == "open1@5 tell1:1 style1:true picture1:0 "
+        } else {
+            assert w.step([FAR]) == "style1:true "
+            assert w.step([FAR]) == "open1@5 tell1:1 picture1:0 "
+        }
         Book.give(1, .Picture { png: [1u8], width: 1.0, height: 1.0, end: .Now })
         let _ = w.step([FAR])
         assert w.step([FAR]) == ""
@@ -123,7 +128,7 @@ test "the last picture of a page that ended is there at once" {
         Book.give(1, .Dropped { drawn: true })
         let _ = w.step([FAR])
         w.picture_of(w.list[0].id)
-        assert w.step([FAR]) == "picture1:0 "
+        assert w.step([FAR]) == (if DRAWN { "open1@5 picture1:0 " } else { "picture1:0 " })
     }
 }
 

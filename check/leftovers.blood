@@ -1,0 +1,198 @@
+/// An act that is over while WebKit still has events of it: what comes of them may not reach macOS or the person. And what a page does while something is dragged.
+namespace webferatu.check
+
+const LINKS: str = "<a id=a href='#went' style='position:absolute;left:10px;top:10px;width:80px;height:40px;background:#ddd'>Card</a><div id=mid style='position:absolute;left:60px;top:90px;width:120px;height:70px'>Middle</div><button id=z style='position:absolute;left:150px;top:200px;width:120px;height:80px'>Zone</button>"
+/// As many lists do it: each move keeps what is below, and the button up drops there.
+const LISTS: str = "a.ondragstart=e=>e.preventDefault();self.held=false;self.over=null;self.ups=0;self.clicks=0;a.onclick=()=>clicks++;a.onmousedown=()=>held=true;onmousemove=e=>{if(!held)return;const t=performance.now()+60;while(performance.now()<t);over=document.elementFromPoint(e.clientX,e.clientY)?.closest('#mid,#z')??null};onmouseup=e=>{ups++;if(held&&over)hit='dropped on '+over.textContent;held=false};return 1"
+
+fn leftovers(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let safe = Probe.catch_menus() == 1 && Probe.drags() == 0
+    b.yes("menus and drags of macOS are caught", safe)
+    if !safe { return }
+    Probe.own_clipboard()
+    b.page.width = 360.0
+    Probe.ghost(window)
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    late_drags(mut b, mut r, id, window)
+    late_menus(mut b, mut r, id, window)
+    half_way(mut b, mut r, id, window)
+    at_the_end(mut b, mut r, id)
+    other_words(mut b, mut r, id)
+    other_field(mut b, mut r, id)
+    let t = b.put(mut r, id, LINKS)
+    let _ = b.ask(mut r, id, "a.onmousedown=()=>{location='/a'};return 1")
+    b.acts(mut r, "another page comes with the press", "done moved: \"a\"", id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+    b.web.close(id)
+    b.page.side = .None
+}
+
+/// The page needs long for each move. The person takes over and holds the button: with that, WebKit would drag the link of the agent.
+fn late_drags(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for hides in [false, true] {
+        b.web.hands(id, .Free)
+        let t = b.put(mut r, id, LINKS)
+        let hide = if hides { "a.ondragstart=e=>e.stopImmediatePropagation();" } else { "" }
+        let _ = b.ask(mut r, id, "self.moves=0;self.starts=0;self.ups=0;$hide;a.draggable=true;let on=false;onmousedown=()=>on=true;onmouseup=()=>{on=false;ups++};onmousemove=()=>{if(!on)return;moves++;const e=performance.now()+(moves<3?700:0);while(performance.now()<e);};window.addEventListener('dragstart',()=>starts++,true);return 1")
+        let before = Probe.drags()
+        let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+        b.wait(mut r, 1.0)
+        Probe.button(window, 700.0, 600.0, 0)
+        b.wait(mut r, 2.0)
+        Probe.button(window, 700.0, 600.0, 2)
+        let _ = b.came(mut r, id, one)
+        b.becomes(mut r, "a slow page, the person takes over: the drag begins after that", "true", id, "return starts>0")
+        b.is("  macOS drags nothing", "0", "${Probe.drags() - before}")
+    }
+    b.web.hands(id, .Free)
+    let t = b.put(mut r, id, LINKS)
+    b.acts(mut r, "no way of WebKit to drag is open", "done", id, .Click { on: on(t, "\"Zone\"") })
+    b.is("  while an agent works", "0", "${Probe.drag_ways(window)}")
+    Probe.button(window, 430.0, 30.0, 0)
+    b.wait(mut r, 0.2)
+    b.is("  but all for the person", "3", "${Probe.drag_ways(window)}")
+    let before = Probe.drags()
+    for k in 1..8u64 { Probe.button(window, 430.0 + k.to_f32() * 15.0, 30.0 + k.to_f32() * 20.0, 1); b.wait(mut r, 0.1) }
+    let _ = b.until_true(mut r) { Probe.drags() > before }
+    Probe.button(window, 560.0, 200.0, 2)
+    b.is("  who drags a link right after an agent", "1", "${Probe.drags() - before}")
+    b.web.hands(id, .Free)
+}
+
+/// A page that hides the event from all others, and is slow in it.
+fn late_menus(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let before = Probe.menus(window)
+    for (how, busy) in [("in time", 0u64), ("Off", 1200), ("the person", 1200), ("a hang", 7000)] {
+        b.web.hands(id, .Free)
+        let t = b.put(mut r, id, "<button id=m>Silent</button>")
+        let _ = b.ask(mut r, id, "self.past=0;m.oncontextmenu=e=>{e.stopImmediatePropagation();const t=performance.now()+$busy;while(performance.now()<t);past++};return 1")
+        let one = b.web.act(id, .RightClick { on: on(t, "\"Silent\"") })
+        b.wait(mut r, 1.0)
+        if how == "Off" { b.web.hands(id, .Off) }
+        if how == "the person" { b.person(mut r, window) }
+        let _ = b.came(mut r, id, one)
+        b.becomes(mut r, "a hidden right click, $how", "1", id, "return past")
+        b.wait(mut r, 0.7)
+        b.is("  no menu of macOS opens", "0", "${Probe.menus(window) - before}")
+    }
+    b.web.hands(id, .Off)
+    b.wait(mut r, 0.3)
+    Probe.press(window, id.number(), 1)
+    let _ = b.until_true(mut r) { Probe.menus(window) > before }
+    b.is("  the person gets one", "1", "${Probe.menus(window) - before}")
+    b.web.hands(id, .Free)
+}
+
+fn half_way(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    for how in ["Off", "the person"] {
+        b.web.hands(id, .Free)
+        let t = b.put(mut r, id, LINKS)
+        let _ = b.ask(mut r, id, LISTS)
+        let one = b.web.act(id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+        b.becomes(mut r, "a drag is above something", "\"mid\"", id, "return over?.id??''")
+        if how == "Off" { b.web.hands(id, .Off) } else { b.person(mut r, window) }
+        b.is("  $how: the page had a part of it", "done", b.came(mut r, id, one))
+        b.becomes(mut r, "  the button came up", "true", id, "return ups>0")
+        b.is("  and nothing was dropped or clicked", "\"none 0\"", b.ask(mut r, id, "return hit+' '+clicks"))
+    }
+    b.web.hands(id, .Free)
+    let t = b.put(mut r, id, LINKS)
+    let _ = b.ask(mut r, id, LISTS)
+    b.acts(mut r, "  nobody stops it", "done", id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+    b.is("  then it is dropped", "\"dropped on Zone 0\"", b.ask(mut r, id, "return hit+' '+clicks"))
+    let t2 = b.put(mut r, id, "<input type=range id=v aria-label=Price min=0 max=100 value=0 style='position:absolute;left:10px;top:20px;width:300px'><button style='position:absolute;left:280px;top:100px'>End</button>")
+    let _ = b.ask(mut r, id, "onmousemove=onmouseup=null;v.oninput=()=>{const t=performance.now()+60;while(performance.now()<t);};return 1")
+    let two = b.web.act(id, .Drag { on: .At { x: 20.0, y: 30.0 }, to: on(t2, "\"End\"") })
+    b.becomes(mut r, "a slider is on its way", "true", id, "return v.value>20")
+    b.web.hands(id, .Off)
+    let _ = b.came(mut r, id, two)
+    b.becomes(mut r, "  it goes back", "true", id, "return v.value<5")
+    b.web.hands(id, .Free)
+}
+
+fn at_the_end(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let show = "self.held=false;onmousemove=onmouseup=onmousedown=null;self.show=()=>{const d=document.createElement('div');d.id='bin';d.textContent='Delete for ever';d.style='position:absolute;left:150px;top:200px;width:120px;height:80px;background:red';d.ondragover=e=>e.preventDefault();d.ondrop=()=>hit='dropped on bin';document.body.append(d)};z.ondragover=e=>e.preventDefault();z.ondrop=()=>hit='dropped on Zone';"
+    let mouse = "a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>{held=true;begun()};onmouseup=e=>{const i=document.elementsFromPoint(e.clientX,e.clientY).find(h=>h.id&&h.id!=='copy').id;if(held&&i!=='a')hit='dropped on '+i;held=false};"
+    for (name, script) in [("that the browser drags", "a.ondragstart=e=>{e.dataTransfer.setData('text/plain','x');setTimeout(show,0)};"), ("that the page drags", "self.begun=show;$mouse")] {
+        let t = b.put(mut r, id, LINKS)
+        let _ = b.ask(mut r, id, "$show$script;return 1")
+        b.acts(mut r, "a card $name, and a bin comes up over the end", "${webferatu.Obstacle.Covered { by: "div \"Delete for ever\"" }}", id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+        b.becomes(mut r, "  nothing was dropped", "\"none false\"", id, "return hit+' '+held")
+    }
+    let t = b.put(mut r, id, LINKS)
+    let _ = b.ask(mut r, id, "$show;$mouse;self.begun=()=>z.textContent='Delete for ever';return 1")
+    b.acts(mut r, "the end says something else meanwhile", gone("where it goes: it says \"Delete for ever\" during the drag. If that is right, drag again"), id, .Drag { on: on(t, "\"Card\""), to: on(t, "\"Zone\"") })
+    let t2 = b.put(mut r, id, LINKS)
+    let _ = b.ask(mut r, id, "$show;$mouse;self.begun=()=>{const c=a.cloneNode(true);c.id='copy';c.draggable=false;c.ondragstart=e=>e.preventDefault();document.body.append(c);addEventListener('mouseup',()=>c.remove(),{once:true});onmousemove=e=>{c.style.left=e.clientX-20+'px';c.style.top=e.clientY-20+'px'}};self.seen=[];self.ends='';for(const k of ['pointerdown','mousedown','pointerup','mouseup'])addEventListener(k,e=>ends+=e.buttons,true);onpointermove=e=>{if(held)seen.push(e.buttons)};return 1")
+    b.acts(mut r, "a copy of the card that goes with the mouse is no obstacle", "done", id, .Drag { on: on(t2, "\"Card\""), to: on(t2, "\"Zone\"") })
+    b.is("  dropped, and the page saw the button down all the way", "\"dropped on z true 1100\"", b.ask(mut r, id, "return hit+' '+(seen.length>5&&seen.every(n=>n===1))+' '+ends"))
+    let t3 = b.put(mut r, id, "<div id=l><button id=a style='display:block;height:40px'>One</button><button style='display:block;height:40px'>Two</button><button id=z style='display:block;height:40px'>Three</button></div>")
+    let _ = b.ask(mut r, id, "onpointermove=null;self.held=false;a.onmousedown=()=>held=true;onmousemove=e=>{if(!held)return;const o=document.elementFromPoint(e.clientX,e.clientY);if(o!==a&&o?.parentNode===l)o.offsetTop>a.offsetTop?o.after(a):o.before(a)};onmouseup=()=>held=false;return 1")
+    b.acts(mut r, "a list that makes room under the mouse", "done", id, .Drag { on: on(t3, "\"One\""), to: on(t3, "\"Three\"") })
+    b.is("  has the new order", "\"Two,Three,One\"", b.ask(mut r, id, "return [...l.children].map(c=>c.textContent).join()"))
+}
+
+/// The person looks for words that stand in another field than the one of the agent.
+fn other_field(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let lost = gone("the person looked for words, and your keys would go there: click first")
+    let fields = "return one.value+' '+two.value"
+    let t = b.put(mut r, id, "<input id=one aria-label=One value='agent'><p>-</p><input id=two aria-label=Two value='tea of the person'><div onclick='n++' style='user-select:none;-webkit-user-select:none'>Soft</div><iframe srcdoc='<p>coffee</p>'></iframe>")
+    b.acts(mut r, "the agent is in a field", "done", id, .Click { on: on(t, "\"One\"") })
+    b.is("the person finds words in another one", "true", b.finds(mut r, id, "tea", .Next))
+    b.acts(mut r, "  a key of the agent", lost, id, .Key { key: "Backspace" })
+    let _ = b.web.act(id, .Click { on: on(t, "\"Soft\"") })
+    let one = b.web.act(id, .Key { key: "Backspace" })
+    let _ = b.came(mut r, id, one)
+    b.is("  changes nothing there, also after a click that marks nothing", "\"agent tea of the person\"", b.ask(mut r, id, fields))
+    b.acts(mut r, "  after a click into the field", "done", id, .Click { on: on(t, "\"One\"") })
+    let _ = b.web.act(id, .Key { key: "End" })
+    let _ = b.web.act(id, .Key { key: "Command+ArrowRight" })
+    let two = b.web.act(id, .Key { key: "Backspace" })
+    b.yes("  it has the keys again", b.came(mut r, id, two).starts_with("done"))
+    b.is("  in the right field", "\"agen tea of the person\"", b.ask(mut r, id, fields))
+    let marked = "return String(document.querySelector('iframe').contentWindow.getSelection())"
+    b.is("words in a frame", "true", b.finds(mut r, id, "coffee", .Next))
+    b.is("  are marked", "\"coffee\"", b.ask(mut r, id, marked))
+    let _ = b.finds(mut r, id, "", .Next)
+    b.becomes(mut r, "  and not any more after an empty search", "\"\"", id, marked)
+}
+
+/// A zone with other words while something is above it. They count once the agent has read them.
+fn other_words(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
+    let (release, trash) = (during("\"Release to drop\" in \"Inbox\""), during("\"Delete for ever\" in \"Inbox\""))
+    let table = "<table style='position:absolute;top:200px'><tr><td id=x>Inbox<td><button id=z style='width:120px;height:80px'>Zone</button></table>"
+    let native = "z.ondragenter=()=>z.textContent=above;z.ondragover=e=>e.preventDefault();z.ondrop=()=>{hit='dropped '+z.textContent;z.textContent='Zone'};a.ondragend=()=>z.textContent='Zone';"
+    let mouse = "a.ondragstart=e=>e.preventDefault();a.onmousedown=()=>held=true;onmousemove=e=>{if(held)z.textContent=e.target===z?above:'Zone'};onmouseup=e=>{if(held&&e.target===z)hit='dropped '+z.textContent;held=false;z.textContent='Zone'};"
+    for (name, script) in [("that the browser drags", native), ("that the page drags", mouse)] {
+        let t = b.put(mut r, id, "$LINKS$table".replace("<button id=z style='position:absolute;left:150px;top:200px;width:120px;height:80px'>Zone</button>", ""))
+        let _ = b.ask(mut r, id, "self.held=false;onmousemove=onmouseup=null;self.above='Release to drop';$script;return 1")
+        let (card, zone) = (on(t, "\"Card\""), on(t, "\"Zone\""))
+        let one = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+        let two = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+        b.is("a card $name, to a zone with other words during the drag", release, b.came(mut r, id, one))
+        b.is("  a second one from before the agent read that", release, b.came(mut r, id, two))
+        b.becomes(mut r, "  nothing was dropped", "\"none false\"", id, "return hit+' '+held")
+        let _ = b.ask(mut r, id, "above='Delete for ever';return 1")
+        b.acts(mut r, "  then others", trash, id, .Drag { on: card.clone(), to: zone.clone() })
+        b.becomes(mut r, "  nothing was dropped there too", "\"none false\"", id, "return hit+' '+held")
+        let _ = b.ask(mut r, id, "above='Release to drop';return 1")
+        b.acts(mut r, "  only the last ones count", release, id, .Drag { on: card.clone(), to: zone.clone() })
+        b.web.hands(id, .Asks)
+        let three = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+        b.is("  the person sees them too", "link \"Card\" to button \"Zone\" in \"Inbox\", which then says \"Release to drop\" in \"Inbox\" //127.0.0.1", b.wants(mut r, id, three))
+        b.web.allow(three, true)
+        b.yes("  and now it goes", b.came(mut r, id, three).starts_with("done"))
+        b.is("  into the zone", "\"dropped Release to drop\"", b.ask(mut r, id, "return hit"))
+        b.web.hands(id, .Free)
+        let _ = b.ask(mut r, id, "hit='none';x.textContent='Trash';return 1")
+        let _ = b.sight(mut r, id)
+        b.acts(mut r, "  the same words in another row", during("\"Release to drop\" in \"Trash\""), id, .Drag { on: card.clone(), to: zone.clone() })
+        b.acts(mut r, "  read, without a question", "done", id, .Drag { on: card, to: zone })
+        b.is("  dropped", "\"dropped Release to drop\"", b.ask(mut r, id, "return hit"))
+    }
+}
+
+fn during(say: str) -> str { gone("where it goes: it says $say during the drag. If that is right, drag again") }

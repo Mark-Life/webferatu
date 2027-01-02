@@ -5,6 +5,10 @@
 
 typedef struct Script { struct Script *next; int kind; uint32_t ticket; char *text; } Script;
 
+// As on macOS: sites with videos refuse a page without an address, and scripts expect a store and a secure context.
+#define WF_ADDRESS "http://webferatu.localhost/"
+#define WF_WORLD "webferatu"
+
 typedef struct Page {
     struct Page *next;
     // Only its own script knows it, so a frame cannot speak for the page.
@@ -12,10 +16,13 @@ typedef struct Page {
     uint32_t n;
     Object *window, *view, *manager;
     char *html;
-    bool online, local, began, loaded, ready, sized, hung, dead, used, shown, inside, keys;
+    bool online, local, dark, began, loaded, ready, sized, hung, dead, used, shown, inside, keys;
     Script *waiting;
-    // Bytes that it said of late.
-    size_t talked;
+    // helper.c: bytes that it said of late, and those without its secret. How old its last word was when we read it, in ms.
+    size_t talked, strays;
+    double behind;
+    // What it said since `since`, for each ms of its own clock. Times `behind` that is about what lies here unread.
+    double since, pace;
     // In pixels of the picture. `dots`: how many make a pixel of the page.
     int w, h;
     double dots;
@@ -33,6 +40,19 @@ typedef struct Page {
     // The app still reads the last picture.
     bool taken_by_app, painting;
     Rgba ground;
+    // For a picture, so nobody sees it. `over`: that has been sent. How many lines it said: talk, errors, and ours.
+    bool for_picture, over, follows;
+    int lines[3];
+    // The number of its last height, and of the last that the app has answered with a size.
+    uint32_t heights, measured;
+    // `near`: the app wants it awake. One that gets its picture taken is so too.
+    bool near;
+    int shots;
+    // How often it painted something new, and how often it asked the web or had an answer.
+    uint64_t frames, traffic;
+    struct Load *loads;
+    struct Text *missing;
+    int missing_count;
 } Page;
 
 // helper.c
@@ -42,18 +62,22 @@ void wf_say(Page *p, uint32_t kind, double a, double b, double c, double d, cons
 // For the clipboard: see `COPIED`.
 void wf_copied(const char *text, bool keep);
 void wf_line(Page *p, const char *level, const char *text);
+void wf_say_bytes(Page *p, uint32_t kind, double a, double b, double c, const void *bytes, size_t len);
 Page *wf_page(uint32_t n);
-// A page that talks faster than we read fills this process, which all pages need. True when that was this one: it has been ended.
-bool wf_floods(Page *p, size_t said);
+Page *wf_pages(void);
+// A page that talks faster than we read fills this process, which all pages need. `sent`: when it said this, in ms since 1970, or 0. False: the page has been ended.
+bool wf_hears(Page *p, size_t said, double sent);
 // A page that is gone answers nothing any more, so what comes late looks here.
 bool wf_lives(Page *p);
 Page *wf_page_of(Object *view);
 
 // view.c
-void wf_open(Page *p, bool dark);
+void wf_open(Page *p);
 void wf_stand(Page *p, int w, int h, double dots, bool shown);
 void wf_end(Page *p);
 void wf_stop(Page *p, int why);
+// With a line for the app, which hears it also when much else was lost.
+void wf_stop_for(Page *p, int why, const char *line);
 // RUN, TELL or STYLE: now, or when the page is ready.
 void wf_script(Page *p, int kind, uint32_t ticket, const char *text);
 void wf_watch(Page *p);
@@ -69,6 +93,17 @@ bool wf_may_reach(Page *p, const char *address);
 int wf_draws(Object *view, void *cairo, Page *p);
 void wf_paint(Page *p);
 void wf_no_paint(Page *p);
+// All of it, on a color. The caller destroys it.
+void *wf_whole(Page *p, Rgba ground);
+
+// loads.c
+void wf_follow_loads(Page *p);
+void wf_tell_open(Page *p);
+void wf_missing(Page *p, const char *what);
+void wf_forget_loads(Page *p);
+
+// shot.c: a picture of the page, when it rests or after `within` seconds. 0: as it is now. `high`: of a page that has told no height.
+void wf_shoot(Page *p, double within, double high, const char *color);
 
 // hands.c
 void wf_hold_view(Page *p);
@@ -77,7 +112,10 @@ void wf_wheel(Page *p, double right, uint32_t mods);
 void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods);
 void wf_keys(Page *p, bool on);
 void wf_paste(Page *p, const char *text);
-void wf_hear_copies(void);
+void wf_hear_copies(bool for_pictures);
+
+// screen.c: GTK gets a screen that only we know, before it starts.
+bool wf_no_screen(void);
 
 // list.c: the list of a `<select>`, drawn in the page.
 int wf_lists(Object *view, Object *menu, void *event, Box *at, Page *p);

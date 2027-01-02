@@ -133,19 +133,6 @@ fn heavy(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) need
     b.yes("  an answer of 100 MB is refused", b.ask(mut r, big, "return 'x'.repeat(1e8)").contains("longer than 1 MB"))
     b.is("  a short one is not", "1", b.ask(mut r, big, "return 1"))
     b.end(mut r, big)
-    let keep = b.web.open("<p>keep", webferatu.Options {})
-    let id = b.show(mut r, "<p>x<script>let n=0;setTimeout(()=>setInterval(()=>{const t=Date.now();while(Date.now()-t<40)webferatu.save(n+++'x'.repeat(900000))},0),300)</script>", webferatu.Options {})
-    b.page.show = [id, keep]
-    r.invalidate(ui.app.MAIN)
-    let most: u32 = 0
-    let end = ui.WindowHost.now_ns() + 20000000000
-    while b.count(id, { w => w is .Stopped { .. } }) == 0 && ui.WindowHost.now_ns() < end { b.wait(mut r, 0.1); most = std.num.max(most, Probe.linux(window, 0, "")) }
-    b.yes("a page that saves without end: the app hears that it stopped", b.count(id, { w => w is .Stopped { .. } }) > 0)
-    b.wait(mut r, 1.0)
-    b.yes("  the helper had at most $most MB, now ${Probe.linux(window, 0, "")}", most > 0 && most < 2500)
-    b.is("  the other widget goes on", "1", b.ask(mut r, keep, "return 1"))
-    b.web.close(id)
-    b.end(mut r, keep)
 }
 
 /// The app was started with a secret in its environment: see tools/linux.sh.

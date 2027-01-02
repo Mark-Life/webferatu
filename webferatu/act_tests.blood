@@ -83,8 +83,33 @@ test "an act is for what the last events told, and a password is not shown" {
 test "an act for the engine, and its answer" {
     assert order(.Type { on: .Name { name: "e1" }, text: "a\u{1f}b", add: true }).text == "e1\u{1f}a b"
     assert order(.Click { on: .At { x: -3.0, y: 4.0 } }).x == 0.0
+    let way = order(.Drag { on: .Name { name: "e1" }, to: .At { x: 5.0, y: -6.0 } })
+    assert way.text == "e1\u{1f}" && way.a == 5.0 && way.b == 0.0 && way.x == -1.0
+    let back = order(.Drag { on: .At { x: 1.0, y: 2.0 }, to: .Name { name: "e2" } })
+    assert back.text == "\u{1f}e2" && back.x == 1.0 && back.a == -1.0
     let d = did_of(0, 1, "\u{1e}a\n  b\u{1e}  b\nc\nc")
     assert d == .Done { change: Change { moved: true, asks: false, more: ["c", "c"], less: ["a"] } }
     assert did_of(2, 0, "div \"x\"") == .Not { why: .Covered { by: "div \"x\"" } }
     assert did_of(6, 0, "") == .Not { why: .TimeUp }
+}
+
+test "each search has one answer, also where nobody can search" {
+    provide { std.sys.Host, ui.WindowHost, Paper(), Written } {
+        let w = Widgets.new()
+        let id = w.browse("a.b", Panel { store: .Memory })
+        w.move_to(5)
+        w.send(false)
+        let all: Vec<u32> = []
+        for _ in 0..4 { all.push(w.find(id, "tea", .Next)) }
+        w.send(false)
+        Book.give(id.n, .Found { ticket: all[0], how: 1, why: "" })
+        Book.give(id.n, .Found { ticket: all[0], how: 0, why: "" })
+        Book.give(id.n, .Found { ticket: all[1], how: 2, why: "late" })
+        Book.give(id.n, .Did { ticket: all[2], did: .Not { why: .Cannot { say: "not yet" } }, look: 0 })
+        Book.give(id.n, .Told { what: .Stopped { why: .Crashed } })
+        let _ = w.listen()
+        let told = ""
+        for e in w.events() { if e.what is .Found { ticket, found } { told.push("$ticket:${match found { .Ok(yes) => "$yes", .Err(why) => why.clone() }} ") } }
+        assert told == "${all[0]}:true ${all[1]}:late ${all[2]}:not yet ${all[3]}:the page has stopped "
+    }
 }

@@ -6,7 +6,7 @@ HTML widgets inside a native app, for the [Blood](https://github.com/anomalyco/b
 
 ## State
 
-Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets and their pictures on [Windows](docs/windows.md) too, and widgets without pictures on [Linux](docs/linux.md). Panels: only on macOS.
+Early. With the stock `ui` of Blood 0.0.28: all of it on macOS with Apple silicon, widgets and their pictures on [Windows](docs/windows.md) and [Linux](docs/linux.md) too. Panels: only on macOS.
 
 ## Quick start
 
@@ -199,6 +199,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `web.pick(id, true)`, `web.picking(id)` | The person points at something in the page: see below |
 | `web.reply(question, answer)`, `web.stop_file(question)` | Answers what the page asks, and stops a download: see below |
 | `web.act(id, act)`, `web.allow(ticket, yes)`, `web.hands(id, how)` | An agent uses the page: see below |
+| `web.find(id, text, .Next)` | The person looks for words: marks the next place, or the one before with `.Previous`, also in frames. An empty text takes the mark away. Gives a ticket: `Found { ticket, found }` says if there is one. How many there are, and which one this is, macOS does not tell |
 | `web.zoom(id, 1.25)` | 0.25 to 5 |
 | `web.forget("panels")` | Takes all that sites stored under this name off the disk. Its folder goes too, but for an empty one when a panel or a service worker still uses it |
 | `run`, `close`, `reload`, `stopped`, `events` | As for a widget. `tell`, `resize`, `restyle`, `unselect` and the pictures do nothing for a panel |
@@ -219,7 +220,7 @@ Your app draws the address bar, tabs and errors: [chat/browser.blood](chat/brows
 | `BadAddress`, `NoPage` | No address of a page. A file, not a page |
 | `Halted`, `Other` | Stopped before there was a page. Something else, in the words of macOS |
 
-With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself.
+With a `trouble`, or when it has `stopped`, the page is hidden, so your text about it can stand in its place. It cannot come back by itself. Before macOS 27, WebKit shows an empty page without a `trouble` for a port that browsers refuse, such as 9.
 
 Three limits. Before macOS 15 a service worker that stores a crypto key still makes WebKit write into the login keychain: it asks nobody there. "Open Link in New Window" does nothing when its menu was open for more than 5 seconds. `loading` can stay true after a page went to an address like `vscode:`.
 
@@ -280,8 +281,7 @@ All of this is what the page says of itself. A page can show one thing and say a
 - A password is never given, only that the field is filled. What a page keeps elsewhere, such as in its console, is not hidden.
 - Not seen: a closed shadow root, what is drawn in a canvas, and the inside of a frame in a shadow root. There you get the element around it. In a frame that CSS has turned you get the frame itself.
 - ` unseen` stands after words that nobody sees: outside of the page, with size 0, or in a box cut to nothing. White on white, or words below something else, are not marked. What is fully clear or hidden is left out, but fields stay, as many pages draw their own over them.
-- `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`.
-- Not yet: find in page, tools for developers.
+- `clickable` stands for things that are no button but have the hand as mouse pointer, a `tabindex` or an `onclick`. Not yet: tools for developers.
 
 ### Questions and files
 
@@ -337,9 +337,10 @@ let ticket = web.act(id, .Click { on: .Name { name: "e3" } })       // a name fr
 
 | `Act` | |
 |---|---|
-| `Click`, `DoubleClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel |
+| `Click`, `DoubleClick`, `RightClick`, `Hover` `{ on }` | `on`: `.Name { name }`, brought into view first, or `.At { x, y }` in points of the panel. `RightClick` is for a page with a menu of its own: that of macOS does not open |
+| `Drag { on, to }` | With the left button. Both ends must fit into the panel at once, and be in the same frame. Just before the button comes up, the end must still be there and say the same. One that says something else during the drag, as "Release to drop", gives `Gone` with these words: now you have read them, and the next drag goes through if it says just that again. A drag that stops on its way goes back to where it began, and nothing is clicked or dropped, but by a page that drops at the last place it knew. What the page did on the way may stay: so the answer is `Done`, and you look again |
 | `Type { on, text, add }` | Instead of what is there, or with `add` behind it. A day as `2027-01-31`, a color as `#ff0000` |
-| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is |
+| `Key { key }` | `Enter`, `Tab`, `Escape`, `Backspace`, `ArrowDown` and the like, for what has the focus in the page. As in Safari, `Home` and `End` scroll and leave the cursor in a field where it is. Also with `Command`, `Control`, `Option` and `Shift`: `Shift+Tab`, `Command+K`. Only the page gets them, never the menu bar of your app or macOS |
 | `Choose { on, option }` | In a `<select>`. Its menu does not open: it would stop your app |
 | `Scroll { on, right, down }` | The page, or the list around an element |
 | `Wait { until, seconds }` | `.Text`, `.Element { selector }`, `.Address { part }` or `.Quiet` |
@@ -365,9 +366,8 @@ What a click of the agent causes, such as a question, a download or a new window
 Limits:
 
 - While the person has the keys, a page that an agent uses gets `focusin` and `focusout`, but no `focus` and `blur`, and `document.hasFocus()` is false.
-- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false.
-- A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
-- No drag, no right click, no keys with Command or Control. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
+- In a field with a `<datalist>`, for a day or a color, the value is set without a click, as its list or window must not open. There `isTrusted` is false. A page that puts its own text into a part that can be edited (`contenteditable`), or puts a field back a moment later: `Done`. See `change`.
+- `Cannot` for a key with Command when the page shows no sign of using it, for copy, cut and paste (they would use the clipboard of the person), and for letters with only Shift or Option: use `Type`. For what the browser itself drags (links, pictures, `draggable`) the page gets `dragstart` from macOS and the rest from here, so `isTrusted` is false there. But a page itself can write to the clipboard of the person, as after any click or key. After the person has searched with `web.find`, a `Key` gets `Gone` until the agent has clicked: it would go to the words that were found. A frame that CSS has turned, and what is drawn in a canvas: only with `.At`. An act takes at least about 0.6 seconds, so that the person can follow it.
 
 Limits of panels:
 
@@ -424,13 +424,13 @@ Theme, network and the most height come from `Options`. Nothing is higher than 1
 
 One answer comes for each picture, also when the page crashes or hangs or your window closes, but not after `web.close(id)`. After it the page and its process are gone.
 
-A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. WebKit does not tell the end of such a request, only that of a frame that was there for about 0.1 seconds or longer and then removed.
+A page is ready when it is loaded, its fonts are there, and for 0.5 seconds it looked the same and no request was open, began or ended. So a chart that gets its numbers late and then moves is shown at its end. These take all of `within`, so give a smaller one for them: a page that never rests, one that keeps a request open such as an event stream (`EventSource`), and one that gave up a request itself, by `abort()` or another `src` for an image. On macOS WebKit does not tell the end of such a request, only that of a frame that was there for about 0.1 seconds or longer and then removed.
 
 On an Apple M4 with macOS 27, 6 pictures each in one program: a simple page takes about 0.8 seconds, one with Chart.js from the web 1.8 to 1.9. The first of all takes 0.1 more. Their processes have 16 and 30 MB.
 
 ### From the command line
 
-For an agent in any app. It opens no window, is not in the Dock and does not take the keys.
+For an agent in any app. On Linux it works on a server without a screen too. It opens no window, is not in the Dock and does not take the keys.
 
 ```sh
 blood build webferatu.picture.main -o webferatu-picture

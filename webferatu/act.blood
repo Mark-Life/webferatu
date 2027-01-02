@@ -14,9 +14,15 @@ pub enum Act {
     Click { on: On }
     DoubleClick { on: On }
     Hover { on: On }
+    /// The page shows its own menu, or `Cannot` comes: that of macOS does not open.
+    RightClick { on: On }
+    /// Takes it there with the left button. Both must fit into the panel at once, and be in the same frame.
+    Drag { on: On, to: On }
     /// Clicks into the field and writes. `add`: behind what is there, else instead of it. A day as `2027-01-31`, a color as `#ff0000`.
     Type { on: On, text: str, add: bool }
     /// For what has the focus in the page: `Enter`, `Tab`, `Escape`, `Backspace`, `Delete`, `Space`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Home`, `End`, `PageUp`, `PageDown`.
+    /// Also with `Command`, `Control`, `Option` and `Shift` before it, as `Shift+Tab`. Letters, digits and signs only with `Command` or `Control`, as `Command+K`.
+    /// Only the page gets it, never your app or macOS. One with `Command` that the page does not use gives `Cannot`. Copy, cut and paste too: the clipboard is that of the person.
     Key { key: str }
     /// In a `<select>`: the words of an option, or its value. Its menu does not open.
     Choose { on: On, option: str }
@@ -155,8 +161,13 @@ fn order(act: Act) -> Order {
         .Click { on } => aimed(0, on, "", 0.0, 0.0)
         .DoubleClick { on } => aimed(1, on, "", 0.0, 0.0)
         .Hover { on } => aimed(2, on, "", 0.0, 0.0)
+        .RightClick { on } => aimed(8, on, "", 0.0, 0.0)
+        .Drag { on, to } => {
+            let (x, y, name) = match to { .Name { name } => (-1.0f32, -1.0f32, name.clone()), .At { x, y } => (std.num.max(x, 0.0), std.num.max(y, 0.0), "") }
+            aimed(9, on, name, x, y)
+        }
         .Type { on, text, add } => aimed(3, on, text, if add { 1.0 } else { 0.0 }, 0.0)
-        .Key { key } => Order { kind: 4, text: "\u{1f}$key" }
+        .Key { key } => Order { kind: 4, text: "\u{1f}${plain(key)}" }
         .Choose { on, option } => aimed(5, on, option, 0.0, 0.0)
         .Scroll { on, right, down } => if on is .Some(o) { aimed(6, o, "", right, down) } else { Order { kind: 6, a: right, b: down, text: "\u{1f}" } }
         .Wait { until, seconds } => {

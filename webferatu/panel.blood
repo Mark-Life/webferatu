@@ -66,14 +66,17 @@ pub enum Go {
     Stop
 }
 
+@derive(Copy, Eq, Show)
+pub enum Toward { Next, Previous }
+
 /// What an engine is asked to do with a panel. It tells how that went in a `Note`.
 @derive(Eq, Show)
-pub enum Do { Go { how: Go }, See { ticket: u32 }, Pick { on: bool }, Reply { n: u32, with: Reply }, StopFile { n: u32 }, Act { ticket: u32, act: Act, read: u32, asks: bool }, Allow { ticket: u32, yes: bool }, Hands { how: Hands } }
+pub enum Do { Go { how: Go }, See { ticket: u32 }, Pick { on: bool }, Reply { n: u32, with: Reply }, StopFile { n: u32 }, Act { ticket: u32, act: Act, read: u32, asks: bool }, Find { ticket: u32, text: str, back: bool }, Allow { ticket: u32, yes: bool }, Hands { how: Hands } }
 
 /// The engine counts the panels that a page opens from here. Ours begin at 1.
 const OPENED: u32 = 0x4000_0000
 
-struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [], acts: Vec<(u32, Act)> = [], begun: u32 = 0, taken: bool = false, looked: u32 = 0, read: u32 = 0 }
+struct Tab { id: Id, panel: Panel, page: Page, stopped: Option<Why> = .None, live: bool = false, asks: Vec<Do> = [], scripts: Vec<(u32, str)> = [], runs: Vec<u32> = [], sees: Vec<u32> = [], picking: bool = false, lines: Vec<Line> = [], open: Vec<u32> = [], saves: Vec<u32> = [], files: Vec<u32> = [], acts: Vec<(u32, Act)> = [], begun: u32 = 0, taken: bool = false, finds: Vec<u32> = [], looked: u32 = 0, read: u32 = 0 }
 
 fn Widgets.tab(w: Widgets, id: Id) -> Option<u64> {
     for i in 0..w.tabs.len() { if w.tabs[i].id == id { return .Some(i) } }
@@ -110,6 +113,29 @@ pub fn Widgets.page(w: Widgets, id: Id) -> Page { if w.tab(id) is .Some(i) { w.t
 
 /// 1 is the size that the page has in Safari. At least 0.25, at most 5.
 pub fn Widgets.zoom(mut w: Widgets, id: Id, by: f32) { if w.tab(id) is .Some(i) { w.tabs[i].panel.zoom = within(by, 0.25, 5.0) } }
+
+/// For a field of your app in which the person looks for words. The page marks the next place with `text`, also in frames, and moves it into view: from the end it goes on at the top. Large and small letters are the same.
+/// Gives a ticket: one `Found` with it follows, in a few seconds at most. An empty `text` takes the mark away.
+pub fn Widgets.find(mut w: Widgets, id: Id, text: str, toward: Toward) -> u32 {
+    w.tickets += 1
+    let ticket = w.tickets
+    let .Some(i) = w.tab(id) else { return ticket }
+    w.tabs[i].finds.push(ticket)
+    w.tabs[i].asks.push(.Find { ticket, text: text.clone(), back: toward == .Previous })
+    if w.tabs[i].stopped is .Some(_) { w.no_finds(i, "the page has stopped") }
+    ticket
+}
+
+fn Widgets.found(mut w: Widgets, i: u64, ticket: u32, move found: Result<bool, str>) {
+    let before = w.tabs[i].finds.len()
+    w.tabs[i].finds.retain({ t => t != ticket })
+    if w.tabs[i].finds.len() < before { w.told.push(Event { id: w.tabs[i].id, what: .Found { ticket, found: move found } }) }
+}
+
+fn Widgets.no_finds(mut w: Widgets, i: u64, why: str) {
+    w.tabs[i].asks.retain({ a => !(a is .Find { .. }) })
+    for ticket in std.mem.take(mut w.tabs[i].finds) { w.told.push(Event { id: w.tabs[i].id, what: .Found { ticket, found: .Err(why.clone()) } }) }
+}
 
 /// Takes all that sites have stored under this name off the disk: sign-ins, `localStorage` and the rest. A page that is open keeps what it shows until it is loaded again.
 pub fn Widgets.forget(mut w: Widgets, name: str) { w.forgets.push(name.clone()) }
@@ -151,6 +177,7 @@ fn Widgets.stop_tab(mut w: Widgets, i: u64, why: Why) {
     w.told.push(Event { id, what: .Stopped { why } })
     w.no_pick(i)
     w.no_acts(i, .NotReady { say: "the page has stopped" })
+    w.no_finds(i, "the page has stopped")
     if why != .Hung { w.no_runs(i, "the page has stopped"); w.no_sights(i) }
 }
 
@@ -168,6 +195,7 @@ fn Widgets.run_in_tab(mut w: Widgets, i: u64, script: str) {
 fn Widgets.close_tab(mut w: Widgets, i: u64) {
     w.no_asks(i)
     w.no_acts(i, .NotReady { say: "the panel was closed" })
+    w.no_finds(i, "the panel was closed")
     if w.tabs[i].live { w.closes.push(Spot { window: w.window, n: w.tabs[i].id.n }) }
     let _ = w.tabs.remove(i) ?? { return }
 }
@@ -185,6 +213,7 @@ fn Widgets.leave_window(mut w: Widgets) {
         w.no_pick(i)
         w.no_asks(i)
         w.no_acts(i, .NotReady { say: "the window was closed" })
+        w.no_finds(i, "the window was closed")
     }
 }
 
@@ -208,7 +237,9 @@ fn Widgets.hear_tab(mut w: Widgets, n: u32, move note: Note) needs { ui.WindowHo
         .Asks { n: q, by, ask } => w.asked(i, q, move by, move ask)
         .Settled { n: q } => w.unasked(i, q)
         .File { n: q, load } => w.loads(i, q, move load)
-        .Did { ticket, did, look } => { w.looked(i, look); w.did(i, ticket, move did) }
+        // A system that cannot find says so here.
+        .Did { ticket, did, look } => if w.tabs[i].finds.contains(ticket) { w.found(i, ticket, .Err(if did is .Not { why } && why is .Cannot { say } { say.clone() } else { "not on this system" })) } else { w.looked(i, look); w.did(i, ticket, move did) }
+        .Found { ticket, how, why } => w.found(i, ticket, if how == 2 { .Err(move why) } else { .Ok(how == 1) })
         .Wants { ticket, secret, on, site, frame } => w.wants(i, ticket, secret, move on, move site, move frame)
         .Pressed { ticket } => w.tabs[i].begun = ticket
         .Taken => w.taken_over(i)

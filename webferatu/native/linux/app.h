@@ -12,6 +12,10 @@ typedef struct Window {
     uint64_t id;
     Wire wire;
     pid_t pid;
+    // Its pages are only for pictures, all light or all dark: that is one for a helper.
+    bool for_pictures, dark;
+    // When the helper last said something, and when it was asked for that, in ms.
+    uint64_t heard, asked;
     uint64_t watch, timer_watch;
     int timer;
     Rect4 *covers;
@@ -40,6 +44,10 @@ typedef struct Slot {
     // In pixels, and how many of them make one of the page.
     int w, h;
     double dots, scale, wide;
+    // Of one for a picture: pixels for a point. Else 0.
+    float fixed_scale;
+    // The number of the height that Blood has read and will answer, or 0.
+    uint32_t measured;
     int64_t ground;
     // The picture in the memory of the helper, and its rows in images of `ui`.
     const uint8_t *shared;
@@ -56,11 +64,21 @@ Slot *wf_living(uint64_t life);
 void wf_tell(Slot *s, uint32_t kind, double a, double b, double c, double d);
 void wf_pump(Window *w);
 
+void wf_pump_pictures(void);
+Window *wf_windows(void);
+void wf_send_text(Slot *s, Head h, const void *text);
+
+// start.c
+pid_t wf_start_helper(int line, bool for_pictures);
+void wf_helper_ends(pid_t pid);
+
 // input.c
 void wf_let_go(Window *w);
 
 // notes.c
 void wf_note(Slot *s, uint32_t kind, double a, double b, double c, double d, const char *text, size_t len);
+// A line of ours, which passes the limits.
+void wf_note_line(Slot *s, const char *text, size_t len);
 void wf_forget(uint64_t window, uint32_t n);
 
 extern void blood_linux_wake_ui(void);

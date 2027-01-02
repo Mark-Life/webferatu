@@ -6,13 +6,13 @@ Package {
     ffi: .Some { value: Ffi {
         symbols: ["webferatu_*"]
         macos: Link {
-            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m", "native/picture.m", "native/far.m", "native/select.m", "native/hold.m", "native/place.m", "native/panel.m", "native/eyes.m", "native/point.m", "native/ask.m", "native/act.m", "native/ghost.m", "native/menus.m"]
+            c_sources: ["native/widget.m", "native/frame.m", "native/page.m", "native/guard.m", "native/notes.m", "native/picture.m", "native/far.m", "native/select.m", "native/hold.m", "native/place.m", "native/panel.m", "native/eyes.m", "native/point.m", "native/ask.m", "native/act.m", "native/drag.m", "native/keys.m", "native/find.m", "native/ghost.m", "native/menus.m"]
             include_dirs: ["native"]
             c_flags: ["-std=c23", "-fobjc-arc"]
             frameworks: ["AppKit", "WebKit", "QuartzCore", "Network", "ImageIO", "Security"]
         }
         linux: Link {
-            c_sources: ["native/linux/app.c", "native/linux/input.c", "native/linux/notes.c", "native/linux/later.c", "native/linux/wire.c", "native/linux/helper.c", "native/linux/gtk.c", "native/linux/view.c", "native/linux/guard.c", "native/linux/list.c", "native/linux/paint.c", "native/linux/hands.c"]
+            c_sources: ["native/linux/app.c", "native/linux/input.c", "native/linux/notes.c", "native/linux/later.c", "native/linux/wire.c", "native/linux/helper.c", "native/linux/gtk.c", "native/linux/view.c", "native/linux/guard.c", "native/linux/list.c", "native/linux/paint.c", "native/linux/hands.c", "native/linux/start.c", "native/linux/screen.c", "native/linux/loads.c", "native/linux/shot.c", "native/linux/picture.c"]
             include_dirs: ["native/linux"]
             c_flags: ["-std=c23", "-Wno-trigraphs"]
         }

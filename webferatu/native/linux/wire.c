@@ -18,11 +18,12 @@ static bool room(uint8_t **at, size_t *have, size_t want) {
 
 void wf_send(Wire *w, Head h, const void *text, int fd) {
     if (w->over) { if (fd >= 0) close(fd); return; }
-    // One file at a time: the one before must be on its way.
-    if (fd >= 0 && w->give >= 0) wf_flush(w);
     if (!text) h.len = 0;
-    if (!room(&w->out, &w->out_room, w->out_len + sizeof h + h.len) || (fd >= 0 && w->give >= 0)) { w->over = true; if (fd >= 0) close(fd); return; }
-    if (fd >= 0) { w->give = fd; w->give_at = w->out_len; }
+    uint8_t *gifts = (uint8_t *)w->gifts;
+    bool good = room(&w->out, &w->out_room, w->out_len + sizeof h + h.len) && (fd < 0 || room(&gifts, &w->gift_room, (w->gift_count + 1) * sizeof *w->gifts));
+    w->gifts = (Gift *)(void *)gifts;
+    if (!good) { w->over = true; if (fd >= 0) close(fd); return; }
+    if (fd >= 0) w->gifts[w->gift_count++] = (Gift){ fd, w->out_len };
     memcpy(w->out + w->out_len, &h, sizeof h);
     if (h.len) memcpy(w->out + w->out_len + sizeof h, text, h.len);
     w->out_len += sizeof h + h.len;
@@ -30,10 +31,11 @@ void wf_send(Wire *w, Head h, const void *text, int fd) {
 
 // A file goes with the first byte of its message. True when all is out.
 bool wf_flush(Wire *w) {
-    size_t at = 0;
+    size_t at = 0, given = 0;
     while (at < w->out_len && !w->over) {
-        bool gives = w->give >= 0 && w->give_at == at;
-        size_t until = w->give >= 0 && w->give_at > at ? w->give_at : w->out_len;
+        const Gift *next = given < w->gift_count ? w->gifts + given : NULL, *then = given + 1 < w->gift_count ? next + 1 : NULL;
+        bool gives = next && next->at == at;
+        size_t until = gives ? then ? then->at : w->out_len : next ? next->at : w->out_len;
         struct iovec part = { w->out + at, until - at };
         union { char room[CMSG_SPACE(sizeof(int))]; struct cmsghdr align; } box = { 0 };
         struct msghdr m = { .msg_iov = &part, .msg_iovlen = 1 };
@@ -41,25 +43,28 @@ bool wf_flush(Wire *w) {
             m.msg_control = box.room; m.msg_controllen = sizeof box.room;
             struct cmsghdr *c = CMSG_FIRSTHDR(&m);
             *c = (struct cmsghdr){ .cmsg_len = CMSG_LEN(sizeof(int)), .cmsg_level = SOL_SOCKET, .cmsg_type = SCM_RIGHTS };
-            memcpy(CMSG_DATA(c), &w->give, sizeof(int));
+            memcpy(CMSG_DATA(c), &next->fd, sizeof(int));
         }
         ssize_t n = sendmsg(w->fd, &m, MSG_NOSIGNAL | MSG_DONTWAIT);
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) { if (errno != EAGAIN && errno != EWOULDBLOCK) w->over = true; break; }
-        if (gives) { close(w->give); w->give = -1; }
+        if (gives) { close(next->fd); given++; }
         at += (size_t)n;
     }
     memmove(w->out, w->out + at, w->out_len - at);
     w->out_len -= at;
-    if (w->give >= 0) w->give_at -= at;
+    w->gift_count -= given;
+    for (size_t i = 0; i < w->gift_count; i++) w->gifts[i] = (Gift){ w->gifts[i + given].fd, w->gifts[i + given].at - at };
     return !w->out_len;
 }
 
 void wf_receive(Wire *w, size_t most) {
-    for (size_t got = 0; got < most && !w->over;) {
+    enum { FILES = sizeof w->fds / sizeof *w->fds };
+    // One that has no room here waits in the line.
+    for (size_t got = 0; got < most && !w->over && w->fd_count < FILES;) {
         if (!room(&w->in, &w->in_room, w->in_len + 65536)) { w->over = true; return; }
         struct iovec part = { w->in + w->in_len, w->in_room - w->in_len };
-        union { char room[CMSG_SPACE(8 * sizeof(int))]; struct cmsghdr align; } box;
+        union { char room[CMSG_SPACE(sizeof(int))]; struct cmsghdr align; } box;
         struct msghdr m = { .msg_iov = &part, .msg_iovlen = 1, .msg_control = box.room, .msg_controllen = sizeof box.room };
         ssize_t n = recvmsg(w->fd, &m, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
         if (n < 0 && errno == EINTR) continue;
@@ -69,7 +74,7 @@ void wf_receive(Wire *w, size_t most) {
             if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) continue;
             for (size_t i = 0; i < (c->cmsg_len - CMSG_LEN(0)) / sizeof(int); i++) {
                 int fd; memcpy(&fd, CMSG_DATA(c) + i * sizeof fd, sizeof fd);
-                if (w->fd_count < 16) w->fds[w->fd_count++] = fd; else close(fd);
+                if (w->fd_count < FILES) w->fds[w->fd_count++] = fd; else close(fd);
             }
         }
         w->in_len += (size_t)n; got += (size_t)n;

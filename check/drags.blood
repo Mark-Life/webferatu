@@ -1,0 +1,178 @@
+/// The right button, a drag and keys with Command by an agent, and words that a person looks for. Nothing of it reaches the app, its menu bar or macOS.
+namespace webferatu.check
+
+const OWN_MENU: str = "the page has no menu of its own there"
+const NO_USE: str = "the page shows no sign of using this key"
+const THEIRS: str = "copy, cut and paste would use the clipboard of the person: use Type"
+/// Moves with the mouse, as a page does it that listens to each event.
+const BY_MOUSE: str = "self.up=self.moves=self.late=0;self.busy=0;let on=false;a.onpointerdown=()=>on=true;onmousedown=e=>{if(on&&e.target!==a)late++};onpointermove=e=>{if(!on)return;moves++;const end=performance.now()+busy;while(performance.now()<end);};onpointerup=e=>{if(!on)return;on=false;up++;hit=document.elementFromPoint(e.clientX,e.clientY)?.id||'nowhere'};return 1"
+const CARD: str = "<button id=a style='position:absolute;left:10px;top:10px;width:80px;height:40px'>Card</button>"
+const ZONE: str = "<button id=z style='position:absolute;left:150px;top:200px;width:120px;height:80px'>Zone</button>"
+
+fn Bench.chosen(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) -> str needs { ui.WindowHost, webferatu.Engine } { b.ask(mut r, id, "return i.value.slice(i.selectionStart,i.selectionEnd)+'|'+i.selectionStart").replace("\"", "") }
+
+fn drags(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let safe = Probe.catch_menus() == 1 && Probe.drags() == 0
+    b.yes("menus and drags of macOS are caught", safe)
+    if !safe { return }
+    Probe.own_clipboard()
+    b.page.width = 360.0
+    Probe.ghost(window)
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    right_button(mut b, mut r, id, window)
+    by_mouse(mut b, mut r, id, window)
+    by_browser(mut b, mut r, id)
+    modified(mut b, mut r, id, window)
+    sought(mut b, mut r, id, at)
+    b.web.close(id)
+    b.page.side = .None
+}
+
+fn right_button(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let before = Probe.menus(window)
+    let t = b.put(mut r, id, "<button oncontextmenu=\"event.preventDefault();hit=event.isTrusted+' '+event.button+' '+event.defaultPrevented;x.textContent='Own menu'\">Mine</button> <button>Plain</button> <button oncontextmenu='event.stopPropagation()'>Quiet</button> <button oncontextmenu='event.stopImmediatePropagation()'>Silent</button> <button onmousedown=\"if(event.button===2)x.textContent='Pressed'\">Down</button> <select aria-label=Size><option>A</select><p id=x>-</p>")
+    b.acts(mut r, "the right button, on something with a menu of its own", "done: \"Own menu\"", id, .RightClick { on: on(t, "\"Mine\"") })
+    b.is("  for the page it is a person", "\"true 2 true\"", b.ask(mut r, id, "return hit"))
+    b.acts(mut r, "  on something without", not(OWN_MENU), id, .RightClick { on: on(t, "\"Plain\"") })
+    b.acts(mut r, "  on a list for a choice", not(OWN_MENU), id, .RightClick { on: on(t, "\"Size\"") })
+    b.acts(mut r, "  the page changes, but shows no menu", "done: \"Pressed\"", id, .RightClick { on: on(t, "\"Down\"") })
+    b.acts(mut r, "  a page that hides the event", not(OWN_MENU), id, .RightClick { on: on(t, "\"Quiet\"") })
+    b.is("  no menu of macOS came", "0", "${Probe.menus(window) - before}")
+    b.acts(mut r, "  a page that hides it well: the menu goes at once", not(STOPPED), id, .RightClick { on: on(t, "\"Silent\"") })
+    let before = Probe.menus(window)
+    b.web.hands(id, .Off)
+    b.wait(mut r, 0.5)
+    Probe.press(window, id.number(), 1)
+    let _ = b.until_true(mut r) { Probe.menus(window) > before }
+    b.is("  a person gets one", "1", "${Probe.menus(window) - before}")
+    b.web.hands(id, .Free)
+}
+
+fn by_mouse(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let far = "<button id=f style='position:absolute;left:10px;top:3000px'>Far</button>"
+    let under = "<button style='position:absolute;left:10px;top:400px;width:80px;height:40px'>Under</button><div style='position:absolute;left:0;top:390px;width:120px;height:60px;background:red'>Banner</div>"
+    let t = b.put(mut r, id, "$CARD$ZONE$far$under<table style='position:absolute;top:300px'><tr><td id=x>Ann<td><button id=w>Here</button></table>")
+    let _ = b.ask(mut r, id, BY_MOUSE)
+    let (card, zone) = (on(t, "\"Card\""), on(t, "\"Zone\""))
+    b.acts(mut r, "a drag from one name to another", "done", id, .Drag { on: card.clone(), to: zone.clone() })
+    b.is("  it moved there, and came up once", "\"z 1 true\"", b.ask(mut r, id, "return hit+' '+up+' '+(moves>5)"))
+    let _ = b.ask(mut r, id, "hit='none';return 1")
+    b.acts(mut r, "  from a place to a place", "done", id, .Drag { on: .At { x: 30.0, y: 20.0 }, to: .At { x: 200.0, y: 230.0 } })
+    b.is("  the same", "\"z 2\"", b.ask(mut r, id, "return hit+' '+up"))
+    let _ = b.ask(mut r, id, "hit='none';x.textContent='Bob';return 1")
+    b.acts(mut r, "  the end is for somebody else now", gone("where it goes: it says \"Here\" in \"Bob\" now"), id, .Drag { on: card.clone(), to: on(t, "\"Here\"") })
+    b.acts(mut r, "  something lies on the end", "${webferatu.Obstacle.Covered { by: "div \"Banner\"" }}", id, .Drag { on: card.clone(), to: on(t, "\"Under\"") })
+    b.acts(mut r, "  too far to see both", "${webferatu.Obstacle.Outside { say: "both ends are not in sight at once" }}", id, .Drag { on: card.clone(), to: on(t, "\"Far\"") })
+    b.acts(mut r, "  an end that never was", gone("where it goes: no page here ever had this name: look again"), id, .Drag { on: card.clone(), to: .Name { name: "e99999" } })
+    b.web.hands(id, .Asks)
+    let one = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+    b.is("  the person sees both ends", "button \"Card\" to button \"Zone\" //127.0.0.1", b.wants(mut r, id, one))
+    b.web.allow(one, false)
+    b.is("  and says no", "${webferatu.Obstacle.Refused}", b.came(mut r, id, one))
+    let two = b.web.act(id, .Drag { on: card.clone(), to: zone.clone() })
+    let _ = b.wants(mut r, id, two)
+    let _ = b.ask(mut r, id, "z.textContent='Trash';return 1")
+    b.web.allow(two, true)
+    b.is("  a yes for another end", gone("where it goes: it says \"Trash\" now"), b.came(mut r, id, two))
+    b.is("  nothing of these was dragged", "\"none 2\"", b.ask(mut r, id, "z.textContent='Zone';return hit+' '+up"))
+    b.web.hands(id, .Free)
+    b.seen.clear()
+    let _ = b.ask(mut r, id, "scrollTo(0,0);busy=100;moves=0;return 1")
+    let _ = b.sight(mut r, id)
+    let three = b.web.act(id, .Drag { on: card, to: zone })
+    b.becomes(mut r, "the person comes while something is dragged", "true", id, "return moves>0")
+    b.person(mut r, window)
+    b.is("  the agent stops, but the page had a part of it", "done", b.came(mut r, id, three))
+    b.becomes(mut r, "  and lets go before, where it was", "\"a 3 0\"", id, "return hit+' '+up+' '+late")
+    b.web.hands(id, .Free)
+}
+
+/// What the browser itself drags: a link, a picture, or `draggable`.
+fn by_browser(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let card = "<a id=a href='#went' style='position:absolute;left:10px;top:10px;width:80px;height:40px;background:#ddd'>Card</a>"
+    let hears = "self.all=[];a.ondragstart=e=>{all.push('start');e.dataTransfer.setData('text/plain','Ann')};z.ondragover=e=>{e.preventDefault();all.at(-1)==='over'||all.push('over')};z.ondrop=e=>{e.preventDefault();all.push('drop '+e.dataTransfer.getData('text/plain'))};a.ondragend=()=>all.push('end');a.onclick=()=>all.push('click');return 1"
+    let t = b.put(mut r, id, "$card$ZONE<button style='position:absolute;left:10px;top:400px'>Other</button><iframe srcdoc='<button>Inner</button><button>Second</button>' style='position:absolute;left:0;top:450px;width:300px;height:80px'></iframe>")
+    let _ = b.ask(mut r, id, hears)
+    let (from, zone) = (on(t, "\"Card\""), on(t, "\"Zone\""))
+    b.acts(mut r, "a card that the browser drags", "done", id, .Drag { on: from.clone(), to: zone.clone() })
+    b.is("  the page gets all of it, and no click", "\"start,over,drop Ann,end \"", b.ask(mut r, id, "return all.splice(0).join()+' '+location.hash"))
+    b.acts(mut r, "  to something that takes nothing", not("nothing takes it there"), id, .Drag { on: from.clone(), to: on(t, "\"Other\"") })
+    b.is("  it ends", "\"start,end\"", b.ask(mut r, id, "return all.splice(0).join()"))
+    let _ = b.ask(mut r, id, "a.ondragstart=e=>e.stopPropagation();return 1")
+    b.acts(mut r, "  a page that hides the event", "done", id, .Drag { on: from.clone(), to: zone })
+    let _ = b.ask(mut r, id, "all.splice(0);a.ondragstart=e=>e.stopImmediatePropagation();return 1")
+    b.acts(mut r, "  a page that hides it well", not(STOPPED), id, .Drag { on: from.clone(), to: on(t, "\"Zone\"") })
+    b.acts(mut r, "  a click after it", "done moved", id, .Click { on: from.clone() })
+    b.is("macOS drags nothing with the mouse of the person", "0", "${Probe.drags()}")
+    let .Some(s) = b.sight(mut r, id) else { return }
+    b.acts(mut r, "a drag into a frame", not("it cannot go from one frame to another"), id, .Drag { on: from, to: on(s.text, "\"Inner\"") })
+    b.acts(mut r, "  inside of one", "done", id, .Drag { on: on(s.text, "\"Inner\""), to: on(s.text, "\"Second\"") })
+}
+
+fn modified(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let t = b.put(mut r, id, "<input aria-label=First><input id=i aria-label=Words value='tea for two'><p id=x>-</p>")
+    let _ = b.ask(mut r, id, "onkeydown=e=>{if(e.metaKey&&e.key==='k'){e.preventDefault();hit='own '+e.isTrusted+e.shiftKey}if(e.metaKey&&e.key==='p')x.textContent='Printed'};return 1")
+    let _ = Probe.menu_bar(1)
+    let edited = b.page.edited
+    let _ = b.web.act(id, .Click { on: on(t, "\"Words\"") })
+    for (key, want) in [("Command+A", "tea for two|0"), ("Command+ArrowLeft", "|0"), ("Shift+ArrowRight", "t|0"), ("Option+ArrowRight", "|3"), ("Control+E", "|11"), ("Option+Shift+ArrowLeft", "two|8"), ("Option+Backspace", "|8")] {
+        let one = b.web.act(id, .Key { key: key.clone() })
+        b.yes("$key", b.came(mut r, id, one).starts_with("done"))
+        b.is("  in the field", want, b.chosen(mut r, id))
+    }
+    b.acts(mut r, "Shift+Tab", "done", id, .Key { key: "Shift+Tab" })
+    b.is("  goes back", "\"First\"", b.ask(mut r, id, "return document.activeElement.ariaLabel"))
+    b.acts(mut r, "a key that the page knows", "done", id, .Key { key: "Command+Shift+K" })
+    b.is("  came as from a person", "\"own truetrue\"", b.ask(mut r, id, "return hit"))
+    b.acts(mut r, "  one that it uses without a word to macOS", "done: \"Printed\"", id, .Key { key: "Command+P" })
+    for key in ["Q", "W", "S", "H", "Z"] { b.acts(mut r, "Command+$key", not(NO_USE), id, .Key { key: "Command+$key" }) }
+    for key in ["Command+C", "Command+X", "Command+V", "Command+Shift+v"] { b.acts(mut r, key, not(THEIRS), id, .Key { key: key.clone() }) }
+    b.acts(mut r, "Shift+A", not("this only writes: use Type"), id, .Key { key: "Shift+A" })
+    for key in ["a", "Hyper+K", "Command+", "Command+Command+K", "+"] { let one = b.web.act(id, .Key { key: key.clone() }); b.yes("no key: $key", b.came(mut r, id, one).contains("keys: ArrowDown")) }
+    b.is("none came to the menu bar or the app", "0 0", "${Probe.menu_bar(1)} ${b.page.edited - edited}")
+    b.is("  nor to the clipboard", "nothing", copied())
+    Probe.key(window, 115, 1, 1)
+    let _ = b.until_true(mut r) { Probe.menu_bar(1) > 0 }
+    b.is("  a key of the person does", "1", "${Probe.menu_bar(0)}")
+    b.web.hands(id, .Asks)
+    let one = b.web.act(id, .Key { key: "Command+K" })
+    b.is("the person is asked", "textbox \"First\" //127.0.0.1", b.wants(mut r, id, one))
+    b.web.hands(id, .Off)
+    b.is("  a no to all", "${webferatu.Obstacle.Refused}", b.came(mut r, id, one))
+    b.web.hands(id, .Free)
+}
+
+fn Bench.finds(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, text: str, toward: webferatu.Toward) -> str needs { ui.WindowHost, webferatu.Engine } {
+    let mine = b.web.find(id, text, toward)
+    let got = b.until(mut r, id, LONG) { w => if w is .Found { ticket, .. } { ticket == mine } else { false } }
+    match got { .Some(w) => if w is .Found { found, .. } { match found { .Ok(yes) => "$yes", .Err(why) => why.clone() } } else { "" }, .None => "nothing" }
+}
+
+fn sought(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let _ = b.put(mut r, id, "<p id=p1>Green tea</p><p id=p2 style='margin-top:2000px'>Black team</p><p id=p3>Teapot</p>")
+    let place = "const s=getSelection();return String(s)+' '+(s.anchorNode?.parentNode.id??'')+' '+(scrollY>500)"
+    let steps: [(str, webferatu.Toward, str, str); 10] = [("t", .Next, "true", "t p1 false"), ("tea", .Next, "true", "tea p1 false"), ("tea", .Next, "true", "tea p2 true"), ("tea", .Next, "true", "Tea p3 true"), ("tea", .Next, "true", "tea p1 false"), ("tea", .Previous, "true", "Tea p3 true"), ("TEAM", .Next, "true", "team p2 true"), ("coffee", .Next, "false", ""), ("tea", .Next, "true", ""), ("", .Next, "false", "  ")]
+    for (text, toward, want, where_to) in steps {
+        b.is("the person looks for '$text'", want, b.finds(mut r, id, text, toward))
+        if !where_to.is_empty() { b.is("  marked", where_to, b.ask(mut r, id, place).replace("\"", "").replace("   ", "  ").replace("  true", "  ").replace("  false", "  ")) }
+    }
+    let _ = b.ask(mut r, id, "setTimeout(()=>{for(;;);},50);return 1")
+    b.wait(mut r, 0.3)
+    let told = b.finds(mut r, id, "tea", .Next)
+    b.yes("  in a page that hangs: $told", told == "the page does not answer" || told == "the page has stopped")
+    b.yes("  the app hears of it", b.till(mut r) { b => b.web.stopped(id) == .Some(webferatu.Why.Hung) })
+    b.web.go(id, .To { address: "$at/held" })
+    b.yes("  another one is on its way", b.till(mut r) { b => b.web.page(id).loading })
+    b.is("  nothing stands there yet", "there is no page", b.finds(mut r, id, "tea", .Next))
+    let one = b.web.act(id, .Scroll { on: .None, right: 0.0, down: 10.0 })
+    b.wait(mut r, 0.3)
+    Probe.site_go_on()
+    b.is("  an agent waits for it", gone("you have not seen this page yet: look first"), b.came(mut r, id, one))
+    b.web.go(id, .To { address: "http://127.0.0.1:${Probe.site_port()}/" })
+    b.fails(mut r, "  one that fails", .NoServer, id)
+    b.is("  nothing is there", "there is no page", b.finds(mut r, id, "tea", .Next))
+}

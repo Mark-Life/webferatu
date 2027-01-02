@@ -4,7 +4,6 @@
 
 void webferatu_stay(uint64_t window, uint32_t n) {}
 void webferatu_unselect(uint64_t window, uint32_t n) {}
-void webferatu_wait(double seconds) {}
 void webferatu_waits(uint64_t window, uint32_t on) {}
 
 // No panels: `webferatu_browse` answers 0, "not supported".
