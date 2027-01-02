@@ -81,8 +81,8 @@ What differs from macOS:
 | | Linux |
 |---|---|
 | Dialogs of a frame | `alert`, `confirm` and `prompt` of a frame of another site, or in a sandbox without `allow-same-origin`, get a no at once, and the console says so. WebKit does not tell which frame asks, and the question would name the page |
-| Who asks for a file, a camera, the place | The question names the page, also when a frame in it asks. For camera and place the page must have allowed that frame |
-| A page of `about:blank` or `data:` | Gets a no to all it asks, as nobody can say whose it is. Not a new window in which its opener writes |
+| Who asks for a file, a camera, the place | The question names the page, also when a frame in it asks. A download of `blob:` names the frame that made it. For camera and place the page must have allowed that frame |
+| A page of `about:blank` or `data:` | Gets a no to all it asks, as nobody can say whose it is. Also a new window in which its opener only writes, as an ad can open one: there `alert`, `confirm`, `prompt`, a file, the camera and the place get a no. A page with an address of its own asks as usual |
 | `Files` with `folders` | Never: a page that wants a folder is asked about as one that wants files |
 | A yes to the camera or the place | Holds until the page is left, as WebKit remembers it |
 | A yes to a bad certificate | For that computer, in that store, until the helper ends. An image or script from another computer with a bad one just fails |

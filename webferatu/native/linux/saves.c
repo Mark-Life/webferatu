@@ -149,7 +149,9 @@ static int wants_place(Object *download, const char *name, File *f) {
     if (!p || f->over) { webkit_download_cancel(download); return 1; }
     Object *response = webkit_download_get_response(download);
     const char *address = response ? webkit_uri_response_get_uri(response) : NULL;
-    char *from = wf_site(address ? address : ""), *own = file_name(name ? name : "");
+    // The address of a file that a page or a frame has made begins with its maker.
+    const char *maker = address && !strncmp(address, "blob:", 5) ? address + 5 : address;
+    char *from = wf_site(maker ? maker : ""), *own = file_name(name ? name : "");
     if (!*from) { free(from); from = strdup(p->panel->site ? p->panel->site : ""); }
     f->asks = true;
     wf_find_nets();

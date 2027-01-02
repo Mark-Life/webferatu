@@ -11,6 +11,8 @@ const LOUD: [(str, str, bool); 4] = [
 
 /// The limit, in MB of the helper's own memory. It may be above it for a moment: what was said before a page ended is still read.
 const LIMIT: u32 = 1024
+/// Who has not ended was never far above it.
+const UNENDED: u32 = 1200
 const MOMENT: u64 = 6000
 const LOUD_PAGE: str = "<p>x<script>const s='x'.repeat(900000),door=webkit.messageHandlers.webferatu;let n=0;setTimeout(()=>setInterval(()=>{const t=Date.now();while(Date.now()-t<40)SCRIPT},0),300)</script>"
 
@@ -77,7 +79,7 @@ fn all_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
         let _ = b.ask(mut r, calm, "return 1")
         let f = b.flood(mut r, window, [id])
         let ended = b.web.stopped(id) == .Some(.Crashed)
-        b.yes("a page that $name without end: ended $ended after ${f.took} ms, its helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", f.most > 0 && f.most < 2400 && f.above < MOMENT && (ended || !around))
+        b.yes("a page that $name without end: ended $ended after ${f.took} ms, its helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", f.most > 0 && f.most < (if ended { 2400u32 } else { UNENDED }) && f.above < MOMENT && (ended || !around))
         b.yes("  the app hears why", !ended || b.count(id, { w => if w is .Console { text, .. } { text.contains("was ended") } else { false } }) == 1)
         b.is("  the calm one beside it goes on", "1", b.ask(mut r, calm, "return 1"))
         let said = b.ask(mut r, honest, "return n>0")
@@ -105,7 +107,7 @@ fn many_talk(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) 
     let f = b.flood(mut r, window, ids)
     let ended = 0u64
     for id in ids { if b.web.stopped(id) is .Some(_) { ended += 1 } }
-    b.yes("six pages that save without end: $ended ended in ${f.took} ms, their helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", f.most > LIMIT && f.above < MOMENT)
+    b.yes("six pages that save without end: $ended ended in ${f.took} ms, their helper had at most ${f.most} MB, and was above its limit for ${f.above} ms", ended > 0 && f.most > LIMIT && f.most < 2400 && f.above < MOMENT)
     b.is("  the calm one beside them goes on", "1, not stopped", "${b.ask(mut r, calm, "return 1")}, ${if b.web.stopped(calm) is .Some(why) { "$why" } else { "not stopped" }}")
     for id in ids { b.web.close(id) }
     b.yes("  and the memory comes back", b.until_true(mut r) { Probe.linux(window, 0, "") < 700 })

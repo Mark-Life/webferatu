@@ -36,6 +36,7 @@ fn tricks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) nee
     b.named_as(mut r, "  a frame of its own site asks", at, id, .Yes)
     b.titled(mut r, "  and is heard", "true", id)
 
+    ad(mut b, mut r, id, at, other)
     b.web.go(id, .To { address: "$at/nag" })
     b.titled(mut r, "a page that clicks on a link of its own after each question", "nag", id)
     b.press(mut r)
@@ -52,6 +53,27 @@ fn tricks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) nee
     b.page.side = .None
     hung_keys(mut b, mut r, window, at)
     let _ = Probe.folder_ends()
+}
+
+/// A frame of another site opens an empty window at a click, and asks there.
+fn ad(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, at: str, other: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    b.web.go(id, .To { address: "$at/ads" })
+    b.titled(mut r, "a page with an ad", "ads", id)
+    b.wait(mut r, 0.7)
+    b.seen.clear()
+    b.press(mut r)
+    if b.child(mut r, id) is .Some(child) {
+        // WebKit lets a camera wait as long as nobody sees the page.
+        b.page.side = .Some(child)
+        r.invalidate(ui.app.MAIN)
+        let _ = b.till(mut r) { b => b.web.page(id).title != "ads" || b.count(child) { w => w is .Asks { .. } } > 0 }
+        b.is("  it asks for a password and the camera in an empty window: no", "[null,\"no\"]", b.web.page(id).title)
+        b.is("  and the app hears nothing of it", "0", "${b.count(child) { w => w is .Asks { .. } }}")
+        b.named_as(mut r, "  it gives a file in its frame: who it is", other, id, .No)
+        b.web.close(child)
+    } else { b.yes("  it opens a window", false) }
+    b.page.side = .Some(id)
+    r.invalidate(ui.app.MAIN)
 }
 
 fn Bench.named_as(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str, id: webferatu.Id, move with: webferatu.Reply) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {

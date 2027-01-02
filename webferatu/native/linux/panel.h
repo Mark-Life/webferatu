@@ -15,6 +15,8 @@ typedef struct Store {
     // Its place among all stores, and the process that loads for it, or 0: see nets.c.
     unsigned born;
     pid_t net;
+    // That process has ended once.
+    bool again;
 } Store;
 Store *wf_stores(void);
 void wf_find_nets(void);
@@ -33,7 +35,7 @@ typedef struct Panel {
     // Each load of the page itself has a number: the newest, the newest that the app asked for, the newest that it gave an address for, and the last that has begun.
     uint32_t load, own, sent, begun;
     // `begun` before there was a page. `stays`: it asked to stay, and may. `halt`: stop as soon as it begins. `led`: the app said where to go.
-    bool there, stays, halt, led;
+    bool stays, halt, led;
     // To a place in the same page: nothing loads, so only the end of `is-loading` tells of it.
     uint32_t jump;
     // The process of the page has ended. Nothing of it is seen. The next picture is the first that is.

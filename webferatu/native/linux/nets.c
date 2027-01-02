@@ -39,13 +39,14 @@ typedef struct { unsigned number; pid_t pid; } Net;
 static int by_number(const void *a, const void *b) { unsigned x = ((const Net *)a)->number, y = ((const Net *)b)->number; return (x > y) - (x < y); }
 static int by_birth(const void *a, const void *b) { unsigned x = (*(Store *const *)a)->born, y = (*(Store *const *)b)->born; return (x > y) - (x < y); }
 
-// In the order in which they came. When there are not as many of the one as of the other it is not sure, and nothing is said.
+// In the order in which they came. It is not sure when there are not as many of the one as of the other, or when one of some stores starts its process again. Then nothing is said.
 void wf_find_nets(void) {
     Store *wait[MOST]; Net nets[MOST];
     size_t stores = 0, found = 0;
+    bool again = false;
     for (Store *s = wf_stores(); s; s = s->next) {
-        if (s->net && !is_net(s->net)) s->net = 0;
-        if (s->context && !s->net && stores < MOST) wait[stores++] = s;
+        if (s->net && !is_net(s->net)) s->net = 0, s->again = true;
+        if (s->context && !s->net && stores < MOST) { wait[stores++] = s; again |= s->again; }
     }
     DIR *all = stores ? opendir("/proc") : NULL;
     for (struct dirent *e; all && (e = readdir(all));) {
@@ -53,7 +54,7 @@ void wf_find_nets(void) {
         if (pid > 0 && found < MOST && !is_known(pid) && is_net(pid)) nets[found++] = (Net){ number_of(pid), pid };
     }
     if (all) closedir(all);
-    if (!stores || stores != found) return;
+    if (!stores || stores != found || (again && stores > 1)) return;
     qsort(wait, stores, sizeof *wait, by_birth);
     qsort(nets, found, sizeof *nets, by_number);
     for (size_t i = 0; i < stores; i++) { if (!nets[i].number) return; wait[i]->net = known[count++ % KNOWN] = nets[i].pid; }
