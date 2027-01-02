@@ -43,10 +43,16 @@ static bool near(NSRect a, NSRect b) {
 static id element_at(NSView *root, NSArray *all, NSRect at) {
     for (id e in all) {
         NSArray *inside = [e accessibilityChildren];
-        if (!inside.count && [[e accessibilityRole] isEqual:NSAccessibilityGroupRole] && near(from_top(root, [e accessibilityFrame]), at)) return e;
+        if ((!inside.count || [inside.firstObject isKindOfClass:WKWebView.class]) && [[e accessibilityRole] isEqual:NSAccessibilityGroupRole] && near(from_top(root, [e accessibilityFrame]), at)) return e;
         id found = element_at(root, inside, at);
         if (found) return found;
     }
+    return nil;
+}
+
+id wf_element_of(WFPlace *s) { return s.blood ? element_at(s.superview, [s.blood accessibilityChildren], s.stands) : nil; }
+WFPlace *wf_place_at(NSView *blood, NSRect screen) {
+    for (WFPlace *s in wf_all()) if (s.blood == blood && s.page && !s.hidden && near(from_top(s.superview, screen), s.stands)) return s;
     return nil;
 }
 
@@ -155,7 +161,7 @@ static void resize_begins(NSNotification *n) {
     NSMutableArray<WFSlot *> *all = [NSMutableArray new];
     for (WFFrame *f in frames.allValues) for (WFSlot *s in wf_slots(f.window)) {
         if (s.window != n.object) continue;
-        s.element = element_at(s.superview, [s.blood accessibilityChildren], s.stands);
+        s.element = wf_element_of(s);
         // When `ui` draws nothing, the old picture stays at the top of the window, and the widget with it.
         s.autoresizingMask = NSViewMinYMargin;
         [s show_ground];

@@ -141,6 +141,16 @@ pub extern service Probe {
     fn pointers(window: u64) -> u32 = "check_pointers"
     /// As a pinch with two fingers does.
     fn magnify(window: u64, by: f32) = "check_magnify"
+    /// Writes what a screen reader gets of the program `pid`: a line for each element, in its order. 0: macOS does not allow it here.
+    fn tree(pid: u32) -> u32 = "check_tree"
+    /// An input method: it marks a word that is still open, and puts one in for good.
+    fn mark(window: u64, text: [u8]) = "check_mark"
+    fn insert(window: u64, text: [u8]) = "check_insert"
+    /// From now on there is one that takes Escape while a word is open. 0: it cannot be put in.
+    fn input_method() -> u32 = "check_method"
+    /// Where its window goes, in the page. 0: x, 1: y, 2: the height. -1: no answer yet.
+    fn ask_caret(window: u64) = "check_ask_caret"
+    fn caret(what: u32) -> f32 = "check_caret"
     fn lost_key(window: u64, n: u32) = "check_lost_key"
     fn hidden(window: u64) -> u32 = "check_hidden"
     fn answers_for_keychain(window: u64) -> u32 = "check_answers_for_keychain"
@@ -175,6 +185,8 @@ pub struct Page {
     dialog: bool = false
     gone: bool = false
     field: bool = false
+    /// A button behind the widgets.
+    after: bool = false
     dark: bool = false
     searched: u64 = 0
     edited: u64 = 0
@@ -207,6 +219,7 @@ fn draw(p: Page, web: webferatu.Widgets, mut v: ui.View<Msg>) {
             if p.long { v.text("long", "A long text of Blood above the widget. ".repeat(12), ui.StyleId.none()) }
             for i in 0..p.above { v.text("a$i", "Blood line above $i", ui.StyleId.none()) }
             for id in p.show { web.draw(mut v, "w${id.number()}", id) }
+            if p.after { v.button("after", "Button behind", .Press) }
             for i in 0..p.lines { v.text("l$i", "Blood line $i", ui.StyleId.none()) }
         }
         if p.side is .Some(id) { v.col("side", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 380.0, top: 0.0, right: 0.0, bottom: 0.0 } }) { mut v => web.fill(mut v, "panel", id) } }

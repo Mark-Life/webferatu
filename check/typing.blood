@@ -1,0 +1,46 @@
+/// Text that comes in steps: an accent, and Japanese that is chosen from a list.
+namespace webferatu.check
+
+const WRITES: str = "<input id=i style='margin-left:30px;font:16px monospace'><div id=d contenteditable style='margin:20px 0 0 30px;font:16px monospace'></div><script>log='';for(const t of ['compositionstart','compositionend'])addEventListener(t,e=>log+=t.slice(11)+':'+e.data+' ')</script>"
+
+fn typing(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.ghost(window)
+    b.is("an input method stands in for that of macOS", "1", "${Probe.input_method()}")
+    let id = b.show(mut r, WRITES, webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    b.yes("the widget has the keys", Probe.focus(window) == 1)
+    let _ = b.ask(mut r, id, "i.focus()")
+    Probe.mark(window, "´")
+    b.becomes(mut r, "an accent waits for its letter", "\"´\"", id, "return i.value")
+    Probe.insert(window, "é")
+    b.becomes(mut r, "  the letter comes, and there is one sign", "[\"é\",\"start: end:é \"]", id, "return [i.value,log]")
+
+    let _ = b.ask(mut r, id, "i.value='';log='';i.focus()")
+    for part in ["に", "にほ", "にほん", "日本"] { Probe.mark(window, part); b.becomes(mut r, "Japanese in steps: $part", "\"$part\"", id, "return i.value") }
+    Probe.insert(window, "日本")
+    b.becomes(mut r, "  the chosen word is in the field once", "[\"日本\",\"start: end:日本 \"]", id, "return [i.value,log]")
+    Probe.key(window, 97, 0, 0)
+    b.becomes(mut r, "  and a letter follows", "\"日本a\"", id, "return i.value")
+
+    let _ = b.ask(mut r, id, "i.value='';i.focus()")
+    Probe.mark(window, "にほん")
+    b.becomes(mut r, "a word is open", "\"にほん\"", id, "return i.value")
+    Probe.key(window, 27, 53, 0)
+    b.becomes(mut r, "  Escape is for the input method, which takes it back", "\"\"", id, "return i.value")
+    b.yes("  the widget keeps the keys", Probe.focused(window) == 1)
+    Probe.key(window, 27, 53, 0)
+    b.yes("  then Escape gives the keys back", b.until_true(mut r) { Probe.focused(window) == 0 })
+
+    b.yes("the widget has the keys again", Probe.focus(window) == 1)
+    let _ = b.ask(mut r, id, "d.focus()")
+    Probe.insert(window, "some words ")
+    Probe.mark(window, "にほ")
+    b.becomes(mut r, "a word is open in an editor", "\"some words にほ\"", id, "return d.textContent.replace(/\\u00a0/g,' ')")
+    Probe.ask_caret(window)
+    let came = b.until_true(mut r) { Probe.caret(0) >= 0.0 }
+    let (x, y, high) = (Probe.caret(0), Probe.caret(1), Probe.caret(2))
+    let near = b.ask(mut r, id, "const q=getSelection().getRangeAt(0).cloneRange();q.setStart(q.endContainer,Math.max(0,q.endOffset-1));const c=q.getBoundingClientRect();return Math.abs(c.right-$x)<3&&Math.abs(c.bottom-${y + high})<6?'near':[c.right,c.bottom,$x,$y,$high].join()")
+    b.is("  the window of the input method stands at the caret", "true \"near\"", "$came $near")
+    b.end(mut r, id)
+}

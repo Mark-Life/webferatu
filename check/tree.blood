@@ -1,0 +1,22 @@
+/// A window with a widget between words of Blood, and a panel, for `--read`. It stays until it is ended, a minute at most.
+namespace webferatu.check
+
+const TEA: str = "<h2>Green tea</h2><button>Add to basket</button> <label>Amount <input value=3></label> <a href='https://example.com'>More about it</a>"
+const SHOP: str = "data:text/html,<title>Shop</title><h1>Tea shop</h1><button>Pay now</button><input aria-label='Your name'>"
+
+fn to_read() -> u8 needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let b = Bench { shown: true }
+    b.page.width = 370.0
+    b.page.above = 2
+    b.page.lines = 2
+    b.page.after = true
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    r.set_idle_wait_ms(10)
+    b.turn(mut r)
+    Probe.front(r.window_handle(ui.app.MAIN))
+    let _ = b.show(mut r, TEA, webferatu.Options {})
+    b.page.side = .Some(b.web.browse(SHOP, webferatu.Panel { store: .Memory }))
+    b.wait(mut r, 60.0)
+    0
+}

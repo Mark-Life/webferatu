@@ -47,7 +47,7 @@ WKWebViewConfiguration *wf_configuration(WFSlot *slot) {
     [all addScriptMessageHandler:(id<WKScriptMessageHandler>)slot contentWorld:WKContentWorld.pageWorld name:@"webferatu"];
     [all addUserScript:[[WKUserScript alloc] initWithSource:SIZE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     [all addUserScript:[[WKUserScript alloc] initWithSource:PAGE_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:WKContentWorld.pageWorld]];
-    [all addUserScript:[[WKUserScript alloc] initWithSource:WF_SELECT_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
+    [all addUserScript:[[WKUserScript alloc] initWithSource:WF_SELECT_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:wf_world()]];
     [all addUserScript:[[WKUserScript alloc] initWithSource:USED_JS injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES inContentWorld:wf_world()]];
     if (slot.room) [all addUserScript:[[WKUserScript alloc] initWithSource:WF_NO_CURSOR injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:NO inContentWorld:wf_world()]];
     return c;
@@ -70,6 +70,9 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
     return true;
 }
 
+// A web view takes text from the keyboard and from input methods, but its header does not say so.
+@interface WKWebView (Text) <NSTextInputClient> @end
+
 @implementation WFPage
 - (void)touch { self.slot.touched = CACurrentMediaTime(); self.slot.answered = 0; [self.slot used_by_person]; [self.slot watch]; }
 // It is asked before the page and before the menu bar. NO sends the key on: to the menu bar, then to `keyDown:`.
@@ -82,8 +85,13 @@ bool wf_app_shortcut(NSEvent *e, uint32_t *letter) {
 }
 - (void)keyDown:(NSEvent *)e {
     [self touch];
-    if (![self.slot gives_back:e] && ![self.slot hold:e]) [super keyDown:e];
+    // The input method takes its word back with Escape.
+    if ((self.composing && e.keyCode == 53) || (![self.slot gives_back:e] && ![self.slot hold:e])) [super keyDown:e];
 }
+- (void)setMarkedText:(id)s selectedRange:(NSRange)at replacementRange:(NSRange)in { self.composing = [s length] > 0; [super setMarkedText:s selectedRange:at replacementRange:in]; }
+- (void)insertText:(id)s replacementRange:(NSRange)in { self.composing = false; [super insertText:s replacementRange:in]; }
+- (void)unmarkText { self.composing = false; [super unmarkText]; }
+- (BOOL)resignFirstResponder { self.composing = false; return [super resignFirstResponder]; }
 - (void)keyUp:(NSEvent *)e { if (![self.slot hold:e]) [super keyUp:e]; }
 - (void)mouseDown:(NSEvent *)e { self.slot.pressed = true; [self touch]; if (![self.slot hold:e]) [super mouseDown:e]; }
 - (void)mouseDragged:(NSEvent *)e { if (![self.slot hold:e]) [super mouseDragged:e]; }

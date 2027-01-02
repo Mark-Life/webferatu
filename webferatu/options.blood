@@ -113,7 +113,8 @@ pub enum What {
     Dropped
     /// The text a person selected, and the box around it, in points from the top left of the widget. Empty when nothing is selected any more.
     /// One selection at a time, in all widgets and the fields of `ui`.
-    Selected { text: str, x: f32, y: f32, w: f32, h: f32 }
+    /// `site`: empty, but for text in a frame of another site: then who wrote it. `null`: a frame without a site, as in a sandbox.
+    Selected { text: str, x: f32, y: f32, w: f32, h: f32, site: str }
     /// `level` is `log`, `info`, `warn`, `error` or `debug`.
     Console { level: str, text: str }
     /// What `Widgets.run` with this ticket gave: JSON, or the message of the error.

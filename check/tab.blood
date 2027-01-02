@@ -1,0 +1,96 @@
+/// The keyboard alone: Tab from Blood into a widget and a panel, and out on the other side.
+namespace webferatu.check
+
+const TWO_FIELDS: str = "<input id=a><input id=b>"
+const IN_PANEL: str = "data:text/html,<title>Panel</title><input id=a><input id=b>"
+const ON: str = "return document.activeElement.id"
+
+fn name_of_focus(mut r: ui.app.Runner<ui.app.Main, Msg>) -> str {
+    let .Some(slot) = r.find_slot(ui.app.MAIN) else { return "no window" }
+    let name = "other"
+    let leased = r.take_slot(slot)
+    if move leased is .Some(lw) {
+        let focus = lw.session.scene.focused()
+        for key in ["press", "after"] { if focus == ui.key("root").child("page").child(key) { name = key.clone() } }
+        if focus.is_none() { name = "none" }
+        r.restore_slot(slot, move lw)
+    }
+    name
+}
+
+/// `back`: with Shift.
+fn tab(window: u64, back: bool) needs { Probe } { Probe.key(window, if back { 25 } else { 9 }, 48, if back { 2 } else { 0 }) }
+
+fn Bench.comes_to(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, want: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let end = ui.WindowHost.now_ns() + (LONG * 1e9).to_u64()
+    let window = r.window_handle(ui.app.MAIN)
+    loop {
+        let found = if Probe.page_keys(window) == 1 { "a page" } else { name_of_focus(mut r) }
+        if found == want || ui.WindowHost.now_ns() > end { b.is(what, want, found); return }
+        b.turn(mut r)
+    }
+}
+
+fn through(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, what: str, id: webferatu.Id, before: str, after: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    tab(window, false)
+    b.becomes(mut r, "Tab goes into the $what, to its first field", "\"a\"", id, ON)
+    b.comes_to(mut r, "  it has the keys", "a page")
+    Probe.key(window, 120, 7, 0)
+    b.becomes(mut r, "  and a letter", "\"x\"", id, "return a.value")
+    tab(window, false)
+    b.becomes(mut r, "  the next goes to its second", "\"b\"", id, ON)
+    tab(window, false)
+    b.comes_to(mut r, "  and then to what is behind it", after)
+    tab(window, true)
+    b.becomes(mut r, "Shift and Tab goes back to its last field", "\"b\"", id, ON)
+    b.comes_to(mut r, "  it has the keys", "a page")
+    tab(window, true)
+    b.becomes(mut r, "  then to the first", "\"a\"", id, ON)
+    tab(window, true)
+    b.comes_to(mut r, "  and then to what is before it", before)
+    tab(window, false)
+    b.comes_to(mut r, "in again", "a page")
+    Probe.key(window, 27, 53, 0)
+    b.yes("  Escape gives the keys back", b.until_true(mut r) { Probe.page_keys(window) == 0 })
+    tab(window, false)
+    b.comes_to(mut r, "  after it Tab goes past the $what, not in again", after)
+}
+
+fn tabs(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let window = r.window_handle(ui.app.MAIN)
+    Probe.ghost(window)
+    b.page.after = true
+    let id = b.show(mut r, TWO_FIELDS, webferatu.Options {})
+    let _ = b.ask(mut r, id, "return 1")
+    tab(window, false)
+    b.comes_to(mut r, "Tab goes to the first button of Blood", "press")
+    through(mut b, mut r, "widget", id, "press", "after")
+    tab(window, false)
+    b.comes_to(mut r, "Tab goes round to the first button", "press")
+    b.yes("a click gives the widget the keys", Probe.focus(window) == 1)
+    let _ = b.ask(mut r, id, "b.focus()")
+    tab(window, false)
+    b.comes_to(mut r, "  Tab from there goes to what is behind it, not to where Blood was", "after")
+    b.end(mut r, id)
+
+    let bare = b.show(mut r, "<p>Only words", webferatu.Options {})
+    let _ = b.ask(mut r, bare, "return 1")
+    for (back, out) in [(true, "press"), (false, "after")] {
+        tab(window, back)
+        b.comes_to(mut r, "a widget without a field or a button gets the keys itself", "a page")
+        tab(window, back)
+        b.comes_to(mut r, "  and the next Tab goes on", out)
+    }
+    b.end(mut r, bare)
+
+    let side = b.web.browse(IN_PANEL, webferatu.Panel { store: .Memory })
+    b.page.side = .Some(side)
+    r.invalidate(ui.app.MAIN)
+    b.yes("a panel is there", b.till(mut r) { b => b.web.page(side).title == "Panel" && !b.web.page(side).loading })
+    through(mut b, mut r, "panel", side, "after", "press")
+    b.web.close(side)
+    b.page.side = .None
+    b.page.after = false
+    b.turn(mut r)
+}

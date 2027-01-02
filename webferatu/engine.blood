@@ -51,6 +51,8 @@ pub enum Note {
     Taken
     /// 0: no, 1: yes, 2: nobody knows, and `why`.
     Found { ticket: u32, how: u32, why: str }
+    /// Tab went out of the page, which had the keys. `back`: at its start.
+    Left { back: bool }
     /// Of a panel, from an engine that is not above the picture of `ui`: there is a page to see, or none.
     Shown { on: bool }
     /// No bytes: the page gave none.
@@ -91,6 +93,8 @@ pub service Engine {
     fn hear(window: u64, mut events: [ui.engine.HostEvent], count: u64) -> u64
     /// Takes the keys from the widget that has them.
     fn unfocus(window: u64) -> ()
+    /// Tab comes to the page from before it, or `back` from behind it. Only for an engine with `STOPS`.
+    fn enter(at: Spot, back: bool) -> ()
     fn next(window: u64) -> Option<(u32, Note)>
 }
 
@@ -126,6 +130,7 @@ pub extern service Native {
     fn covers(window: u64, areas: [Box4]) = "webferatu_covers"
     fn ground(window: u64, n: u32, color: i64) = "webferatu_ground"
     fn unfocus(window: u64) = "webferatu_unfocus"
+    fn enter(window: u64, n: u32, back: u32) = "webferatu_enter"
     fn settle(window: u64, near: u32, again: f32) = "webferatu_settle"
     fn waits(window: u64, on: u32) = "webferatu_waits"
     fn hear(window: u64, mut events: [ui.engine.HostEvent], count: u64) -> u64 = "webferatu_hear"
@@ -187,6 +192,7 @@ pub layer Engine.System: Engine needs { Native } {
     fn waits(window: u64, on: bool) -> () { Native.waits(window, bit(on)) }
     fn hear(window: u64, mut events: [ui.engine.HostEvent], count: u64) -> u64 { if DRAWN { Native.hear(window, mut events, count) } else { count } }
     fn unfocus(window: u64) -> () { Native.unfocus(window) }
+    fn enter(at: Spot, back: bool) -> () { if STOPS { Native.enter(at.window, at.n, bit(back)) } }
     fn next(window: u64) -> Option<(u32, Note)> {
         let head = Head {}
         if Native.next(window, mut head) == 0 { return .None }
@@ -219,7 +225,7 @@ fn note(h: Head, move text: str) -> Note {
         14 => .Stays
         15 => .Unsaved
         12 => .Told { what: .Saved { json: move text } }
-        13 => .Told { what: .Selected { text: move text, x: h.a.to_f32(), y: h.b.to_f32(), w: h.c.to_f32(), h: h.d.to_f32() } }
+        13 => { let at = text.find("\u{1f}") ?? 0; .Told { what: .Selected { text: text[at + 1..text.len()].clone(), x: h.a.to_f32(), y: h.b.to_f32(), w: h.c.to_f32(), h: h.d.to_f32(), site: text[0..at].clone() } } }
         16 => .Page { page: page_of(h.a.to_u64(), h.b.to_u64(), text) }
         17 => .Opened { by: h.a.to_u32() }
         18 => .Closed
@@ -234,6 +240,7 @@ fn note(h: Head, move text: str) -> Note {
         30 => .Drawn { picture: drawn_of(h.a, h.b, h.c, text) }
         31 => .Redrawn
         32 => .Shown { on: h.a == 1.0 }
+        33 => .Left { back: h.a == 1.0 }
         24 => .File { n: h.a.to_u32(), load: load_of(h.b.to_u64(), h.c, h.d, move text) }
         _ => .Told { what: line(move text) }
     }

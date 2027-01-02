@@ -68,8 +68,11 @@ enum { FIRST = 480 };
 }
 
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+    if (self.dead) return;
+    // Only our own script can call this one, in the page and in each frame.
+    if ([m.name isEqual:@"select"]) { if (m.frameInfo.isMainFrame) [self talked]; [self selected:m.body in:m.frameInfo]; return; }
     // A frame in the page can reach the handler too, but it is not the widget.
-    if (self.dead || !m.frameInfo.isMainFrame) return;
+    if (!m.frameInfo.isMainFrame) return;
     [self talked];
     if ([m.name isEqual:@"size"]) {
         if ([m.body isEqual:@"ready"]) {
@@ -88,7 +91,6 @@ enum { FIRST = 480 };
         }
         return;
     }
-    if ([m.name isEqual:@"select"]) { [self selected:m.body]; return; }
     if ([m.name isEqual:@"used"]) { [self used_by_person]; return; }
     if (![m.body isKindOfClass:NSString.class]) return;
     NSString *s = m.body;

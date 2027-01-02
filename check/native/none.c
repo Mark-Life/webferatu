@@ -72,6 +72,12 @@ uint32_t check_footprint(uint32_t pid) { return 0; }
 uint32_t check_without_names(uint32_t on) { return 0; }
 uint32_t check_answers_for_keychain(uint64_t h) { return 0; }
 void check_lost_key(uint64_t h, uint32_t n) {}
+void check_mark(uint64_t h, const uint8_t *s, size_t len) {}
+void check_insert(uint64_t h, const uint8_t *s, size_t len) {}
+uint32_t check_method(void) { return 0; }
+uint32_t check_tree(uint32_t pid) { return 0; }
+void check_ask_caret(uint64_t h) {}
+float check_caret(uint32_t what) { return -1; }
 uint32_t check_menu_bar(uint32_t on) { return 0; }
 uint32_t check_drags(void) { return 0; }
 uint32_t check_drag_ways(uint64_t h) { return 0; }
