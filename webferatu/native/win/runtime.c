@@ -174,12 +174,17 @@ static Come *own(int browser) {
     return NULL;
 }
 
-static void ask(int browser) {
-    asked[browser] = true;
-    options[browser] = (Options){ options_table, ARGUMENTS[browser % KINDS] };
+// Without the web the guard is a proxy of its own.
+static bool has_proxy(int browser) { return browser % KINDS == ALL_OF_IT || browser % KINDS == NOT_LOCAL; }
+
+static bool waits[BROWSERS];
+static void start(int browser) {
+    static wchar_t arguments[BROWSERS][2000];
+    waits[browser] = false;
+    swprintf(arguments[browser], 2000, L"%ls%ls", ARGUMENTS[browser % KINDS], has_proxy(browser) && wf_no_proxy() ? L" --no-proxy-server" : L"");
+    options[browser] = (Options){ options_table, arguments[browser] };
     Come *c = own(browser);
     HRESULT r = E_FAIL;
-    asks[browser]++;
     if (c) {
         *c = (Come){ come_table, browser, asks[browser] };
         wf_sweep_profiles(folders[browser]);
@@ -188,8 +193,18 @@ static void ask(int browser) {
     if (FAILED(r)) come(browser, NULL, true);
 }
 
+static void start_all(void) { for (int b = 0; b < BROWSERS; b++) if (waits[b]) start(b); }
+
+static void ask(int browser) {
+    asked[browser] = waits[browser] = true;
+    asks[browser]++;
+    if (!has_proxy(browser) || wf_proxy_known(start_all)) start(browser);
+}
+
 void wf_environment(Slot *s) {
     int b = wf_browser(s);
+    // What is open stays in its browser. The next page gets a new one.
+    if (wf_network_changed()) for (int i = 0; i < BROWSERS; i++) if (has_proxy(i)) wf_environment_gone(i);
     if (!asked[b] && !environments[b]) ask(b);
     else if (!asked[b]) {
         enum { NOW_AND_THEN = 16 };
