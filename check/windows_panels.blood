@@ -89,7 +89,9 @@ fn ad_asks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.I
 }
 
 fn seen_acting(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64, folder: str) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
-    let id = b.beside(mut r, "http://127.0.0.1:${Probe.site_port()}/drive", webferatu.Panel { store: .Memory })
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    let id = b.beside(mut r, "$at/drive", webferatu.Panel { store: .Memory })
     b.titled(mut r, "a page", "drive", id)
     let text = if b.sight(mut r, id) is .Some(s) { s.text } else { "" }
     b.acts(mut r, "a click that the person watches", "done: \"tea added\"", id, .Click { on: on(text, "\"Put in basket\"") })
