@@ -187,6 +187,8 @@ void wf_encode(CGImageRef i, NSArray *color, void (^then)(NSData *));
 void wf_moved(uint64_t window);
 // The element of a place in the accessibility tree of `ui`, and the other way round.
 id wf_element_of(WFPlace *s);
+// access.m: from now on a screen reader finds each page at its place.
+void wf_join_pages(void);
 WFPlace *wf_place_at(NSView *blood, NSRect screen);
 // False when no frame waits: then the move is for the caller to do.
 bool wf_move_later(uint64_t window, dispatch_block_t move);

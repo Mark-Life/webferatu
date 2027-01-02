@@ -4,7 +4,7 @@ namespace webferatu.check
 const TEA: str = "<h2>Green tea</h2><button>Add to basket</button> <label>Amount <input value=3></label> <a href='https://example.com'>More about it</a>"
 const SHOP: str = "data:text/html,<title>Shop</title><h1>Tea shop</h1><button>Pay now</button><input aria-label='Your name'>"
 
-fn to_read() -> u8 needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+fn to_read() -> u8 needs { ui.WindowHost, webferatu.Engine, Probe } {
     let b = Bench { shown: true }
     b.page.width = 370.0
     b.page.above = 2

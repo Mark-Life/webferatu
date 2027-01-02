@@ -14,6 +14,7 @@ fn stops<Msg>(mut v: ui.View<Msg>, high: ui.Sizing) {
     if !STOPS { return }
     v.on_input({ move _e => ui.Reply<Msg>.Pass })
     v.spacer("end", .Fill, high)
+    v.decorative()
     v.on_input({ move _e => ui.Reply<Msg>.Pass })
 }
 
