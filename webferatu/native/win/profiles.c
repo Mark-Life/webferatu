@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-// What may not go: the pages of this program that are open.
-typedef struct { wchar_t folder[3 * MAX_PATH]; size_t count; uint64_t lives[]; } Sweep;
+// What may not go: the pages of this program that are open, and what comes after `newest` while this runs.
+typedef struct { wchar_t folder[3 * MAX_PATH]; size_t count; uint64_t newest, lives[]; } Sweep;
 static volatile LONG sweeping;
 
 static void remove_tree(const wchar_t *path) {
@@ -22,7 +22,7 @@ static void remove_tree(const wchar_t *path) {
     RemoveDirectoryW(path);
 }
 
-static bool runs(DWORD program) {
+bool wf_runs(DWORD program) {
     HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, program);
     if (!h) return GetLastError() != ERROR_INVALID_PARAMETER;
     bool yes = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
@@ -31,7 +31,9 @@ static bool runs(DWORD program) {
 }
 
 static bool needed(const Sweep *s, DWORD program, uint64_t life) {
-    if (program != GetCurrentProcessId()) return runs(program);
+    if (program != GetCurrentProcessId()) return wf_runs(program);
+    // 0: the page that holds a browser.
+    if (!life || life > s->newest) return true;
     for (size_t i = 0; i < s->count; i++) if (s->lives[i] == life) return true;
     return false;
 }
@@ -60,7 +62,7 @@ void wf_sweep_profiles(const wchar_t *folder) {
     Sweep *s = calloc(1, sizeof *s + n * sizeof *s->lives);
     if (s) {
         wcsncpy(s->folder, folder, 3 * MAX_PATH - 1);
-        for (Slot *x = wf_slots(); x; x = x->next) s->lives[s->count++] = x->life;
+        for (Slot *x = wf_slots(); x; x = x->next) { s->lives[s->count++] = x->life; if (x->life > s->newest) s->newest = x->life; }
         HANDLE t = CreateThread(NULL, 0, sweep, s, 0, NULL);
         if (t) { CloseHandle(t); return; }
         free(s);
