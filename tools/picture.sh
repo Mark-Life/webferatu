@@ -41,6 +41,15 @@ printf '%s' '<p>x<script>let n=0;setInterval(()=>document.body.style.background=
 if [ "$(uname)" != Darwin ]; then
     "$program" moves.html --seconds 3 >out 2>err
     yes "a picture of a page that moves" "$(has '"end":"moving"')"
+    printf '%s' '<p>x<script>const s="x".repeat(8000);setInterval(()=>{for(let i=0;i<2000;i++)console.log(s)},1)</script>' >flood.html
+    yes "a page that logs without end" "$(call 1 flood.html --seconds 20)"
+    yes "  ends" "$(has '"png":null,"end":"hung"')"
+    yes "  and the next page comes" "$(call 0 page.html)"
+    printf '%s' '<p>x<script>let n=0;setInterval(()=>{for(let i=0;i<500;i++)fetch("http://127.0.0.1:9/"+ ++n+"x".repeat(3000)).catch(()=>{})},1)</script>' >flood.html
+    yes "a page that asks the web without end" "$(call 1 flood.html --seconds 5)"
+    yes "  and the next page comes" "$(call 0 page.html)"
+    left=$(find "$(cygpath "$LOCALAPPDATA")/webferatu" -path "*picture.exe*" -name 'WV2Profile_w*' -prune | wc -l)
+    yes "no folder stays for each call: $left" "$(if [ "$left" -le 3 ]; then echo true; else echo false; fi)"
     exit $bad
 fi
 "$program" moves.html --seconds 12 >out 2>err &

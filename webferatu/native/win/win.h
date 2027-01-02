@@ -58,6 +58,9 @@ typedef struct Slot {
     uint32_t shots;
     // What it asks the web for, if `follows`. `traffic` counts what began or ended.
     bool follows;
+    // `tries`: how many browsers were asked for its page. `over`: its picture is done. `heard`: how often it said something.
+    uint32_t tries, tries_at, heard;
+    bool over, again, shut;
     struct Load *loads;
     uint64_t traffic;
     struct Text *missing;
@@ -66,6 +69,8 @@ typedef struct Slot {
 
 // window.c
 Window *wf_window(uint64_t id);
+// A window that is never opened, for the page that holds a browser. None in a program without a window of `ui`.
+HWND wf_keeper_parent(void);
 Slot *wf_slots(void);
 Slot *wf_find(uint64_t window, uint32_t n);
 Slot *wf_living(uint64_t life);
@@ -83,6 +88,11 @@ enum { AGAIN = 0x5746, WATCH };
 // Calls back with the environment of this kind, or with nothing.
 bool wf_runtime(void);
 void wf_environment(int kind, uint64_t life);
+// It does not answer: asks another one, with a folder of its own. Who comes first is taken.
+void wf_environment_again(int kind, uint64_t life);
+void *wf_environment_now(int kind);
+// Its browser can stay busy for a minute with all that a page without end asked for. So the next page gets another one, and this one is ended if nobody else has a page in it.
+void wf_environment_leave(Slot *s);
 // Its browser process has ended.
 void wf_environment_gone(int kind);
 // An object for WebView2 that calls `f` while the slot lives. `a` and `b` are what WebView2 gives, `data` is ours.
@@ -93,7 +103,11 @@ void *wf_when(uint64_t life, WhenCalled f, uint32_t data);
 void wf_begin(Slot *s, void *environment);
 void wf_made(Slot *s, void *result, void *composition, uint32_t data);
 void wf_close_controller(void *composition);
+// Asks for a page with the private profile of this life.
+HRESULT wf_make(void *environment, HWND parent, uint64_t life, void *when);
 void wf_end(Slot *s);
+// Ends its page now. `keep`: its browser stays for some seconds if this was the last.
+void wf_shut(Slot *s, bool keep);
 void wf_used(Slot *s);
 // Runs a script in the page. `waits`: for its promise, and the answer has the value.
 void wf_ask(Slot *s, const wchar_t *text, bool waits, void *when);
@@ -102,9 +116,21 @@ void wf_watch(Window *w);
 // An event of WebView2: `object` has the method `place` that takes who wants to hear it.
 void wf_listen(void *object, int place, uint64_t life, WhenCalled f);
 
+// picture.c: false when this page is over, or talks without end, and nothing of it counts any more.
+bool wf_heard(Slot *s);
+
+// profiles.c
+void wf_sweep_profiles(const wchar_t *folder);
+
+// keeper.c
+void wf_keep(int kind, void *environment, HWND parent);
+void wf_kept(Slot *s, void *result, void *composition, uint32_t kind);
+
 // loads.c
 void wf_follow_loads(Slot *s);
 void wf_forget_loads(Slot *s);
+// It waits for an answer, or for the rest of one.
+bool wf_asks(Slot *s);
 // Tells the addresses without an answer.
 void wf_tell_open(Slot *s);
 void wf_missing(Slot *s, const char *what);

@@ -43,7 +43,18 @@ what you see
 - `within` counts from the moment when the page begins to load. The first start of WebView2 comes before that and can take many seconds. If it takes more than 60, the answer is `Stopped`.
 - After the page has answered, the picture itself may take 15 seconds, as a large one is slow without a graphics card. An endless script still ends 2 seconds after `within`.
 - `picture_of` shows the widget on the color that your app has behind it.
-- The command on a virtual machine without a graphics card, 3 runs: 1.5 to 1.6 seconds for a simple page, 2.3 to 2.8 for the chart above. Called again at once, it sometimes takes 5 seconds more until WebView2 has started. The cause is not known.
+- An answer that the page does not read, as in `fetch(u).then(r => r.ok)`, or a long sound has no end for Chromium. It counts as over when nothing more came for 1 second, or 3 if its length is not known.
+- A page that logs or asks the web without a pause for 2 seconds is ended: the answer is `Stopped`, with `Hung`, and the page says "the page talks without end" in `errors`. If nobody else has a page in its browser, that ends too. Else it would keep the next page waiting.
+- If a browser gives no page in 10 seconds, another one is asked, at most 8 in one program.
+- Without a desktop, as in a service of Windows, the answer is `NotSupported`.
+- Not waited for: what comes by a `SharedWorker` or a WebSocket. Such a page can be `Ready` before its data is there.
+- The command on a virtual machine without a graphics card: 1.3 to 1.6 seconds for a simple page in 30 calls, 2.3 to 2.8 for the chart above in 3.
+
+## The browser
+
+- It is started with `--disable-background-networking --disable-component-update`: it loads no parts or lists of its own. With that on, 7 of 30 starts took 5 seconds more, without it 0 of 30.
+- It ends with its last page. In an app it stays 10 seconds longer, so the next widget does not wait for a new one.
+- WebView2 leaves a folder of about 1 MB for each page. The next start of your program removes those of programs that no longer run, also of one that was killed. While an app runs, it removes them now and then.
 
 ## Limits
 
