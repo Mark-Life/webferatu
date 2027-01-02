@@ -80,6 +80,8 @@ const top_of = async p => {
     for (let i = 0; i < 25; i++) { const f = await top_now(p); if (f || !now_of(p).lives) return f; await later(0.02); }
     return null;
 };
+// Seconds that a frame has to come for its question.
+const BUSY = 0.2;
 // The page and its frames: `k` and `of` are as the page around it counts them.
 const tree = async p => {
     const first = await top_of(p), { doors, family } = now_of(p);
@@ -88,9 +90,18 @@ const tree = async p => {
     if (mark) await ask(first, 'mark', { mark });
     const all = [...frames.values()].filter(f => f.doors === doors && !f.top), told = new Map;
     for (const f of all) ask(f, 'where').then(r => { if (r) told.set(f, r); });
-    // The page has one thread: who has not answered before it is gone.
-    const own = await ask(first, 'where');
-    if (!own) return null;
+    // The page has one thread: who had the question before it and has not answered is gone. One that was busy gets it only when it asks for it, so the page is asked again then.
+    const began = now();
+    let own = null;
+    for (;;) {
+        const late = all.filter(f => frames.has(f.id) && f.tasks.length);
+        own = await ask(first, 'where');
+        if (!own) return null;
+        if (!late.length) break;
+        // One that lives after all asks again, and is known again then.
+        if (now() - began > BUSY) { late.filter(f => f.tasks.length).forEach(lose); break; }
+        await later(0.005);
+    }
     const known = new Map([['[]', { f: first, up: null, site: own.site, address: own.address, inner: [] }]]);
     const good = [...told].filter(([, r]) => !mark || r.seen === mark).sort(([a], [b]) => b.born - a.born).sort(([, a], [, b]) => a.way.length - b.way.length);
     for (const [f, r] of good) {
