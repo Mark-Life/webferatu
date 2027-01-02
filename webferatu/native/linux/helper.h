@@ -24,9 +24,14 @@ typedef struct Page {
     uint64_t heard;
     // What it said since `since`, for each ms of its own clock. Times `behind` that is about what lies here unread.
     double since, pace;
+    // What it saved, and then could not, while the line to the app was full.
+    char *save;
+    bool unsaved;
     // In pixels of the picture. `dots`: how many make a pixel of the page.
     int w, h;
     double dots;
+    // How many make a point of the panel.
+    double scale;
     // Where the pointer is, as GTK counts.
     double x, y;
     // In milliseconds of our clock: the last click or key, the last click in the page itself and not in a frame, the last sign of life, the question that waits for an answer.
@@ -51,6 +56,8 @@ typedef struct Page {
     int shots;
     // How often it painted something new, and how often it asked the web or had an answer.
     uint64_t frames, traffic;
+    // When it asked the web last, or had an answer.
+    uint64_t talked_web;
     // Only a panel has it.
     struct Panel *panel;
     struct Load *loads;
@@ -58,7 +65,10 @@ typedef struct Page {
     int missing_count;
 } Page;
 
-// What the pointer looks like, for each frame. And no drag, which would be one of the system.
+// The console script lets a page say some more once a turn of this has come back. Here it comes back when all that was said before it is read, so what lies here unread stays small.
+#define WF_TURN_JS "ends=window.webkit.messageHandlers.webferatuTurn,MessageChannel=function(){this.port1={};this.port2={postMessage:()=>ends.postMessage(0).then(()=>this.port1.onmessage(),()=>{})}}"
+
+// What the pointer looks like, for each frame. And no drag, which would be one of the system: for an agent its guard in act_js.h plays it.
 #define WF_CURSOR_JS \
     "{const tell=webkit.messageHandlers.used;" \
     "let seen=0;const kind=e=>{const t=e.target;if(!(t instanceof Element))return 0;const c=getComputedStyle(t).cursor;" \
@@ -67,7 +77,9 @@ typedef struct Page {
     "const at=document.caretRangeFromPoint?.(e.clientX,e.clientY);if(at?.startContainer.nodeType!==3||getComputedStyle(t).userSelect==='none')return 0;" \
     "const r=document.createRange();r.selectNodeContents(at.startContainer);return [...r.getClientRects()].some(b=>e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)?2:0};" \
     "addEventListener('mousemove',e=>{const k=kind(e);if(k!==seen){seen=k;tell.postMessage('cursor:'+k)}},{capture:true,passive:true});" \
-    "addEventListener('dragstart',e=>e.preventDefault(),true)}"
+    "addEventListener('dragstart',e=>{if(!e.isTrusted)return;e.preventDefault();const g=globalThis[Symbol.for('webferatu.guard')];if(!g)return;e.stopImmediatePropagation();" \
+     "const to=e.composedPath()[0],data=new DataTransfer,from=e.dataTransfer;for(const t of from.types)if(t!=='Files')data.setData(t,from.getData(t));" \
+     "if(EventTarget.prototype.dispatchEvent.call(to,new DragEvent('dragstart',{bubbles:true,composed:true,cancelable:true,clientX:e.clientX,clientY:e.clientY,screenX:e.screenX,screenY:e.screenY,buttons:1,dataTransfer:data})))g.drag??={data,e:to}},true)}"
 
 // helper.c
 extern Wire wf_wire;
@@ -76,7 +88,7 @@ void wf_say(Page *p, uint32_t kind, double a, double b, double c, double d, cons
 // For the clipboard: see `COPIED`.
 void wf_copied(const char *text, bool keep);
 void wf_line(Page *p, const char *level, const char *text);
-void wf_say_bytes(Page *p, uint32_t kind, double a, double b, double c, const void *bytes, size_t len);
+void wf_say_bytes(Page *p, uint32_t kind, double a, double b, double c, double d, const void *bytes, size_t len);
 Page *wf_page(uint32_t n);
 Page *wf_pages(void);
 Page *wf_new_page(uint32_t n);
@@ -116,6 +128,8 @@ bool wf_may_reach(Page *p, const char *address);
 int wf_draws(Object *view, void *cairo, Page *p);
 void wf_paint(Page *p);
 void wf_no_paint(Page *p);
+// This part has to be painted again, in pixels.
+void wf_soil(Page *p, Box b);
 // All of it, on a color. The caller destroys it.
 void *wf_whole(Page *p, Rgba ground);
 
@@ -124,9 +138,13 @@ void wf_follow_loads(Page *p);
 void wf_tell_open(Page *p);
 void wf_missing(Page *p, const char *what);
 void wf_forget_loads(Page *p);
+// A request that is not older than this waits for its answer.
+bool wf_waits_for_web(Page *p, uint64_t most);
 
 // shot.c: a picture of the page, when it rests or after `within` seconds. 0: as it is now. `high`: of a page that has told no height.
 void wf_shoot(Page *p, double within, double high, const char *color);
+// As PNG, which takes long, so later. It destroys the surface. Without `png`: there was no memory.
+void wf_pack(void *surface, void (*then)(void *data, const uint8_t *png, size_t len), void *data);
 
 // window.c
 Object *wf_new_window(void);
@@ -139,6 +157,11 @@ void wf_type(Page *p, uint32_t code, uint32_t letter, uint32_t mods, double key)
 void wf_keys(Page *p, bool on);
 void wf_paste(Page *p, const char *text);
 void wf_hear_copies(bool for_pictures);
+// From an agent: `x` and `y` in points. Each press with `clicks` of 1 is a new click, a move with 0 is one of a drag. Nothing else of the person's mouse and keys changes.
+void wf_agent_mouse(Page *p, int kind, double x, double y, uint32_t button, int clicks);
+void wf_agent_key(Page *p, uint32_t name, uint32_t state);
+// For the page it is a click or a key of a person.
+void wf_agent_touches(Page *p);
 
 // screen.c: GTK gets a screen that only we know, before it starts.
 bool wf_no_screen(void);
@@ -146,4 +169,6 @@ bool wf_no_screen(void);
 // list.c: the list of a `<select>`, drawn in the page.
 int wf_lists(Object *view, Object *menu, void *event, Box *at, Page *p);
 void wf_picked(Page *p, int item);
+// An agent uses it just now, so nothing may open: this was stopped.
+bool wf_agent_works(Page *p);
 void wf_no_list(Page *p);

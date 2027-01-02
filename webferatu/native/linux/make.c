@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 // As in view.c, but from each frame. What it says with the secret is no proof: it is a line for the console.
-static const char CONSOLE[] = "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,webkit={messageHandlers:{webferatu:{postMessage:s=>raw('%s'+now()+' '+(top===self?location.href:'')+'\\n'+s)}}};(()=>{" WF_CONSOLE("webferatu") "})()}";
+static const char CONSOLE[] = "{const port=window.webkit.messageHandlers.webferatu,raw=port.postMessage.bind(port),now=Date.now,webkit={messageHandlers:{webferatu:{postMessage:s=>raw('%s'+now()+' '+(top===self?location.href:'')+'\\n'+s)}}}," WF_TURN_JS ";(()=>{" WF_CONSOLE("webferatu") "})()}";
 // WebKit does not tell which frame opened a dialog. So those of the page's own site, which can look at it, put a key in front. It stays inside of these functions: no page can read it.
 static const char DIALOGS[] = "(key=>{try{top.location.href}catch{return}const call=Reflect.apply,w=window;for(const n of ['alert','confirm','prompt']){const own=w[n];w[n]={[n](...a){const s=a.length&&(n==='alert'||a[0]!==undefined)?`${a[0]}`:'';return n==='prompt'?call(own,w,[key+s,a[1]===undefined?'':`${a[1]}`]):call(own,w,[key+s])}}[n]}})('%s')";
 const char *wf_dialog_key(void) {
@@ -59,6 +59,7 @@ void wf_build(Page *p, Object *by) {
         snprintf(dialogs, sizeof dialogs, DIALOGS, wf_dialog_key());
         wf_add_script(p, dialogs, ALL_FRAMES, NULL);
         wf_add_script(p, WF_CURSOR_JS, ALL_FRAMES, WF_WORLD);
+        wf_open_doors(p->manager);
     }
     wf_hear_panel(p);
 }
@@ -76,11 +77,17 @@ void wf_take_down(Page *p) {
     wf_no_list(p);
     wf_forget_loads(p);
     g_signal_handlers_disconnect_matched(p->view, BY_DATA, 0, 0, NULL, NULL, p);
+    g_signal_handlers_disconnect_matched(webkit_web_view_get_find_controller(p->view), BY_DATA, 0, 0, NULL, NULL, p);
     g_signal_handlers_disconnect_matched(p->manager, BY_DATA, 0, 0, NULL, NULL, p);
     g_signal_handlers_disconnect_matched(p->window, BY_DATA, 0, 0, NULL, NULL, p);
     // One that hangs does not end by itself. Else other pages can live in the same process.
     if (p->hung) webkit_web_view_terminate_web_process(p->view); else webkit_web_view_stop_loading(p->view);
     gtk_widget_destroy(p->window);
+    bool last = true;
+    for (Page *o = wf_pages(); o; o = o->next) last = last && (o == p || o->manager != p->manager);
+    char doors[32];
+    snprintf(doors, sizeof doors, "%p", (void *)p->manager);
+    if (last) wf_agent_tells("shuts", doors, "", "");
     g_object_unref(p->manager);
     p->view = p->window = p->manager = NULL;
 }

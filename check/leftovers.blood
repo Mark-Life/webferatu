@@ -46,6 +46,7 @@ fn late_drags(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferat
         b.is("  macOS drags nothing", "0", "${Probe.drags() - before}")
     }
     b.web.hands(id, .Free)
+    if Probe.mac() != 1 { return }
     let t = b.put(mut r, id, LINKS)
     b.acts(mut r, "no way of WebKit to drag is open", "done", id, .Click { on: on(t, "\"Zone\"") })
     b.is("  while an agent works", "0", "${Probe.drag_ways(window)}")
@@ -76,6 +77,8 @@ fn late_menus(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferat
         b.wait(mut r, 0.7)
         b.is("  no menu of macOS opens", "0", "${Probe.menus(window) - before}")
     }
+    b.web.hands(id, .Free)
+    if Probe.mac() != 1 { return }
     b.web.hands(id, .Off)
     b.wait(mut r, 0.3)
     Probe.press(window, id.number(), 1)

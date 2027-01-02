@@ -39,7 +39,8 @@ enum { SHIFT = 1 << 0, CONTROL = 1 << 2, ALT = 1 << 3, SUPER = 1 << 26, BUTTON_1
     F(void *, cairo_image_surface_create, (int, int, int)) F(void, cairo_surface_destroy, (void *)) F(void, cairo_surface_flush, (void *)) F(void, cairo_surface_set_device_scale, (void *, double, double)) \
     F(uint8_t *, cairo_image_surface_get_data, (void *)) F(int, cairo_image_surface_get_stride, (void *)) F(int, cairo_surface_status, (void *)) \
     F(int, cairo_surface_write_to_png_stream, (void *, int (*)(void *, const uint8_t *, unsigned), void *)) F(void *, cairo_create, (void *)) F(void, cairo_destroy, (void *)) F(void, cairo_set_operator, (void *, int)) F(void, cairo_set_source_rgba, (void *, double, double, double, double)) \
-    F(void, cairo_rectangle, (void *, double, double, double, double)) F(void, cairo_clip, (void *)) F(void, cairo_paint, (void *)) \
+    F(void, cairo_rectangle, (void *, double, double, double, double)) F(void, cairo_clip, (void *)) F(void, cairo_paint, (void *)) F(void, cairo_fill, (void *)) F(void, cairo_fill_preserve, (void *)) F(void, cairo_stroke, (void *)) \
+    F(void, cairo_line_to, (void *, double, double)) F(void, cairo_close_path, (void *)) F(void, cairo_set_line_width, (void *, double)) F(void, cairo_surface_mark_dirty, (void *)) \
     F(void *, g_type_class_ref, (unsigned long)) F(Object *, g_object_ref_sink, (Object *)) F(Object *, g_object_ref, (Object *)) F(void, g_object_unref, (Object *)) F(void, g_object_set, (Object *, const char *, ...)) \
     F(unsigned long, g_signal_connect_data, (Object *, const char *, Hook, void *, Hook, int)) F(unsigned, g_signal_handlers_disconnect_matched, (Object *, int, unsigned, uint32_t, void *, void *, void *)) \
     F(unsigned, g_timeout_add, (unsigned, int (*)(void *), void *)) F(unsigned, g_timeout_add_full, (int, unsigned, int (*)(void *), void *, void *)) F(unsigned, g_unix_fd_add, (int, int, int (*)(int, int, void *), void *)) F(int, g_source_remove, (unsigned)) \
@@ -78,7 +79,11 @@ enum { SHIFT = 1 << 0, CONTROL = 1 << 2, ALT = 1 << 3, SUPER = 1 << 26, BUTTON_1
     F(unsigned, webkit_option_menu_get_n_items, (Object *)) F(void *, webkit_option_menu_get_item, (Object *, unsigned)) F(void, webkit_option_menu_activate_item, (Object *, unsigned)) F(void, webkit_option_menu_close, (Object *)) \
     F(const char *, webkit_option_menu_item_get_label, (void *)) F(int, webkit_option_menu_item_is_enabled, (void *)) F(int, webkit_option_menu_item_is_group_label, (void *)) F(int, webkit_option_menu_item_is_selected, (void *)) \
     F(Object *, webkit_web_resource_get_response, (Object *)) F(unsigned, webkit_uri_response_get_status_code, (Object *)) \
-    F(char *, jsc_value_to_string, (Object *)) F(void *, jsc_value_to_string_as_bytes, (Object *)) F(char *, jsc_value_to_json, (Object *, unsigned)) F(int, jsc_value_is_undefined, (Object *))
+    F(char *, jsc_value_to_string, (Object *)) F(void *, jsc_value_to_string_as_bytes, (Object *)) F(char *, jsc_value_to_json, (Object *, unsigned)) F(int, jsc_value_is_undefined, (Object *)) F(int, jsc_value_is_number, (Object *)) F(double, jsc_value_to_double, (Object *)) F(Object *, jsc_value_new_string, (Object *, const char *)) \
+    F(Object *, jsc_context_new, (void)) F(Object *, jsc_context_evaluate, (Object *, const char *, ptrdiff_t)) F(void, jsc_context_set_value, (Object *, const char *, Object *)) F(Object *, jsc_context_get_exception, (Object *)) F(const char *, jsc_exception_get_message, (Object *)) \
+    F(Object *, jsc_value_new_function_variadic, (Object *, const char *, Hook, void *, Hook, unsigned long)) F(Object *, jsc_value_function_call, (Object *, unsigned long, ...)) \
+    F(int, webkit_user_content_manager_register_script_message_handler_with_reply, (Object *, const char *, const char *)) F(void *, webkit_script_message_reply_ref, (void *)) F(void, webkit_script_message_reply_unref, (void *)) F(void, webkit_script_message_reply_return_value, (void *, Object *)) \
+    F(Object *, webkit_web_view_get_find_controller, (Object *)) F(void, webkit_find_controller_search, (Object *, const char *, uint32_t, unsigned)) F(void, webkit_find_controller_search_finish, (Object *))
 
 // Hidden: else the libraries would find these in place of their own functions.
 #define WF_DECLARE(R, name, args) extern __attribute__((visibility("hidden"))) R (*name) args;

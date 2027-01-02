@@ -48,8 +48,8 @@ typedef struct Open { struct Open *next; uint32_t n; bool file; char *part; } Op
 typedef struct Tab {
     char *store, *browser, *address;
     Open *open;
-    // `heard`: its page has begun. `ran`: it was given a script. `veiled`: nothing of it is seen, and it gets no mouse. `hung`: its page does not answer.
-    bool heard, ran, veiled, hung;
+    // `heard`: its page has begun. `ran`: it was given a script. `veiled`: nothing of it is seen, and it gets no mouse. `hung`: its page does not answer. `points`: the mouse is for who picks something in it.
+    bool heard, ran, veiled, hung, points;
 } Tab;
 
 typedef struct Slot {

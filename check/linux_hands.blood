@@ -1,0 +1,56 @@
+/// Keys of an agent on Linux, where `Command` is Control as in all apps.
+namespace webferatu.check
+
+fn keys_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let t = b.put(mut r, id, "<input aria-label=First><input id=i aria-label=Words value='tea for two'><p id=x>-</p>")
+    let _ = b.ask(mut r, id, "onkeydown=e=>{if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();hit='own '+e.isTrusted+e.shiftKey}if(e.ctrlKey&&e.key==='p')x.textContent='Printed'};return 1")
+    let (edited, before) = (b.page.edited, copied())
+    let _ = b.web.act(id, .Click { on: on(t, "\"Words\"") })
+    for (key, want) in [("Command+A", "tea for two|0"), ("Home", "|0"), ("Shift+ArrowRight", "t|0"), ("Command+ArrowRight", "|3"), ("End", "|11"), ("Control+Shift+ArrowLeft", "two|8"), ("Command+Backspace", "|8")] {
+        let one = b.web.act(id, .Key { key: key.clone() })
+        b.yes("$key", b.came(mut r, id, one).starts_with("done"))
+        b.is("  in the field", want, b.chosen(mut r, id))
+    }
+    b.acts(mut r, "Shift+Tab", "done", id, .Key { key: "Shift+Tab" })
+    b.is("  goes back", "\"First\"", b.ask(mut r, id, "return document.activeElement.ariaLabel"))
+    b.acts(mut r, "a key that the page knows", "done", id, .Key { key: "Command+Shift+K" })
+    b.is("  came as from a person", "\"own truetrue\"", b.ask(mut r, id, "return hit"))
+    b.acts(mut r, "  one that it uses without a word", "done: \"Printed\"", id, .Key { key: "Command+P" })
+    for key in ["Q", "W", "S", "H"] { b.acts(mut r, "Command+$key", not(NO_USE), id, .Key { key: "Command+$key" }) }
+    for key in ["Command+C", "Control+X", "Command+V", "Command+Shift+v", "Shift+Delete"] { b.acts(mut r, key, not(THEIRS), id, .Key { key: key.clone() }) }
+    b.acts(mut r, "Shift+A", not("this only writes: use Type"), id, .Key { key: "Shift+A" })
+    for key in ["a", "Hyper+K", "Command+", "Command+Command+K", "+", "Command+xv"] { let one = b.web.act(id, .Key { key: key.clone() }); b.yes("no key: $key", b.came(mut r, id, one).contains("keys: ArrowDown")) }
+    b.is("none came to the app", "0", "${b.page.edited - edited}")
+    b.is("  nor to the clipboard", before, copied())
+    b.web.hands(id, .Asks)
+    let one = b.web.act(id, .Key { key: "Command+K" })
+    b.is("the person is asked", "textbox \"First\" //127.0.0.1", b.wants(mut r, id, one))
+    b.web.hands(id, .Off)
+    b.is("  a no to all", "${webferatu.Obstacle.Refused}", b.came(mut r, id, one))
+    b.web.hands(id, .Free)
+}
+
+/// What an act meets on Linux: a server that is not there, and pages that try to blind the agent.
+fn hands_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
+    let at = "http://127.0.0.1:${Probe.site_port()}"
+    let _ = Probe.site_open()
+    b.page.width = 360.0
+    let id = b.beside(mut r, "$at/b", webferatu.Panel { store: .Memory })
+    b.titled(mut r, "a page", "page b", id)
+    let _ = b.ask(mut r, id, "document.body.innerHTML=\"<button id=x style='position:absolute;left:0;top:0;width:200px;height:60px'></button>\";x.textContent='Half '+String.fromCharCode(0xd800);x['__reactFiber$'+'a']={_debugOwner:null,type:{displayName:'A'+String.fromCharCode(0xd800)},_debugSource:{fileName:'f',lineNumber:1}};return 1")
+    b.yes("a page with half a letter in it is seen", if b.sight(mut r, id) is .Some(s) { s.text.contains("button \"Half") } else { false })
+    b.is("  and can be picked", "#x", if b.picks(mut r, id, 50.0, 30.0) is .Some(f) { f.selector } else { "nothing" })
+    b.wait(mut r, 0.5)
+    let t = b.put(mut r, id, "<a href='${at.replace("127.0.0.1", "127.0.0.2")}/'>Dead</a> <button>Other</button>")
+    let dead = b.web.act(id, .Click { on: on(t, "\"Dead\"") })
+    let behind = b.web.act(id, .Click { on: on(t, "\"Other\"") })
+    b.is("a link to a server that is not there", "done moved", b.came(mut r, id, dead))
+    b.is("  the act behind it has an answer too", "${webferatu.Obstacle.NotReady { say: "there is no page" }}", b.came(mut r, id, behind))
+    b.web.go(id, .To { address: "$at/a" })
+    b.titled(mut r, "  the next page", "page a", id)
+    let t = b.put(mut r, id, "<button>Count</button>")
+    let _ = b.ask(mut r, id, "dispatchEvent(new Event('pagehide'));return 1")
+    b.acts(mut r, "a page that plays its own end", "done", id, .Click { on: on(t, "\"Count\"") })
+    b.web.close(id)
+    b.page.side = .None
+}

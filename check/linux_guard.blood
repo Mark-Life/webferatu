@@ -69,8 +69,9 @@ fn one_link(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) n
 /// The window reads its input in two places: `Widgets.hears`.
 fn no_click_is_lost(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine, Probe } {
     let id = b.show(mut r, "$BLINKS<script>let d=0,u=0;onmousedown=()=>d++;onmouseup=()=>u++</script>", webferatu.Options {})
-    let _ = b.ask(mut r, id, "return 1")
+    let _ = b.ask(mut r, id, "const i=document.createElement('input');document.body.append(i);i.focus();i.select();return 1")
     b.wait(mut r, 0.5)
+    b.yes("a script with focus() and select() takes no keys from the app", Probe.focused(window) == 0)
     Probe.mouse(window, Probe.where(window, 0) + 100.0, Probe.where(window, 1) + 70.0, 1)
     b.wait(mut r, 0.3)
     let _ = Probe.linux(window, 4, "")

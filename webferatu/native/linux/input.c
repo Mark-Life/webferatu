@@ -78,6 +78,7 @@ static Whose mouse(Window *w, const HostEvent *e) {
         return OURS;
     }
     w->pressed = s->life;
+    if (s->tab && s->tab->points) { wf_tell(s, PRESS, left, top, button, keys); return OURS; }
     bool had = w->keys == s->life;
     Slot *other = had ? NULL : wf_living(w->keys);
     if (other) wf_tell(other, KEYS, 0, 0, 0, 0);
@@ -112,6 +113,7 @@ static void paste(Window *w, Slot *s) {
 static Whose key(Window *w, const HostEvent *e) {
     enum { ESCAPE = 27 };
     Slot *s = wf_living(w->keys);
+    if (e->kind == UI_KEY && e->a == ESCAPE) for (Slot *o = wf_slots(); o; o = o->next) if (o->window == w->id && o->tab && o->tab->points) { wf_tell(o, TYPE, ESCAPE, 0, 0, 0); return OURS; }
     if (!s) return THEIRS;
     bool control = e->mods & CONTROL_DOWN && !(e->mods & ALT_DOWN);
     int32_t c = e->kind == UI_KEY ? e->a : e->b;

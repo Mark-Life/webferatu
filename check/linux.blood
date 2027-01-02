@@ -1,7 +1,7 @@
 /// On Linux, in a window of an X server: `webferatu-check [FOLDER [PART...]]`. What is the same as on Windows is in windows.blood.
 namespace webferatu.check
 
-const ON_LINUX: [str; 32] = ["first", "easy", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy", "panels", "astray", "stores", "questions", "panel-keys", "beside", "harm", "tricks", "replaced"]
+const ON_LINUX: [str; 40] = ["clipboard", "point", "aim", "act", "hands", "rows", "drags", "leftovers", "first", "easy", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy", "panels", "astray", "stores", "questions", "panel-keys", "beside", "harm", "tricks", "replaced"]
 
 const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
 
@@ -23,7 +23,7 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "files" => { no_way_out(mut b, mut r); no_files(mut b, mut r) }
             "network" => { by_network(mut b, mut r); frames_speak_for_themselves(mut b, mut r) }
             "localhost" => { localhost(mut b, mut r); dots(mut b, mut r) }
-            "breaks" => breaks(mut b, mut r, window)
+            "breaks" => { no_text(mut b, mut r); breaks(mut b, mut r, window) }
             "spellings" => this_computer(mut b, mut r)
             "ends" => loops_end(mut b, mut r, window)
             "clicks" => { one_link(mut b, mut r, window); no_click_is_lost(mut b, mut r, window) }
@@ -37,6 +37,14 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
             "busy" => { small_things(mut b, mut r); full_line(mut b, mut r); large_and_calm(mut b, mut r) }
             "floods" => { floods(mut b, mut r); all_talk(mut b, mut r, window); many_talk(mut b, mut r, window) }
             "panels" => panels(mut b, mut r)
+            "clipboard" => clipboard(mut b, mut r)
+            "point" => point(mut b, mut r)
+            "aim" => aim(mut b, mut r)
+            "act" => act(mut b, mut r)
+            "hands" => { hands(mut b, mut r); hands_on_linux(mut b, mut r) }
+            "rows" => rows(mut b, mut r)
+            "drags" => drags(mut b, mut r)
+            "leftovers" => leftovers(mut b, mut r)
             "astray" => astray(mut b, mut r)
             "stores" => { stores(mut b, mut r); keeps_to_itself(mut b, mut r) }
             "questions" => asks(mut b, mut r)

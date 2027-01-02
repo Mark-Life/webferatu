@@ -29,7 +29,24 @@ fn tricks(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window: u64) nee
         b.web.reply(a.question, .No)
     } else { b.yes("a certificate waits", false) }
 
+    let asked = 0u64
+    for _ in 0..12u64 {
+        b.web.go(id, .To { address: "$at/gray" })
+        let _ = b.till(mut r) { b => b.web.page(id).title == "gray" && !b.web.page(id).loading }
+        b.web.go(id, .To { address: "https://127.0.0.1:$port/" })
+        let _ = b.till(mut r) { b => b.count(id) { w => w is .Asks { .. } } > 0 || b.web.page(id).trouble is .Some(_) }
+        if b.web.page(id).trouble is .Some(_) { continue }
+        if b.question(mut r, id) is .Some(a) { asked += 1; b.web.reply(a.question, .No) }
+    }
+    b.is("  a no is for this time: it asks again at each of 12 tries", "12", "$asked")
+
     b.web.go(id, .To { address: "$at/tricks" })
+    let _ = b.till(mut r) { b => b.web.page(id).title != "wait" && !b.web.page(id).loading }
+    // Once on GitHub the frame itself never came. A question without its answer would hold all scripts of the page, also this one.
+    if b.web.page(id).title == "wait" && b.web.page(id).loading {
+        b.is("its frame has not come: no question holds the page", "0", b.ask(mut r, id, "return frames[0].length"))
+        b.web.go(id, .Reload)
+    }
     b.titled(mut r, "a frame of another site, also through a new empty frame, asks: no", "[null,null,null,false]", id)
     b.is("  and the app hears nothing of it", "0", "${b.count(id) { w => w is .Asks { .. } }}")
     let _ = b.ask(mut r, id, "const f=document.createElement('iframe');f.src='/a';f.onload=()=>f.contentWindow.setTimeout('parent.document.title=confirm(\"own\")',0);document.body.append(f);return 1")

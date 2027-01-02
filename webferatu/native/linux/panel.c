@@ -41,6 +41,8 @@ static bool is_address(const char *a) {
     return true;
 }
 
+// How often a load that WebKit cut off by itself is tried again.
+enum { TRIES = 5 };
 static int trouble_of(const Error *e) {
     const char *of = g_quark_to_string(e->domain);
     if (!strcmp(of, "g-resolver-error-quark")) { enum { FOR_NOW = 1 }; return e->code == FOR_NOW ? OFFLINE : NO_NAME; }
@@ -58,15 +60,15 @@ static int trouble_of(const Error *e) {
     return OTHER;
 }
 
-static void *here(Page *p) { return webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(p->view)); }
-static bool loads_now(Page *p) { Panel *q = p->panel; return (q->doubted || webkit_web_view_is_loading(p->view)) && !q->stays; }
+void *wf_here(Page *p) { return webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(p->view)); }
+bool wf_loads_now(Page *p) { Panel *q = p->panel; return (q->doubted || webkit_web_view_is_loading(p->view)) && !q->stays; }
 
 // WebKit names the address that is coming before its page is there. Only one that the app asked for may stand over the page of another.
 const char *wf_address(Page *p) {
     Panel *q = p->panel;
     if (q->lost) return q->lost;
-    if (loads_now(p) && q->coming && q->own == q->load) return q->coming;
-    void *item = here(p);
+    if (wf_loads_now(p) && q->coming && q->own == q->load) return q->coming;
+    void *item = wf_here(p);
     const char *at = !item ? NULL : webkit_web_view_is_loading(p->view) ? webkit_back_forward_list_item_get_uri(item) : webkit_web_view_get_uri(p->view);
     return at ? at : q->child ? "about:blank" : "";
 }
@@ -98,10 +100,10 @@ static int tell(void *data) {
     if (!p || !p->panel) return 0;
     Panel *q = p->panel;
     q->soon = false;
-    if (!loads_now(p)) set(&q->coming, NULL);
+    if (!wf_loads_now(p)) set(&q->coming, NULL);
     if (q->jump && q->jump == q->load && q->jump != q->begun && !webkit_web_view_is_loading(p->view) && !q->ended) { clear(p); q->soon = true; q->jump = 0; q->quiet = false; show(p); q->soon = false; }
-    bool back = webkit_web_view_can_go_back(p->view) || (q->trouble && here(p));
-    unsigned can = (loads_now(p) ? 1u : 0) | (back ? 2u : 0) | (webkit_web_view_can_go_forward(p->view) ? 4u : 0);
+    bool back = webkit_web_view_can_go_back(p->view) || (q->trouble && wf_here(p));
+    unsigned can = (wf_loads_now(p) ? 1u : 0) | (back ? 2u : 0) | (webkit_web_view_can_go_forward(p->view) ? 4u : 0);
     const char *title = wf_is_hidden(p) ? NULL : webkit_web_view_get_title(p->view);
     char *text = NULL, *all = NULL;
     if (asprintf(&text, "%s\n%s\n%s", wf_address(p), title ? title : "", q->why ? q->why : "") < 0) return 0;
@@ -126,6 +128,7 @@ static void page_began(Page *p) {
 // The page before would stand under an address that is not its own.
 void wf_fails(Page *p, int trouble, const char *address, const char *why) {
     Panel *q = p->panel;
+    wf_agent(p, "fails", 0, 0, 0);
     char *at = strdup(address ? address : "");
     q->trouble = trouble; set(&q->lost, at); set(&q->why, why);
     free(at);
@@ -152,17 +155,17 @@ static int look(void *data) { Page *p = wf_page((uint32_t)(uintptr_t)data); if (
 void wf_go(Page *p, int how, const char *to) {
     enum { SOON = 100 };
     Panel *q = p->panel;
-    q->spent = true; q->halt = false;
+    q->spent = true; q->halt = false; q->tries = how == HALT ? TRIES : 0;
     wf_goes_away(p, how == HALT);
     q->doubted = false;
     if (how != HALT) q->stays = false;
     if (how != HALT && p->hung) { q->later = true; q->later_how = how; set(&q->later_to, to); webkit_web_view_terminate_web_process(p->view); return; }
     if (how != HALT) wf_renew(p);
     uint32_t before = q->load;
-    void *item = here(p);
+    void *item = wf_here(p);
     if (how != HALT) { q->led = true; set(&q->coming, NULL); }
     // Stopped before it has begun, a load would count as loading for ever. So that waits for its begin.
-    if (how == HALT) { q->halt = loads_now(p) && q->load != q->begun; if (!q->halt) webkit_web_view_stop_loading(p->view); return; }
+    if (how == HALT) { q->halt = wf_loads_now(p) && q->load != q->begun; if (!q->halt) webkit_web_view_stop_loading(p->view); return; }
     if (how == LOAD) load(p, to);
     else if (how == RELOAD && q->lost) load(p, q->lost);
     else if (how == RELOAD && !item) { q->led = false; return; }
@@ -220,7 +223,7 @@ static int decides(Object *view, Object *decision, int kind, Page *p) {
     // The page that is hidden behind a trouble may not come back by itself.
     bool alone = q->trouble && !q->led, page = for_pages(to) && !q->gone && !alone;
     if (webkit_navigation_action_get_navigation_type(action) == A_LINK && p->touched > q->refuses && wf_now() - p->touched < CLICK) wf_listens_again(p);
-    if (page) { webkit_policy_decision_use(decision); return 1; }
+    if (page) { q->goes = wf_now(); webkit_policy_decision_use(decision); return 1; }
     webkit_policy_decision_ignore(decision);
     if (!alone) link_or_line(p, to);
     return 1;
@@ -234,7 +237,7 @@ static void loads(Object *view, int event, Page *p) {
     bool put_in = now && q->wanted && q->sent == q->load && !strcmp(now, "about:blank") && !starts(q->wanted, "about:");
     if (event == STARTED) {
         if (q->load == q->begun) q->load++;
-        q->begun = q->load; q->stays = false;
+        q->begun = q->load; q->stays = false; q->goes = 0;
         if (q->halt) { q->halt = false; webkit_web_view_stop_loading(view); }
     }
     if (event == COMMITTED) {
@@ -242,6 +245,7 @@ static void loads(Object *view, int event, Page *p) {
         p->asked = 0;
         wf_forget_loads(p); p->missing_count = 0;
         wf_say(p, BEGAN, 0, 0, 0, 0, NULL);
+        wf_agent(p, "began", 0, 0, 0);
         page_began(p);
         // An empty page belongs to the one that made it, and that can be a frame of another site, also in a new window.
         free(q->site);
@@ -263,10 +267,14 @@ static int fails(Object *view, int event, const char *address, Error *e, Page *p
     // One that a newer one has ended. A page that is there stays when what follows is cut off.
     bool old = q->load != q->begun && (trouble == HALTED || !q->wanted || !address || strcmp(address, q->wanted));
     if (event == COMMITTED || old) { wf_changed(p); return 1; }
+    // After a no to a certificate, WebKit can cut off the next try by itself, before it looks at the certificate.
+    enum { CUT_OFF = 19 };
+    bool cut = event == STARTED && e->code == CUT_OFF && !strcmp(g_quark_to_string(e->domain), "g-io-error-quark");
+    if (cut && q->wanted && q->sent == q->load && q->tries < TRIES) { q->tries++; load(p, q->wanted); return 1; }
     q->begun = q->load; q->quiet = false;
     wf_unask(p, SIGN_IN, CERTIFICATE);
     // Where a page is, a load that was stopped or became a file changes nothing.
-    bool stays = here(p) && !q->trouble && !q->ended;
+    bool stays = wf_here(p) && !q->trouble && !q->ended;
     if ((trouble == HALTED || trouble == NO_PAGE) && stays) { q->led = false; set(&q->coming, NULL); wf_changed(p); return 1; }
     wf_fails(p, trouble, address ? address : q->wanted, trouble == OTHER ? e->message : NULL);
     return 1;
@@ -277,6 +285,7 @@ static void process_ended(Object *view, int why, Page *p) {
     Panel *q = p->panel;
     p->asked = 0; p->hung = false;
     q->ended = true;
+    wf_agent(p, "ends", 1, 0, 0);
     hide(p);
     if (q->later) { q->later = false; char *to = q->later_to; q->later_to = NULL; wf_go(p, q->later_how, to ? to : ""); free(to); return; }
     page_began(p);
@@ -301,7 +310,8 @@ static Object *opens(Object *view, Object *action, Page *p) {
     if (!c || !(c->panel = calloc(1, sizeof *c->panel))) return NULL;
     Panel *q = c->panel;
     q->store = wf_same_store(p->panel->store); q->browser = strdup(p->panel->browser); q->child = true; q->veiled = true; q->spent = true;
-    wf_say_bytes(c, OPENED, p->n, 0, 0, NULL, 0);
+    wf_say_bytes(c, OPENED, p->n, 0, 0, 0, NULL, 0);
+    wf_agent(c, "opens", 0, 0, 0);
     wf_build(c, p->view);
     // The page that opened it can write into it at once.
     c->ready = true;
@@ -315,6 +325,7 @@ static int key_left(Object *window, Key *e, Page *p) {
     enum { MOST = 64, ESCAPE = 27, FUNCTION_KEYS = 0xf704, LAST_OF_THEM = 0xf70f, UI_COMMAND = 1 | 4 | 8 };
     (void)window;
     Panel *q = p->panel;
+    if (e->type == EV_KEY_DOWN && q->agent_key && e->time == q->agent_key) { wf_agent(p, "unused", 0, 0, 0); return 0; }
     for (unsigned i = 0; i < MOST; i++) {
         if (!q->given[i].time || q->given[i].time != e->time) continue;
         double a = q->given[i].a, c = q->given[i].c;
@@ -326,7 +337,8 @@ static int key_left(Object *window, Key *e, Page *p) {
 }
 
 static int refused(void) { return 1; }
-static int no_color(Object *view, Object *request, Page *p) { (void)view; webkit_color_chooser_request_cancel(request); wf_line(p, "warn", "webferatu: there is no list of colors here"); return 1; }
+static int no_menu(Object *view) { Page *p = wf_page_of(view); if (p) wf_agent(p, "shut", 0, 0, 0); return 1; }
+static int no_color(Object *view, Object *request, Page *p) { (void)view; wf_agent(p, "shut", 0, 0, 0); webkit_color_chooser_request_cancel(request); wf_line(p, "warn", "webferatu: there is no list of colors here"); return 1; }
 
 void wf_hear_panel(Page *p) {
     Object *v = p->view;
@@ -340,10 +352,12 @@ void wf_hear_panel(Page *p) {
     static const char *const TELLS[] = { "notify::uri", "notify::title", "notify::is-loading" };
     for (size_t i = 0; i < sizeof TELLS / sizeof *TELLS; i++) ON(v, TELLS[i], changed, p);
     ON(p->window, "key-press-event", key_left, p);
-    static const char *const NEVER[] = { "print", "context-menu", "enter-fullscreen", "show-notification" };
+    static const char *const NEVER[] = { "print", "enter-fullscreen", "show-notification" };
     for (size_t i = 0; i < sizeof NEVER / sizeof *NEVER; i++) ON(v, NEVER[i], refused, p);
+    ON(v, "context-menu", no_menu, p);
     wf_hear_questions(p);
     wf_follow_loads(p);
+    wf_hear_finds(p);
 }
 
 void wf_browse(Page *p, const char *store, const char *browser, const char *address) {
@@ -357,6 +371,7 @@ void wf_browse(Page *p, const char *store, const char *browser, const char *addr
         p->dead = true;
         return;
     }
+    wf_agent(p, "opens", 0, 0, 0);
     wf_build(p, NULL);
     // A page can load before it has a place.
     wf_stand(p, 800, 600, 1, false);
@@ -397,6 +412,7 @@ void wf_closes(Page *p) {
 void wf_free_panel(Page *p) {
     Panel *q = p->panel;
     if (!q) return;
+    wf_agent(p, "closes", 0, 0, 0);
     wf_listens_again(p);
     wf_leave_store(q->store);
     free(q->browser); free(q->lost); free(q->why); free(q->coming); free(q->wanted); free(q->told); free(q->later_to); free(q->site);

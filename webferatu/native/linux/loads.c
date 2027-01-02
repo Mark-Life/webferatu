@@ -8,7 +8,7 @@
 
 enum { MOST_MISSING = 200, LONGEST_MISSING = 2000 };
 
-struct Load { struct Load *next; Object *resource; char *address; };
+struct Load { struct Load *next; Object *resource; char *address; uint64_t since; };
 struct Text { struct Text *next; char text[]; };
 
 // Not in the middle of a letter.
@@ -42,7 +42,7 @@ static void drop(Page *p, struct Load **at) {
     enum { BY_DATA = 16 };
     struct Load *x = *at;
     *at = x->next;
-    p->traffic++;
+    p->traffic++; p->talked_web = wf_now();
     g_signal_handlers_disconnect_matched(x->resource, BY_DATA, 0, 0, NULL, NULL, p);
     g_object_unref(x->resource);
     free(x->address); free(x);
@@ -82,12 +82,17 @@ static void started(Object *view, Object *resource, Object *request, Page *p) {
     if (!address || (strncmp(address, "http:", 5) && strncmp(address, "https:", 6)) || !strcmp(address, WF_ADDRESS)) return;
     struct Load *x = calloc(1, sizeof *x), **at = &p->loads;
     if (!x) return;
-    *x = (struct Load){ *at, g_object_ref(resource), cut(address) };
+    *x = (struct Load){ *at, g_object_ref(resource), cut(address), wf_now() };
     *at = x;
-    p->traffic++;
+    p->traffic++; p->talked_web = x->since;
     ON(resource, "finished", finished, p);
     ON(resource, "failed", failed, p);
     ON(resource, "failed-with-tls-errors", not_secure, p);
+}
+
+bool wf_waits_for_web(Page *p, uint64_t most) {
+    for (struct Load *x = p->loads; x; x = x->next) if (wf_now() - x->since < most) return true;
+    return false;
 }
 
 void wf_follow_loads(Page *p) {

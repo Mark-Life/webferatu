@@ -37,7 +37,6 @@ fn beside_on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, window:
     b.end(mut r, widget)
     b.is("sound and video load", "1", b.ask(mut r, id, LOADS))
     nothing_opens(mut b, mut r, id, at)
-    not_here_yet(mut b, mut r, id)
     b.web.close(id)
     b.page.side = .None
     r.invalidate(ui.app.MAIN)
@@ -60,16 +59,6 @@ fn nothing_opens(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webfe
     b.press(mut r)
     b.yes("an address of another program is told", b.until(mut r, id, LONG) { w => w == .Link { address: "apt:hello" } } is .Some(_))
     b.is("  no window", "0", "${Probe.windows()}")
-}
-
-/// What is missing says so.
-fn not_here_yet(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, id: webferatu.Id) needs { std.sys.Stdio, ui.WindowHost, webferatu.Engine } {
-    let mine = b.web.act(id, .Key { key: "Escape" })
-    let did = b.until(mut r, id, LONG) { w => if w is .Did { ticket, .. } { ticket == mine } else { false } }
-    b.yes("an agent cannot act yet, and hears that", if did is .Some(w) { "$w".contains("in a panel on Linux yet") } else { false })
-    b.is("  nobody can look for words yet", "webferatu: no act and no search in a panel on Linux yet", b.finds(mut r, id, "page", .Next))
-    let _ = b.web.see(id)
-    b.yes("  nor see", b.until(mut r, id, LONG) { w => w is .Saw { .. } } is .Some(_))
 }
 
 /// A cookie without an end lives as long as the program. Two names that a folder cannot have are two stores.
