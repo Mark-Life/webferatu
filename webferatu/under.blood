@@ -1,5 +1,28 @@
-/// For Windows: the widgets stand under the picture of `ui`, in a clear hole.
+/// For Windows: the widgets stand under the picture of `ui`, in a clear hole. And for Linux: they are pictures in it.
 namespace webferatu
+
+/// A page is drawn into images of `ui`, which it shows as its own: so a widget never lags behind the text around it.
+const DRAWN: bool = std.os.target_os() == 0
+
+/// The picture of a page: its images from top to bottom, and how large it is, in points of `ui`.
+@derive(Eq)
+pub struct Drawn { pub images: Vec<u32> = [], pub size: ui.Size = ui.Size { w: 0.0, h: 0.0 }, pub each: f32 = 0.0 }
+
+/// `names`: the images. All but the last have 256 rows of pixels, of which `dots` make one point.
+fn drawn_of(w: f64, h: f64, dots: f64, names: str) -> Drawn {
+    let images: Vec<u32> = []
+    for name in names.split(" ") { images.push(number(name)) }
+    Drawn { images: move images, size: ui.Size { w: (w / dots).to_f32(), h: (h / dots).to_f32() }, each: (256.0 / dots).to_f32() }
+}
+
+/// Each image in its own size, also while the place already has another: the page follows a moment later.
+fn show<Msg>(d: Drawn, mut v: ui.View<Msg>) {
+    let rest = d.size.h
+    for i in 0..d.images.len() {
+        v.image_styled("i$i", ui.Size { w: d.size.w, h: std.num.min(rest, d.each) }, ui.ImageId { raw: d.images[i] }, ui.StyleId.none())
+        rest -= d.each
+    }
+}
 
 /// `ui` has one picture there, without a layer of its own for menus. What it draws after the hole lies above the widget.
 const UNDER: bool = std.os.target_os() == 2
