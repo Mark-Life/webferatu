@@ -31,7 +31,7 @@ test "one picture: opened with its width, asked once, answered once, closed" {
         Book.give(1, png(.Ready))
         Book.give(1, png(.Ready))
         w.wait(0.0)
-        let p = Picture { png: [1, 2], width: 720.0, height: 200.0, content: 260.0, wide: 720.0, end: .Ready, console: ["hello", "old"], errors: ["bad"], missing: ["http://x/y"], open: ["http://x/z"] }
+        let p = Picture { png: [1, 2], width: 720.0, height: 200.0, content: 260.0, wide: 720.0, end: .Ready, console: ["hello", "old"], errors: ["bad"], missing: ["http://x/y"], open: ["http://x/z"], html: "a" }
         assert p.cut()
         assert w.events() == [Event { id, what: .Picture { picture: p } }]
         assert Book.read() == "close1@${hidden(0)} " && w.list.is_empty()
@@ -158,4 +158,32 @@ test "the window closes: a page that nobody sees stays, an open widget does not"
         w.send(true)
         assert Book.read() == "room3:720 picture3:10 "
     }
+}
+
+test "what is wrong with a picture, in lines for a model" {
+    let good = Picture { png: [1], width: 300.0, height: 200.0, content: 200.0, wide: 300.0, end: .Ready, console: ["hello"], errors: [], missing: [], open: [] }
+    assert good.wrong() == .None
+    assert Picture { end: .Moving, ..good.clone() }.wrong() == .None
+    assert Picture { content: 0.0, ..good.clone() }.wrong() == .Some("The page is empty.")
+    assert Picture { wide: 412.5, content: 900.0, options: Options { height: .Fixed { points: 200.0 } }, ..good.clone() }.wrong() == .Some("The page is 413 points wide, but there is room for 300.\nThe page is 900 points high, but there is room for 200.")
+    assert Picture { errors: ["a", "b", "a"], missing: ["http://x/y"], open: ["http://x/z"], ..good.clone() }.wrong() == .Some("Error: a\nError: b\nNot loaded: http://x/y")
+    assert Picture { end: .Waiting, open: ["http://x/z"], ..good.clone() }.wrong() == .Some("The page still waited for something when the time was over.\nNo answer yet: http://x/z")
+    let many: Vec<str> = []
+    for i in 0..13u64 { many.push("e$i") }
+    let told = Picture { errors: move many, ..good.clone() }.wrong() ?? ""
+    assert told.ends_with("Error: e9\nAnd 3 more.")
+    assert Picture { content: 0.0, end: .Stopped { why: .Hung }, ..good.clone() }.wrong() == .Some("A script never ends. There is no picture.")
+}
+
+test "a widget from its picture: the same page and options, as high as the picture" {
+    let w = Widgets.new()
+    let asked = Options { radius: 4.0, height: .Fit { most: 15000.0 } }
+    let id = w.picture("a", asked.clone(), Shot { scale: 3.0 })
+    if w.at(id) is .Some(i) { w.list[i].fit.content = 231.0; w.taken(i, [1], 720.0, 231.0, .Ready) }
+    for p in w.pictures() {
+        let shown = w.show(p)
+        assert w.height(shown) == 231.0
+        if w.at(shown) is .Some(i) { assert w.list[i].html == "a" && w.list[i].shot is .None && w.list[i].options == Options { first: 231.0, ..asked.clone() } }
+    }
+    assert w.list.len() == 2
 }

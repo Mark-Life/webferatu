@@ -1,8 +1,10 @@
 /// The look of the app as CSS. The names of the variables are those of shadcn/ui, which models know.
 namespace webferatu
 
+@derive(Eq, Show)
 pub struct Var { pub name: str, pub value: str }
 
+@derive(Eq, Show)
 pub struct Theme {
     pub dark: bool
     /// Names without the two dashes.
@@ -10,7 +12,12 @@ pub struct Theme {
     pub font: str = "-apple-system, system-ui, sans-serif"
     pub mono: str = "ui-monospace, Menlo, monospace"
     pub size: f32 = 14.0
+    /// Light or dark as the window, see `Theme.app`.
+    pub follows: bool = false
 }
+
+/// The colors of `ui`, light or dark as the `theme` of the window of the app, also when that changes. Light until there is a window.
+pub fn Theme.app() -> Theme { Theme { follows: true, ..Theme.light() } }
 
 pub fn Theme.light() -> Theme { Theme.of(false, ui.Theme.light()) }
 pub fn Theme.dark() -> Theme { Theme.of(true, ui.Theme.dark()) }
@@ -32,6 +39,16 @@ pub fn Theme.of(dark: bool, t: ui.Theme) -> Theme {
         Var { name: "ring", value: hex(t.accent) }
         Var { name: "radius", value: "10px" }
     ] }
+}
+
+/// What the app has set itself stays.
+fn Theme.turn(mut t: Theme, dark: bool) {
+    let old = if t.dark { Theme.dark() } else { Theme.light() }
+    let new = if dark { Theme.dark() } else { Theme.light() }
+    for i in 0..t.vars.len() {
+        for k in 0..old.vars.len() { if t.vars[i] == old.vars[k] { t.vars[i].value = new.vars[k].value.clone(); break } }
+    }
+    t.dark = dark
 }
 
 /// Sets a variable, or adds it.

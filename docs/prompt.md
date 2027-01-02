@@ -25,7 +25,6 @@ Colors
 - In a script, for a canvas or a chart: getComputedStyle(document.documentElement).getPropertyValue("--primary")
 
 Scripts
-- Put each script in braces: <script>{ ... }</script>. Without them the text of an error can be lost.
 - Libraries, fonts and data can come from the web by https, for example from cdn.jsdelivr.net. Name the exact version.
 - webferatu.send(value) sends a value to the app, for example when the person has chosen something. Any value that JSON can hold, at most 1 MB. Send it after a click, not while the page loads: the page can load again.
 - The page can end when it is far from the screen, and begin again later. Call webferatu.save(value) after each change that matters, and begin with webferatu.saved: that is the last value, or null.
@@ -44,13 +43,13 @@ Example
   <p><b id="sum"></b> <span style="color:var(--muted-foreground)">of caffeine</span></p>
   <button id="take">Use this</button>
 </div>
-<script>{
-  cups.value = webferatu.saved?.cups ?? 2;
-  const show = () => { sum.textContent = `${cups.value} cups: about ${cups.value * 95} mg`; };
-  cups.oninput = () => { show(); webferatu.save({ cups: +cups.value }); };
-  take.onclick = () => webferatu.send({ cups: +cups.value });
-  show();
-}</script>
+<script>
+cups.value = webferatu.saved?.cups ?? 2;
+const show = () => { sum.textContent = `${cups.value} cups: about ${cups.value * 95} mg`; };
+cups.oninput = () => { show(); webferatu.save({ cups: +cups.value }); };
+take.onclick = () => webferatu.send({ cups: +cups.value });
+show();
+</script>
 ```
 ````
 

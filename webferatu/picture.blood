@@ -6,6 +6,7 @@ const PIXELS: f32 = 25000000.0
 const HIGHEST: f32 = 16000.0
 const LINES: u64 = 200
 const LONGEST: u64 = 2000
+const FEW: u64 = 10
 
 /// The widgets that nobody sees have a queue of their own. It stays when the window closes, so their pictures come also then.
 fn hidden(window: u64) -> u64 { window ^ 0x8000_0000_0000_0000 }
@@ -21,14 +22,55 @@ fn Shot.most(s: Shot) -> f32 { std.num.min(HIGHEST / s.scale, PIXELS / (s.width 
 /// It comes always, also when the page hangs or crashes: then it has no bytes. `close` ends it before.
 pub fn Widgets.picture(mut w: Widgets, html: str, move options: Options, shot: Shot) -> Id {
     let s = shot.sane()
-    options.height = match options.height {
+    let height: Height = match options.height {
         .Fit { most } => .Fit { most: within(most, 1.0, s.most()) }
         .Fixed { points } => .Fixed { points: within(points, 1.0, s.most()) }
     }
+    let first = options.first
     let id = w.open(html, move options)
-    if w.at(id) is .Some(i) { w.list[i].shot = .Some(s) }
+    if w.at(id) is .Some(i) { w.list[i].shot = .Some(s); w.list[i].fit = Fit.new(height, first) }
     w.picture_of(id)
     id
+}
+
+/// Opens a widget with the page and the options of a picture. It holds the height of the picture until its page tells its own.
+pub fn Widgets.show(mut w: Widgets, p: Picture) -> Id {
+    w.open(p.html, Options { first: if p.content > 0.0 { p.height } else { p.options.first }, ..p.options.clone() })
+}
+
+/// What a model has to know of the picture to do better, in short lines. `None`: all is well.
+pub fn Picture.wrong(p: Picture) -> Option<str> {
+    let all: Vec<str> = []
+    match p.end {
+        .Stopped { why } => all.push(match why { .Crashed => "The page crashed. There is no picture.", .Hung => "A script never ends. There is no picture.", .Unguarded | .NotSupported => "There is no picture: $why." })
+        .TimeUp => all.push("The page was not ready in time.")
+        .Waiting => all.push("The page still waited for something when the time was over.")
+        .Ready | .Moving | .Now => ()
+    }
+    if !(p.end is .Stopped { .. }) {
+        if p.content == 0.0 { all.push("The page is empty.") }
+        if p.wide >= p.width + 1.0 { all.push("The page is ${p.wide.ceil().to_u64()} points wide, but there is room for ${p.width.to_u64()}.") }
+        let most = match p.options.height { .Fit { most } => most, .Fixed { points } => points }
+        if p.content > most { all.push("The page is ${p.content.ceil().to_u64()} points high, but there is room for ${most.to_u64()}.") }
+    }
+    some(mut all, "Error: ", p.errors)
+    some(mut all, "Not loaded: ", p.missing)
+    if p.end is .Waiting | .TimeUp { some(mut all, "No answer yet: ", p.open) }
+    if all.is_empty() { .None } else { .Some(lines(all)) }
+}
+
+fn lines(all: [str]) -> str {
+    let s = ""
+    for l in all { if !s.is_empty() { s.push("\n") }; s.push(l) }
+    s
+}
+
+/// Each once, and not more than a model can use.
+fn some(mut all: Vec<str>, what: str, list: [str]) {
+    let told: Vec<str> = []
+    for text in list { if !told.contains(text) { told.push(text.clone()) } }
+    for i in 0..std.num.min(told.len(), FEW) { all.push("$what${told[i]}") }
+    if told.len() > FEW { all.push("And ${told.len() - FEW} more.") }
 }
 
 /// Takes a picture of an open widget as it is now. One `Picture` comes for each call, unless you close the widget.
@@ -51,7 +93,7 @@ fn Widgets.no_pictures(mut w: Widgets, i: u64, why: Why) { while w.list[i].pictu
 fn Widgets.taken(mut w: Widgets, i: u64, move png: Vec<u8>, width: f32, height: f32, end: End) {
     if w.list[i].pictures == 0 { return }
     w.list[i].pictures -= 1
-    let p = Picture { png: move png, width, height, content: w.list[i].fit.content, wide: std.num.max(w.list[i].wide, width), end, console: [], errors: [], missing: [], open: [] }
+    let p = Picture { png: move png, width, height, content: w.list[i].fit.content, wide: std.num.max(w.list[i].wide, width), end, console: [], errors: [], missing: [], open: [], html: w.list[i].html.clone(), options: w.list[i].options.clone() }
     for l in w.list[i].lines {
         let text = l.text.clone()
         match l.sort { .Missing => p.missing.push(move text), .Open => p.open.push(move text), .Error => p.errors.push(move text), .Console => p.console.push(move text) }

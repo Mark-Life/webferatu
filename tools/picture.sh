@@ -28,6 +28,9 @@ yes "a picture" "$(call 0 page.html --width 300 --scale 2)"
 yes "  what it tells" "$(has '{"png":"page.png","end":"ready","width":300.0,"height":150.0,"content":150.0,"wide":300.0,"cut":false,"console":["hello"],"errors":["')"
 yes "  and the error of a script" "$(has 'ReferenceError')"
 yes "  its pixels" "$(if [ "$(od -An -tu1 -j16 -N8 page.png | tr -s ' \n' ' ')" = ' 0 0 2 88 0 0 1 44 ' ]; then echo true; else echo false; fi)"
+printf '%s\n' '<p>x' '<script>drawBars([40,80], "a")</script>' >short.html
+"$program" short.html >out 2>err
+yes "the error of a script that is only a call" "$(if has drawBars | grep -q true; then has '(line 2)'; else echo false; fi)"
 yes "from standard input, cut" "$("$program" - --out in.png --height 100 <page.html >out 2>err; has '"png":"in.png","end":"ready","width":720.0,"height":100.0,"content":150.0,"wide":720.0,"cut":true')"
 awk '/^```html$/ { inside = 1; next } inside && /^```$/ { exit } inside' "$prompt" >prompt.html
 yes "the example in docs/prompt.md" "$(call 0 prompt.html --width 560 --offline)"

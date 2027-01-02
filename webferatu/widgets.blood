@@ -21,6 +21,8 @@ pub struct Widgets {
     priv made: u32 = 0
     priv tickets: u32 = 0
     priv window: u64 = 0
+    /// Of the window.
+    priv dark: bool = false
     /// The queue of the widgets that nobody sees.
     priv home: u64 = 0
     priv focus: ui.Id = ui.Id.none()
@@ -60,6 +62,7 @@ pub fn Widgets.open(mut w: Widgets, html: str, move options: Options) -> Id {
     w.made += 1
     let id = Id { n: w.made }
     let fit = Fit.new(options.height, options.first)
+    if options.theme.follows { options.theme.turn(w.dark) }
     w.list.push(Widget { id, html: html.clone(), options: move options, fit })
     id
 }
@@ -155,6 +158,19 @@ pub fn Widgets.restyle(mut w: Widgets, id: Id, theme: Theme) {
     w.asks.push(.Style { n: id.n })
 }
 
+/// The window may have become dark or light. A picture that is being taken stays as it began.
+fn Widgets.follow(mut w: Widgets) {
+    for i in 0..w.list.len() {
+        let t = w.list[i].options.theme.clone()
+        if !t.follows || t.dark == w.dark { continue }
+        let waits = w.list[i].stage == .Waits
+        if !waits && w.list[i].shot is .Some(_) { continue }
+        t.turn(w.dark)
+        w.stale = true
+        if waits { w.list[i].options.theme = move t } else { let id = w.list[i].id; w.restyle(id, t) }
+    }
+}
+
 pub fn Widgets.restyle_all(mut w: Widgets, theme: Theme) {
     for i in 0..w.list.len() { let id = w.list[i].id; w.restyle(id, theme) }
 }
@@ -197,6 +213,7 @@ fn Widgets.stop(mut w: Widgets, i: u64, why: Why) {
 /// `only_unseen`: there is no window, so what needs one waits.
 fn Widgets.send(mut w: Widgets, only_unseen: bool) needs { Engine } {
     if w.home == 0 { w.home = hidden(w.window) }
+    w.follow()
     for at in std.mem.take(mut w.closes) { Engine.close(at) }
     for name in move std.mem.take(mut w.forgets) { Engine.forget(name) }
     if !only_unseen { for i in 0..w.tabs.len() { w.turn_tab(i) } }

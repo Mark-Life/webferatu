@@ -4,7 +4,7 @@ namespace webferatu.check
 /// Nothing of it is the color of the page of Blood.
 const SOLID: str = "<style>body{background:#f0f}</style><div style='height:200px'></div>"
 
-const ON_WINDOWS: [str; 12] = ["first", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "missing"]
+const ON_WINDOWS: [str; 13] = ["first", "easy", "messages", "heights", "hand", "asks", "moves", "reach", "network", "localhost", "breaks", "pictures", "missing"]
 
 /// `parts`: none is all of them.
 fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, parts: [str]) needs { std.sys.Stdio, std.sys.Fs, ui.WindowHost, webferatu.Engine, Probe } {
@@ -15,6 +15,7 @@ fn on_windows(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str,
         if parts.len() > 0 && !asked(parts, part) { continue }
         match part {
             "first" => first_widget(mut b, mut r, window, folder)
+            "easy" => easy(mut b, mut r)
             "messages" => messages(mut b, mut r)
             "heights" => heights(mut b, mut r)
             "hand" => by_hand(mut b, mut r, window, folder)

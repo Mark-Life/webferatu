@@ -1,7 +1,7 @@
 /// On Linux, in a window of an X server: `webferatu-check [FOLDER [PART...]]`. What is the same as on Windows is in windows.blood.
 namespace webferatu.check
 
-const ON_LINUX: [str; 23] = ["first", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy"]
+const ON_LINUX: [str; 24] = ["first", "easy", "messages", "heights", "hand", "system", "moves", "files", "network", "localhost", "breaks", "missing", "spellings", "ends", "clicks", "copies", "unseen", "heavy", "secrets", "apart", "still", "pictures", "floods", "busy"]
 
 const FIELDS: str = "<style>body{height:200px}input,select{display:block;height:30px;width:300px;margin:0 0 10px}</style><input id=f type=file><select id=s><option>one<option>two<option disabled>three<option>four</select><input id=c type=color><input id=t>"
 
@@ -14,6 +14,7 @@ fn on_linux(mut b: Bench, mut r: ui.app.Runner<ui.app.Main, Msg>, folder: str, p
         let window = r.window_handle(ui.app.MAIN)
         match part {
             "first" => first_widget(mut b, mut r, window, folder)
+            "easy" => easy(mut b, mut r)
             "messages" => messages(mut b, mut r)
             "heights" => heights(mut b, mut r)
             "hand" => { by_hand(mut b, mut r, window, folder); more_by_hand(mut b, mut r, window, folder) }

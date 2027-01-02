@@ -1,6 +1,6 @@
 namespace webferatu.check
 
-const PARTS: [str; 34] = ["alone", "clipboard", "frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "drags", "leftovers", "floods"]
+const PARTS: [str; 35] = ["alone", "easy", "clipboard", "frames", "far", "states", "hold", "apart", "quote", "pictures", "questions", "heights", "vh", "messages", "refusals", "network", "localhost", "failures", "late", "memory", "keychain", "keys", "panels", "astray", "stores", "panel-keys", "point", "aim", "asks", "act", "hands", "rows", "drags", "leftovers", "floods"]
 
 /// `webferatu-check [PART...]`, `webferatu-check --window [FOLDER]` with pictures in the folder, `webferatu-check --alike`, `webferatu-check --panel`, `webferatu-check --demo [FOLDER [panel | ask | act | point [ADDRESS]]]`, or `webferatu-check --lag PART [late] [panel]`.
 /// On Windows `webferatu-check [FOLDER [demo | PART...]]`, with pictures in the folder. On Linux too, without `demo`.
@@ -61,6 +61,7 @@ pub fn main() -> u8 {
                 if part != "alone" { let _ = b.warm(mut r) }
                 match part {
                     "alone" => panel_alone(mut b, mut r)
+                    "easy" => easy(mut b, mut r)
                     "clipboard" => clipboard(mut b, mut r)
                     "questions" => questions(mut b, mut r)
                     "far" => far(mut b, mut r)

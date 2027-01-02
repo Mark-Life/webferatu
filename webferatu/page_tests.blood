@@ -55,3 +55,14 @@ test "console lines" {
     assert line("log:") == .Console { level: "log", text: "" }
     assert line("") == .Console { level: "", text: "" }
 }
+
+test "a theme that follows the window keeps what the app has set" {
+    let t = Theme.app()
+    t.set("radius", "3px")
+    t.set("mine", "red")
+    t.turn(true)
+    assert t.dark && t.background() == Theme.dark().background()
+    assert t.css().contains("--radius:3px;--mine:red")
+    t.turn(false)
+    assert t.background() == Theme.light().background()
+}
